@@ -73,6 +73,11 @@ from fp.arrays import (
   borrows `seeds` via `job.run(seeds, xs)`. Rejected positions in guarded plans
   never call later maps or projections, and `.count()` skips unused final
   projections.
+- **Folding rows.** `.fold_rows[make](rows)` calls a zero-argument factory
+  once for each equal-length row. The consumer can stop early and returns
+  a native scalar. Use a pure, non-raising factory and consumer. See the
+  [row fold example](numax.md#ordered-reductions-prefixes-and-scans)
+  for the same job on a tensor.
 - **Reusing storage & host SIMD:** `job.run_into(output, xs)` writes into a
   disjoint initialized `List` or `Span` and leaves any extra suffix untouched
   (guarded `run_into` needs capacity for every pre-filter candidate and returns
@@ -93,6 +98,7 @@ from fp.arrays import (
 | `.count()` on dense or guarded plan | Length or match count (`Int`) | `Count()` |
 | `.sum()` / `.combine_all[P]()` | Scalar (`0` or identity when empty) | — |
 | `.reduce[P]()` | One combined value (nonempty) | `Reduction[P]()` |
+| `.fold_rows[make](rows)` | List of results in row order | — |
 | `.prefix[P, reverse, exclusive](rows)` | `(totals, prefixes)` | `Prefix[P](rows)` |
 | `.scan[step, reverse](rows)` | `(final_carries, emissions)` | `scan[step](rows)` |
 

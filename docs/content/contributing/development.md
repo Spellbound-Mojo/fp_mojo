@@ -52,6 +52,8 @@ tooling does this for you).
 Keep the working tree and routine compilation on the Linux workstation.
 Use the same source snapshot and lockfiles for each comparison. Keep remote
 jobs in isolated directories so they leave other checkouts and builds alone.
+For GPU qualification use one available Apple silicon Mac (prefer the
+A18 Pro, with the M2 as an alternative) and a High-RAM Colab T4.
 
 | Work | Where to run it | What to verify |
 |---|---|---|

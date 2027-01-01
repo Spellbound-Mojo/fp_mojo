@@ -47,7 +47,7 @@ for Mojo 1.3 lambda annotation rules.
 - **[Tensor jobs](../reference/numax.md) (`fp.numax`, optional)**
   run on the input tensor's CPU or GPU context. Use floating-point numerical
   maps and zips, or compose typed maps, slices and positional zips
-  before ordered reductions, prefixes, seeded scans and guarded selection.
+  before ordered reductions, row folds, prefixes, seeded scans and guarded selection.
 - **Functional control flow (`fp.control`):** Carry-threading `while_loop`,
   `fori_loop`, `_mut` variants for stateful library bodies, carry/output `scan`
   (forward and reverse), and compile-time loop unrolling (`unroll=0` or fixed
@@ -74,8 +74,8 @@ for Mojo 1.3 lambda annotation rules.
 | **Raising deferred `.run(...)`** | A raising deferred computation's typed error cannot propagate out of a plain untyped `raises` function directly. | Catch it with `try`/`except`, where it keeps its exact typed error. |
 | **`State` traversal & `local`** | `State` traversal requires a base whose carrier keeps one type across steps; `local` rejects results that borrow the temporary environment. | Keep return values owned or independent of the scoped environment. |
 | **`WriterT` `pure`** | Requires a `Monoid` whose `empty()` does not raise. | Use a non-raising monoid for `pure`. |
-| **`fp.numax` tensor jobs** | Requires `numax==0.5.0`, contiguous rank-1 vectors for ordered/selection terminals, one shared device context across operands, and trivially copyable/destructible `DevicePassable` GPU stages (with `device_type == Self`). Only generic unary `FloatLike` maps queue GPU work. | Keep input owners alive until `to_host()` or `ctx.synchronize()`; call `.specialize[T]()` to drop back to ordinary host `fp.arrays` plans. |
-| **`fp.numax` on Metal GPU** | Mojo 1.3 requires `-O2`/`-O3` for nonempty floating `.sum(x)` and guarded `.count()` on ≥65,536 elements, `-O1`+ for guarded `.count()` on 1–65,535 elements, and `-O3` for nonempty `.scan(...)`. Lower levels raise before launch instead of returning wrong answers. | Compile Metal builds with `-O3` (or `-O2` when not using scans). See [`fp.numax`](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
+| **`fp.numax` tensor jobs** | Requires `numax==0.5.0`, rank-1 vectors with positive strides for typed reads, one shared device context across operands, and trivially copyable/destructible `DevicePassable` GPU stages (with `device_type == Self`). Only generic unary `FloatLike` maps queue GPU work. | Keep input owners alive until `to_host()` or `ctx.synchronize()`; call `.specialize[T]()` to drop back to ordinary host `fp.arrays` plans. |
+| **`fp.numax` on Metal GPU** | Mojo 1.3 requires `-O2`/`-O3` for nonempty floating `.sum(x)` and guarded `.count()` on ≥65,536 elements, `-O1`+ for guarded `.count()` on 1–65,535 elements, and `-O3` for every `.fold_rows[make](...)` and nonempty `.scan(...)`. Lower levels raise before launch instead of returning wrong answers. | Use `-O3` for all supported operations. See [`fp.numax`](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
 
 Running into a compiler error? Check [Troubleshooting](troubleshooting.md) for
 exact diagnostics and fixes.

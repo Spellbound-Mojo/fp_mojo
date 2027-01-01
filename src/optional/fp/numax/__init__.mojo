@@ -436,11 +436,11 @@ __extension _Rows:
     ].Out where (
         not conforms_to(Self.R, _Seeded)
     ):
-        """Complete an ordered reduction or prefix on a contiguous vector.
+        """Complete an ordered reduction, row fold or prefix over vector inputs.
 
-        A reduction returns a host scalar. For a prefix, unpack the completed
-        tensors with `var (totals, values) = job.run(x)`. Each row preserves
-        operand order, including when accumulating from the right.
+        A reduction returns a host scalar. A row fold returns one tensor
+        with a scalar per row and requires `-O3` on Metal. For a prefix,
+        unpack the tensors with `var (totals, values) = job.run(x)`.
         """
         return rebind_var[Self.R._Consumer[_Targets[Self.N, *Xs]].Out](_natural(self, *inputs))
 
@@ -452,8 +452,9 @@ __extension _Rows:
         """Complete each row from its seed and return final states and emissions.
 
         Use `var (final, values) = job.run(seeds, x)` with one seed per row.
-        Both vectors must be contiguous and share device placement. Empty
-        rows keep their seed. Reverse scans preserve emission positions.
+        Keep seeds contiguous. Inputs can have positive strides and must
+        share the seeds' placement. Empty rows keep their seed.
+        Reverse scans preserve emission positions.
         Nonempty scans on Metal require `-O3`.
         """
         return _scan(self._producer(), rebind[downcast[Self.R, _Seeded]](self.request), seeds, *inputs)

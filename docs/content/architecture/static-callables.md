@@ -139,8 +139,8 @@ tables and replace the experimental guidance once each feature ships.
   core-only and combined Forge package imports. Cross-compile the device
   clients and record execution separately.
 - **Metal and CUDA.** Run the static iterator cases inside kernels and
-  the guarded jobs through `experiments/numax/selection.mojo` on the
-  A18 Pro, M2 Max when available, and a High-RAM T4. Compare completed
+  the guarded jobs through `experiments/numax/selection.mojo` on one
+  Apple silicon GPU and a High-RAM T4. Compare completed
   outputs at both levels and check the expected Metal rejections.
   Record unavailable targets separately. The earlier M2 Max run was
   interrupted.

@@ -34,7 +34,7 @@ your own helpers:
 
 <!-- source: docs/examples/numax/numerical_pipeline.mojo -->
 
-Notice how one plan spans four execution styles:
+Here are four ways to use the same numerical functions.
 
 - **Fused unary `.run(xs)` and `.sum(xs)`.** `score` chains `ndtr` and
   `log_expit` into a single fused pass. `score.run(xs)` returns a new tensor on
@@ -46,6 +46,10 @@ Notice how one plan spans four execution styles:
   `combine`, writing `[9.0, 22.0, 43.0, 72.0]` into a fresh static
   tensor `out` with `zipped.run(left, right)`. `broadcast` binds a right-hand scalar `Float32(0.5)` and writes
   `[1.5, 4.5, 9.5, 16.5]` into the same buffer with `broadcast.run_into(out, left)`.
+- **Compute just the total.** `zipped.sum().run(left, right)` gives 146 and
+  `broadcast.sum().run(left)` gives 32. Each call computes contributions
+  directly in the reduction. The same jobs also work with contiguous
+  vectors of runtime length. A numerical zip requires equal lengths.
 - **Dropping back with `.specialize[T]()`.** Calling `.specialize[Dual[Float64]]()`
   turns the exact same `zipped` plan into an ordinary `fp.arrays` plan over
   NuMax dual numbers. For `f(x, y) = (2x)^2 + y` at `(3, 4)`, `ad_view.at(0)`
@@ -60,7 +64,7 @@ lane-independent, and return the same type `T` it took.
 
 ## Ordered reductions, per-row prefixes, scans, and guarded selection
 
-For contiguous rank-1 tensors or `TensorView`s, `fp.numax` runs the same
+For rank-1 tensors or views with positive strides, `fp.numax` runs the same
 ordered reductions, prefixes, seeded scans, and guarded selections you learned
 in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
 
@@ -71,6 +75,11 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   adjacent sub-ranges preserves the answer—so `combine_all[OrderedFirst]()`
   returns `7` and `prefix[OrderedFirst](rows=2)` returns row totals `[7, 5]`
   and inclusive prefixes `[0, 7, 7, 0, 0, 5]`.
+- **Fold part of each row.** `fold_rows[first_two](2)` starts a fresh
+  consumer for each row. The first row contributes `0 + 7`, the second
+  `0 + 0`. Neither consumer reads the third position. The next job reuses
+  the completed prefix vector, writing just two positions and leaving
+  the other four unchanged.
 - **Per-row reverse seeded scans.** `scan[advance, reverse=True](rows=2)` runs
   each row right-to-left using one `Int32` seed per row (`[10, 20]`), `Int16`
   inputs, and `Float32` emissions, writing each emission back to its original
@@ -116,9 +125,9 @@ and other NuMax operations, and allocate matching output buffers with
 |---|---|
 | **Device context comes from the input tensor** | Passing a GPU tensor on a CPU-only build raises `device tensor requires an accelerator-enabled build`. |
 | **Multi-tensor calls share one residency and context** | Mixing host and GPU tensors (or two different GPU contexts) in a zip, `run_into` or `scan` raises `numerical tensors must share a device context` without modifying outputs. |
-| **Vector terminals require contiguous rank-1 tensors** | Passing a strided `TensorView` to `sum`, `reduce`, `prefix`, `scan`, or guarded selection raises `expected a contiguous vector`. |
+| **Typed reads accept positive strides** | Keep the destination, scan seeds and numerical floating sum inputs contiguous. A multi-element vector with the wrong stride raises before launch. |
 | **Only generic unary `FloatLike` maps queue GPU work** | Keep input owners alive and unchanged until `to_host()` or `ctx.synchronize()`. A plain count only checks the length. |
-| **Metal GPU optimization minimums (Mojo 1.3)** | Compile Metal builds with `-O3` (or `-O2` when not using `.scan`). Lower optimization levels raise an explicit error before launching nonempty floating `.sum(x)` (`-O2`), guarded `.count()` (`-O1` / `-O2`), or `.scan` (`-O3`). |
+| **Metal GPU optimization minimums (Mojo 1.3)** | Use `-O3` for row folds and nonempty seeded scans. Lower levels can also reject floating sums and guarded counts. See the [Metal requirements](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
 
 For every signature and limit in one place, see the
 [`fp.numax` reference](../reference/numax.md). Next, look closely at running

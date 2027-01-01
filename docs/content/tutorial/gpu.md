@@ -46,7 +46,7 @@ Keep four GPU rules in mind when running `fp.numax` on an accelerator:
 - **Context matching.** Zips, writes and scans check that all GPU
   operands share the same `DeviceContext`.
 - **Metal optimization flags (Mojo 1.3).** Compile Metal GPU programs with
-  `-O3` (or `-O2` when not using `.scan`). See the
+  `-O3` for row folds and nonempty seeded scans. See the
   [`fp.numax` Metal table](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules)
   for exact minimums.
 

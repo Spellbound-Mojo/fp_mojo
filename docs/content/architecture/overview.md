@@ -167,6 +167,8 @@ operation travels with its source, so it needs no zero-byte argument.
 For user-defined ordered monoids, FP uses `LevelLayout` to group adjacent
 intervals in input order. MAX distributes independent groups and rows.
 Seeded scans use the existing FP transition sequentially within each row.
+A row fold feeds the same lazy indexed reads into an ordinary `Fold`.
+The consumer controls when its row stops reading.
 These jobs and guarded selections complete before temporary tensors go
 out of scope. A generic unary numerical map can return a queued tensor. See
 [`fp.numax`](../reference/numax.md) for the supported scalar types, residency,
@@ -175,7 +177,9 @@ completion, and Metal optimization rules.
 ## GPU compatibility audit
 
 Apply the [CPU and GPU design rule](principles.md#cpu-and-gpu-compatibility)
-to one operation with concrete inputs. Ask two separate questions.
+to one operation with concrete inputs. For [composed operations](tensor-producers.md#composition-and-device-compatibility),
+check the stages that actually run and the representation that carries
+them. Ask two separate questions.
 
 1. **Can a GPU thread call this code?** A thread can fold a local range in
    order. Its accumulator, callbacks and captured values all have to work on
@@ -398,7 +402,7 @@ See [guarded tensor selection](../reference/numax.md#guarded-selection-and-count
 ### What to verify next
 
 - **Callbacks.** Recheck the native optional, direct field and static
-  stage on an M2 Max with Xcode's Metal toolchain. Compare the completed
+  stage on the available Apple silicon GPU. Compare the completed
   outputs as well as compilation.
 - **Traversal.** Check a fixed-size array and a resumable iterator against
   the same range fold. Compare pull counts when one branch finishes early.

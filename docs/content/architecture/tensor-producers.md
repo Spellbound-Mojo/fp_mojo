@@ -224,7 +224,7 @@ shape rule covers those cases.
 ### Reusing a scalar and writing two outputs
 
 Pass 313 tested the [storage boundary](#where-a-result-can-stay-on-the-device)
-with two private probes. Both ran on Linux and compiled for the T4.
+with two private probes. Both ran on Linux and the A18 Pro at `-O3`.
 
 - A NuMax sum of squares over `[1, 2, 3, 4]` wrote 30 into a caller-owned
   one-element `Float32` tensor. An ordinary typed map on the same context
@@ -244,3 +244,83 @@ identity and the lifetime of any ordered reduction scratch. The host
 from a single local value prove that separate scalar outputs are possible,
 but they do not exercise that storage policy. Neither probe requires a
 tensor of records or a new device encoding.
+
+### What changes when an operation is composed
+
+The job now selects its result once. A host call supplies host actions
+and a tensor call supplies tensor actions. Only a seeded scan needs a
+borrow of the seed vector. Only a fork needs a target with two outputs.
+A count checks the predicate and projection types, then discards its
+unused final projection before device preparation. Earlier projections
+needed by later predicates remain in the job.
+
+`Flipped` and `MappedPair` use the same conditional field encoder as
+`Tupled`. The shared pair call borrows its stored callback directly.
+On the A18 Pro at `-O0`, passing that borrow through a pointer in a
+consuming adapter lost a captured 4. The composed subtraction returned
+`[7, 1, -9]`. The direct borrow gave the expected `[3, -3, -13]` at
+both optimization levels. The once, mutable and shared calls still
+split and reassemble the same native tuple. A runtime function address
+inside `partial` still cannot travel in a device argument. Use a static
+stage for the operation and pass only its device-compatible data.
+
+A typed dense write uses one traversal whether the job allocates its
+output or receives it through `run_into`. A map may produce a local
+pair, optional, result or dual number that the next map consumes before
+writing a scalar. For example, mapping an integer to a dual number with
+tangent one, squaring and extracting the tangent gave `[-6, 0, 10]` for
+`[-3, 0, 5]`. This requires no tensor storage for dual numbers.
+
+### Row folds and the Metal optimization check
+
+`fold_rows` uses the ordinary lazy map and fold over the positions of each
+row. Each factory call creates fresh state. A consumer that takes one
+item from each row of `[5, 0, 6, 0]` after the map `120 // x` gives
+`[24, 20]`. Neither zero reaches the division. Pairing that consumer
+with a count would demand the remaining items, making the same division
+unsafe. Parallelism between rows requires no law about regrouping
+items within a row.
+
+On the A18 Pro, two implementations returned `[0, 0]` for row totals
+of `[1, 2, 3, 4, 5, 6]` at `-O0`. Both returned `[6, 15]` at `-O3`.
+The indexed cursor version also failed to link at `-O1` and `-O2`.
+On Metal the job validates the row shape, then requires `-O3` before
+allocating or launching. Empty rows also need a working kernel because
+each consumer must start and finish. CPU and CUDA have no such restriction.
+
+### Completed calls in pass 314
+
+The source and precompiled clients passed on the Linux CPU and the A18 Pro
+GPU at `-O0` and `-O3`. The ARM CPU client passed at `-O3`. On Metal,
+the low-optimization checks include the expected refusals. Separate
+`-O1` and `-O2` clients verified that the row fold now reports the
+optimization requirement. A host call in each of those clients still
+produced `[6, 15]`. On Linux, 28 host clients also ran in isolated roots
+containing just the native executables and their linked libraries.
+
+The same tensor clients compiled and linked on Linux for the NVIDIA T4
+from source and the precompiled package at both optimization levels.
+Colab returned HTTP 503 on four High-RAM T4 requests. CUDA execution and
+timings for passes 302–314 remain unverified.
+
+For the timing comparison, take two resident `Float32` vectors of length
+65,536. At position `i`, set `x` to `i % 7` and `y` to `i % 5`. Define
+`squared_error(x, y)` as `(x - y) * (x - y)` and build
+`paired = indexed().zip_with[squared_error](indexed[1]())`.
+Both paths returned 458,755 on every call.
+
+- **Direct** calls `paired.sum().run(x, y)`.
+- **Store first** calls `paired.run(x, y)` and performs a floating
+  sum with an identity map on the resulting vector.
+
+| Target at `-O3` | Direct | Store first |
+|---|---:|---:|
+| Linux CPU (Ryzen 9 9950X3D) | 5.3 µs | 49.4 µs |
+| Apple A18 Pro GPU | 386 µs | 558 µs |
+
+Each number is the median of eight batch means after one warm-up
+batch per path. Each batch made eight calls. The two paths alternated
+which one ran first. Timings include allocations, synchronization and
+the scalar read, with uploads excluded. This measures the cost of
+obtaining just the total on these inputs. Storing the vector can still
+be useful when another job will read the individual errors.

@@ -25,17 +25,19 @@ up automatically.
 |---|---|---|
 | **Map generic numerical functions (`ndtr`, `log_expit`, custom `FloatLike`)** | `indexed().map[ndtr]().map[log_expit]().run(x)` | New tensor on `x`'s context (**queued** on GPU) |
 | **Fused map + floating-point sum (no intermediate vector)** | `indexed().map[ndtr]().sum().run(x)` | Host scalar (reassociates; `-O2`/`-O3` on Metal) |
-| **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, same static shape and dtype |
-| **Transform a typed vector** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
+| **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, matching shape and dtype |
+| **Transform a typed vector or a view with positive stride** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
+| **Reuse storage for a typed map** | `indexed().map[widen]().run_into(out, x)` | Fills the start of a disjoint contiguous vector and completes |
 | **Sum guarded projections** | `indexed().filter(Above(Int32(0))).map[ratio]().sum().run(x)` | Host integer in the projected dtype, with no compacted vector |
-| **Write a unary map, zip, or broadcast scalar into existing storage** | `job.run_into(out, xs)` / `job.run_into(out, xs, ys)` | Writes into disjoint static `out` and **completes** |
+| **Write a generic numerical map, zip, or broadcast into existing storage** | `job.run_into(out, xs)` / `job.run_into(out, xs, ys)` | Writes into disjoint static `out` and **completes** |
 | **Fix the type for slices or `Dual` values** | `job.specialize[Float32]()` | Standard [`Plan`](arrays.md#Plan) |
-| **Filter and project a contiguous vector in order** | `indexed().filter(Above(Int32(0))).map[ratio]().run(x)` | Exact-length vector on `x`'s context (completed) |
+| **Filter and project a vector in order** | `indexed().filter(Above(Int32(0))).map[ratio]().run(x)` | Exact-length vector on `x`'s context (completed) |
 | **Reuse a unary `flow` or `compose` after a guard** | [`indexed().filter(p).map(transform^).run(x)`](#guarded-selection-and-counts) | Completed tensor on the input context |
 | **Count matches without running the final projection** | `indexed().filter(Above(Int32(0))).map[ratio]().count().run(x)` | Host `Int` (skips `ratio`) |
-| **Exact integer sum over a contiguous vector** | `indexed().sum().run(x)` | Integral scalar of `x`'s dtype |
+| **Exact integer sum over a typed vector** | `indexed().sum().run(x)` | Integral scalar of `x`'s dtype |
 | **Ordered monoid reduction (empty allowed vs. nonempty)** | `indexed().combine_all[P]().run(x)` / `.reduce[P]().run(x)` | Host scalar (`reduce` raises on empty) |
 | **Per-row inclusive/exclusive prefix or suffix** | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | Tuple `(totals, values)` on `x`'s context |
+| **Fold each row with an independent consumer** | `indexed().fold_rows[first_two](rows).run(x)` | Completed vector with one scalar per row |
 | **Per-row seeded scan (forward or reverse)** | `indexed().scan[step, reverse](rows).run(seeds, x)` | Tuple `(final_states, emissions)` on `x`'s context |
 
 ## Numerical maps, zips, and scalar broadcasts
@@ -63,10 +65,12 @@ def combine[T: FloatLike](x: T, y: T) -> T:
 
 var rhs = indexed[1]().map[twice]()
 var both = indexed().map[twice]().zip_with[combine](rhs).map[twice]()
-var pairs = both.run(xs, ys)       # allocate a static tensor for static tensor inputs
+var pairs = both.run(xs, ys)       # static inputs here
+var combined = both.sum().run(xs, ys)
 
 var scaled = indexed().map[twice]().map[combine](Float32(0.5))
 scaled.run_into(pairs, xs)         # reuse the result for a broadcast
+var scaled_total = scaled.sum().run(xs)
 ```
 
 Every function in a numerical map must be pure, total, lane-independent, and
@@ -77,8 +81,15 @@ return the same type `T` it received.
 | **Unary `.run(xs)`** | Returns a `List[Scalar[d]]` | Returns a new tensor with matching shape, dtype, and context (accepts vectors, matrices, and `TensorView`s). **Queued asynchronously on GPU**—keep input owners alive and untouched until `to_host()` or `ctx.synchronize()`. |
 | **Unary `.sum().run(xs)` or `.sum(xs)`** | Use `iterated(xs^).sum()` for an ordered host sum | Accepts contiguous floating vectors and returns a host scalar (`0` on empty). Fuses the map inside the reduction with no intermediate vector. May reassociate floating-point additions; requires `-O2` or `-O3` on Metal for nonempty vectors. |
 | **Unary `.run_into(out, xs)`** | Writes into disjoint `List` or `Span` | Writes into an existing, disjoint static row-major `Tensor` of the same shape, dtype, and residency, and **waits for completion**. |
-| **Zip `.run(xs, ys)` / `.run_into(out, xs, ys)`** | Runs up to the shorter length (accepts any mix of `List` and `Span`) | Both calls complete. Use equal-shape static tensors on the same context. `.run(xs, ys)` allocates the result. |
-| **Bound right scalar `.map[f](s)`** | Works with `.run(xs)` and `.run_into(out, xs)` | Both calls complete on static tensors. `.run(xs)` allocates the result and `.run_into(out, xs)` reuses storage. |
+| **Zip `.run(xs, ys)` / `.run_into(out, xs, ys)`** | Runs up to the shorter length (accepts any mix of `List` and `Span`) | Use equal-shape static tensors or equal-length contiguous vectors of the same dtype and context. Both calls complete. `run_into` requires static tensors. |
+| **Bound right scalar `.map[f](s)`** | Works with `.run(xs)` and `.run_into(out, xs)` | Both calls complete. `run(xs)` also accepts a contiguous vector of runtime length. `run_into` requires static tensors. |
+
+For a floating total, call `both.sum().run(xs, ys)` or
+`scaled.sum().run(xs)`. NuMax computes each contribution inside the sum,
+including any following maps. The inputs must be contiguous vectors.
+A zip checks equal lengths, even when the lengths are known only at
+runtime. The sum returns a host scalar, gives zero on empty input and
+may reassociate additions. It allocates no vector of mapped values.
 
 Keep these composition rules in mind:
 
@@ -105,7 +116,7 @@ Keep these composition rules in mind:
 
 ## Ordered reductions, prefixes, and scans
 
-Start with one or more contiguous rank-1 tensors or tensor views. You can
+Start with rank-1 tensors or tensor views with positive strides. You can
 use `slice`, `take`, `drop`, typed `map` and `zip_with` before a terminal.
 A typed map can change the scalar type. These jobs complete before returning.
 
@@ -119,14 +130,27 @@ def widen(var x: Int32) -> Int64:
 var left = indexed().drop(1).take(7).map[widen]().slice(0, 7, 2)
 var deltas = left^.zip_with[difference](indexed[1]())
 var values = deltas.run(x, y)
+deltas.run_into(out, x, y)         # reuse a contiguous Int64 vector
 var total = deltas^.sum().run(x, y)
 ```
 
 Pass tensors in slot order. A typed positional zip stops at the shorter
 length. The numerical `FloatLike` zip above uses equal-shaped tensors.
-A logical slice may have a positive step even though its underlying
-storage must be contiguous. A strict slice checks its bounds against the
-current length. Use `take` and `drop` for clipped bounds.
+A slice steps through logical positions. For example, a stride-two
+view of `[3, 99, 7, 99, 5, 99]` exposes `[3, 7, 5]`. Slicing that view
+with `.slice(0, 3, 2)` gives `[3, 5]`. A strict slice checks its bounds
+against the current length. Use `take` and `drop` for clipped bounds.
+
+For a typed map, `run_into` requires a contiguous output vector on the same
+context with the projected dtype and enough slots. The write leaves any
+remaining slots unchanged. Keep the entire output disjoint from the
+physical span of every input, including gaps in a strided view. The call
+checks these conditions before writing.
+
+Intermediate values such as `Optional`, `Result`, a pair or a `Dual` can
+stay local to a position between maps. Only the final value written to
+a tensor needs native scalar storage. On GPU each executed operation and
+its local values must be device-compatible.
 
 The following calls also work with a typed producer in place of
 `indexed()`. Supply scan seeds first, followed by the input slots.
@@ -136,6 +160,7 @@ The following calls also work with a typed producer in place of
 | `indexed().sum().run(x)` | Host scalar in the projected integral dtype | Exact integer sum, zero on empty. Every subset sum must fit the projected dtype. |
 | `indexed().combine_all[P]().run(x)` | Host scalar | Returns `P`'s identity on empty input |
 | `indexed().reduce[P]().run(x)` | Host scalar | Raises on empty input |
+| `indexed().fold_rows[make](rows).run(x)` | Vector on `x`'s context | The factory creates a fresh consumer for each row |
 | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | `(totals, values)` tensors on `x`'s context | One total per row, one prefix/suffix per position; empty rows return identity |
 | `indexed().scan[step, reverse](rows).run(seeds, x)` | `(final_states, emissions)` tensors on `x`'s context | One seed per row on `x`'s context; empty rows keep their seeds |
 
@@ -164,6 +189,25 @@ struct OrderedFirst(ParallelMonoid):
     comptime Algebra = First
 ```
 
+Use a row fold when the consumer must see values in sequence or can stop
+early. For example, sum the first two entries of each row of
+`[0, 7, 3, 0, 0, 5]` to get `[7, 0]`.
+
+```text
+from fp.iteration import sum
+
+def first_two() -> type_of(sum[.int32, 1]().take(2)):
+    return sum[.int32, 1]().take(2)
+
+var totals = indexed().fold_rows[first_two](2).run(x)
+```
+
+The compile-time factory and consumer must be pure and non-raising.
+Each row runs independently, in order, with its own state. The consumer
+can stop before the next read, including any upstream maps. Empty rows
+still call `start` and `finish`. Return a native scalar per row. Use
+`-O3` for row folds on Metal, including empty rows.
+
 Row and sizing rules:
 
 - `rows` must be positive and divide the logical length evenly.
@@ -179,7 +223,7 @@ Row and sizing rules:
 
 ## Guarded selection and counts
 
-Filter a contiguous rank-1 vector and project only the accepted elements in
+Filter a rank-1 vector and project only the accepted elements in
 input order:
 
 ```text
@@ -232,8 +276,9 @@ var count = query^.count().run(x)    # host Int; skips ratio completely
 - Multi-tensor calls (including zips, `run_into` and `scan`) require all operands to share the
   same residency—and the exact same device context on GPU—or they raise
   `numerical tensors must share a device context` without modifying outputs.
-- Vector terminals require contiguous rank-1 tensors (unit stride when
-  `size > 1`); strided views raise `expected a contiguous vector`.
+- For vectors with more than one element, typed reads require a positive
+  stride. Numerical floating sums, scan seeds and vector destinations
+  require unit stride.
 - Only a generic `FloatLike` unary `run(x)` queues GPU work. Keep the input
   owner alive and unchanged until you read the output with `to_host()` or
   call `ctx.synchronize()`. Typed vector jobs, numerical zips and scalar
@@ -253,7 +298,8 @@ clear error instead of returning wrong answers:
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |
 | Nonempty `.scan[step](rows).run(seeds, x)` | `-O3` | Raises `nonempty tensor scan on Metal requires -O3` |
-| Empty inputs, dense `.count()`, guarded `.run(x)`, reductions, prefixes, unary/binary maps | Any (`-O0`–`-O3`) | Runs normally |
+| `.fold_rows[make](rows).run(x)`, including empty rows | `-O3` | Raises `tensor row fold on Metal requires -O3` |
+| Other empty inputs, dense `.count()`, guarded `.run(x)`, reductions, prefixes, unary/binary maps | Any (`-O0`–`-O3`) | Runs normally |
 
 See [Support and limitations](../guides/status.md) and
 [Troubleshooting](../guides/troubleshooting.md) for quick diagnostic lookups,

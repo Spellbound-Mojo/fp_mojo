@@ -4,7 +4,7 @@ from numax.core.tensor import Static, asarray
 from fp.algebra import Monoid
 from fp.arrays import Above, ParallelMonoid, add, stage
 from fp.functions import flow
-from fp.iteration import iterated
+from fp.iteration import iterated, sum
 from fp.numax import indexed
 
 
@@ -33,6 +33,10 @@ def ratio(var x: Int32) -> Int64:
     return 120 // Int64(x)
 
 
+def first_two() -> type_of(sum[.int32, 1]().take(2)):
+    return sum[.int32, 1]().take(2)
+
+
 def main() raises:
     # 1. Ordered reduction and per-row prefix with a non-commutative ParallelMonoid.
     var raw_vals: List[Int32] = [0, 7, 3, 0, 0, 5]
@@ -43,6 +47,14 @@ def main() raises:
     var (totals, prefixes) = indexed().prefix[OrderedFirst](rows=2).run(raw)
     assert_equal(totals.to_host(), [Int32(7), 5])
     assert_equal(prefixes.to_host(), [Int32(0), 7, 7, 0, 0, 5])
+
+    # The third position of each row is never pulled.
+    var sums = indexed().fold_rows[first_two](2).run(raw)
+    assert_equal(sums.to_host(), [Int32(7), 0])
+
+    # Reuse the completed prefix buffer. A short write keeps its suffix.
+    indexed().take(2).map(add(Int32(1))).run_into(prefixes, raw)
+    assert_equal(prefixes.to_host(), [Int32(1), 8, 7, 0, 0, 5])
 
     # 2. Per-row reverse seeded scan with distinct carry, input, and emission dtypes.
     var seeds = Static[DType.int32, 2]([10, 20])

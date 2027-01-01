@@ -32,10 +32,12 @@ def main() raises:
     var zipped = indexed().map[twice]().zip_with[combine](indexed[1]())
     var out = zipped.run(left, right)
     assert_equal(out.to_host(), [Float32(9.0), 22.0, 43.0, 72.0])
+    assert_equal(zipped.sum().run(left, right), Float32(146))
 
     var broadcast = indexed().map[combine](Float32(0.5))
     broadcast.run_into(out, left)
     assert_equal(out.to_host(), [Float32(1.5), 4.5, 9.5, 16.5])
+    assert_equal(broadcast.sum().run(left), Float32(32))
 
     # 3. Drop back to `fp.arrays` with `.specialize` for forward-mode Dual AD.
     comptime D = Dual[Float64]
