@@ -22,6 +22,8 @@ comptime Value = Movable & Deinitable
 
 def _subject_field_of[Owner: AnyType, Subject: AnyType]() -> Int:
     """Index of the unique inline `Subject` field inside `Owner`: `-1` if absent, `-2` if ambiguous."""
+    comptime if not reflect[Owner].is_struct():
+        return -1
     var found = -1
     comptime Fs = reflect[Owner].field_types()
     comptime for f in range(reflect[Owner].field_count()):

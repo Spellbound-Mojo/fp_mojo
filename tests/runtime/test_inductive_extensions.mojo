@@ -31,6 +31,7 @@ from fp.adt import (
     ReclaimQueue,
     Reclaimable,
     StatefulFoldHandler,
+    SumView,
     Value,
     borrowed_visit,
     borrowed_visit_memoized,
@@ -2478,6 +2479,385 @@ def test_pass4_direct_container_move_and_edges() raises:
     assert_equal(_p4_payload_score(box_c.deref(), box_u.deref()), 100)
 
 
+# ----------------------------------------------------------------- Pass 5 fixtures & regression tests
+
+@fieldwise_init
+struct P5Lit(Copyable, Equatable):
+    var v: Int
+    var cp: Pointer[Int, MutUntrackedOrigin]
+
+
+@fieldwise_init
+struct P5Add[R: Value](Movable):
+    var a: Self.R
+    var b: Self.R
+    var cp: Pointer[Int, MutUntrackedOrigin]
+
+
+@fieldwise_init
+struct P5If[R: Value](Movable):
+    var cond: Self.R
+    var then: Self.R
+    var other: Self.R
+    var cp: Pointer[Int, MutUntrackedOrigin]
+
+
+struct P5NextData(Data):
+    comptime Layer[R: Value] = Cases[P5Lit, P5Add[R], P5If[R]]
+
+
+comptime P5NextNode = Node[P5NextData]
+
+
+def _p5_eval_lit(l: P5Lit) -> Int:
+    l.cp[] += 1
+    return l.v
+
+
+def _p5_eval_add(a: P5Add[Int]) -> Int:
+    a.cp[] += 1
+    return a.a + a.b
+
+
+def _p5_eval_if(i: P5If[P5NextNode]) -> Next[P5NextNode]:
+    i.cp[] += 1
+    return Next(i.then)
+
+
+def _p5_guard_take_then(i: P5If[P5NextNode]) -> Bool:
+    return i.cond.isa[P5Lit]() and i.cond[P5Lit].v != 0
+
+
+def _p5_eval_if_else(i: P5If[P5NextNode]) -> Next[P5NextNode]:
+    i.cp[] += 1
+    return Next(i.other)
+
+
+# Direct-case inline SumView inside an outer node for 50,000-deep iterative teardown
+struct P5DirectSum(SumView, Movable):
+    comptime Cases = Cases[Int, Owned[P5DirectOuter]]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+@fieldwise_init
+struct P5DirectOuter(Movable):
+    var body: P5DirectSum
+    var tok: ExtDropToken
+
+
+# Idiomatic native Mojo union with primitive Int case + direct Owned/List[Owned] child cases
+union P5NatDirect(MutInductiveUnion, Reclaimable):
+    comptime Cases = Cases[Int, Owned[P5NatDirect], List[Owned[P5NatDirect]]]
+    comptime Child = Owned[P5NatDirect]
+    case num(Int)
+    case neg(Owned[P5NatDirect])
+    case seq(List[Owned[P5NatDirect]])
+
+    def tag(self) -> Int:
+        match self:
+            case .num(_):
+                return 0
+            case .neg(_):
+                return 1
+            case .seq(_):
+                return 2
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        comptime if i == 0:
+            match self:
+                case .num(ref v):
+                    return Self.Cases.project_payload[i](self, v)
+                case _:
+                    abort()
+        elif i == 1:
+            match self:
+                case .neg(ref v):
+                    return Self.Cases.project_payload[i](self, v)
+                case _:
+                    abort()
+        else:
+            match self:
+                case .seq(ref v):
+                    return Self.Cases.project_payload[i](self, v)
+                case _:
+                    abort()
+
+    def get_mut[o: MutOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        comptime if i == 0:
+            match self:
+                case .num(ref v):
+                    return Self.Cases.project_payload_mut[o, i](v)
+                case _:
+                    abort()
+        elif i == 1:
+            match self:
+                case .neg(ref v):
+                    return Self.Cases.project_payload_mut[o, i](v)
+                case _:
+                    abort()
+        else:
+            match self:
+                case .seq(ref v):
+                    return Self.Cases.project_payload_mut[o, i](v)
+                case _:
+                    abort()
+
+    def reclaim_children(mut self, mut queue: ReclaimQueue):
+        match self:
+            case .num(_):
+                pass
+            case .neg(ref v):
+                queue.reclaim(v)
+            case .seq(ref v):
+                queue.reclaim(v)
+
+
+struct P5NatDirectVis(BorrowVisitor):
+    var nums: List[Int]
+
+    def __init__(out self):
+        self.nums = List[Int]()
+
+    def visit[C: Value](mut self, ref payload: C):
+        comptime if C == Int:
+            self.nums.append(rebind[Int](payload))
+
+
+struct P5NatDirectFold(FoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[Int, _]) -> Int:
+        comptime if C == Int:
+            return rebind[Int](payload)
+        elif C == Owned[P5NatDirect]:
+            return -children[0]
+        else:
+            var total = 0
+            for i in range(len(children)):
+                total += children[i]
+            return total
+
+
+struct P5NatDirectStateful(StatefulFoldHandler):
+    comptime Result = Int
+    comptime State = Int
+
+    def __init__(out self):
+        pass
+
+    def state_key(self, state: Int) -> UInt64:
+        return UInt64(state)
+
+    def child_state[C: Value](self, ref payload: C, state: Int, index: Int) -> Int:
+        comptime if C == Owned[P5NatDirect]:
+            return state + 1
+        return state
+
+    def fold[C: Value](mut self, ref payload: C, state: Int, children: Span[Int, _]) -> Int:
+        comptime if C == Int:
+            return rebind[Int](payload) + state * 10
+        var total = 0
+        for i in range(len(children)):
+            total += children[i]
+        return total
+
+
+struct P5NatDirectMutBump(MutVisitor):
+    var delta: Int
+
+    def __init__(out self, delta: Int):
+        self.delta = delta
+
+    def visit[C: Value](mut self, mut payload: C):
+        comptime if C == Int:
+            rebind[Int](payload) += self.delta
+
+
+struct P5NatDirectMutRw(MutRewriteHandler):
+    comptime Target = P5NatDirect
+
+    def __init__(out self):
+        pass
+
+    def rewrite[C: Value](mut self, mut payload: C) -> Optional[P5NatDirect]:
+        comptime if C == Owned[P5NatDirect]:
+            ref ch = rebind[Owned[P5NatDirect]](payload)
+            if ch.deref().tag() == 0:
+                return Optional(P5NatDirect.num(-ch.deref().get[0]()))
+        return None
+
+
+# Direct-case ConsumableInductive + MutInductiveUnion backed by Cases.Subject
+struct P5DirectConsume(MutInductiveUnion, ConsumableInductive, Movable):
+    comptime Cases = Cases[Int, Owned[P5DirectConsume], List[Owned[P5DirectConsume]]]
+    comptime Child = Owned[P5DirectConsume]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+    def get_mut[o: MutOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project_mut[i](self)
+
+    def take_case[i: Int](deinit self) -> Self.Cases.Case[i]:
+        return Self.Cases.take[i](self._value^)
+
+
+struct P5DirectConsumeFold(ConsumeFoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, var payload: C, var children: List[Int]) -> Int:
+        comptime if C == Int:
+            return rebind_var[Int](payload^)
+        elif C == Owned[P5DirectConsume]:
+            return -children[0]
+        else:
+            var total = 0
+            for i in range(len(children)):
+                total += children[i]
+            return total
+
+
+def test_pass5_next_memo_and_direct_cases() raises:
+    # 1. 25-level shared DAG with Next in fp.match runs in O(N) (25 evals, NOT 2^25!)
+    var lc = 0
+    var ac = 0
+    var ic = 0
+    var lcp = Pointer(to=lc).unsafe_origin_cast[MutUntrackedOrigin]()
+    var acp = Pointer(to=ac).unsafe_origin_cast[MutUntrackedOrigin]()
+    var icp = Pointer(to=ic).unsafe_origin_cast[MutUntrackedOrigin]()
+    var leaf: P5NextNode = P5Lit(1, lcp)
+    var cond: P5NextNode = P5Lit(1, lcp)
+    var cur: P5NextNode = leaf
+    for _ in range(25):
+        var add: P5NextNode = P5Add[P5NextNode](cur, cur, acp)
+        cur = P5If[P5NextNode](cond, add, leaf, icp)
+    var dag_res = fp.match(cur, _p5_eval_lit, _p5_eval_add, _p5_eval_if)
+    assert_equal(dag_res, 33_554_432)
+    assert_equal(lc, 1)
+    assert_equal(ac, 25)
+    assert_equal(ic, 25)
+
+    # Guarded Next on the same 25-level DAG also runs in O(N)
+    lc = 0
+    ac = 0
+    ic = 0
+    var dag_res2 = fp.match(
+        cur,
+        _p5_eval_lit,
+        _p5_eval_add,
+        fp.when[_p5_guard_take_then, _p5_eval_if],
+        _p5_eval_if_else,
+    )
+    assert_equal(dag_res2, 33_554_432)
+    assert_equal(lc, 1)
+    assert_equal(ac, 25)
+    assert_equal(ic, 25)
+
+    # 2. Next targeting an already-memoized shared node hits memo directly (zero redundant eval!)
+    lc = 0
+    ac = 0
+    ic = 0
+    var leaf7: P5NextNode = P5Lit(7, lcp)
+    var sub: P5NextNode = P5Add[P5NextNode](leaf7, leaf7, acp)
+    var root2: P5NextNode = P5Add[P5NextNode](sub, P5If[P5NextNode](cond, sub, leaf7, icp), acp)
+    var r2 = fp.match(root2, _p5_eval_lit, _p5_eval_add, _p5_eval_if)
+    assert_equal(r2, 28)
+    assert_equal(lc, 1)
+    assert_equal(ac, 2)  # sub + root2 only (NOT 3!)
+    assert_equal(ic, 1)
+
+    # 3. 50,000-deep DirectCaseSum (Cases[Int, Owned[Self]]) iterative teardown
+    var drops = 0
+    var dp = Pointer(to=drops).unsafe_origin_cast[MutUntrackedOrigin]()
+    comptime depth = 50_000
+    var chain = Owned(P5DirectOuter(P5DirectSum(0), ExtDropToken(0, dp)))
+    for i in range(1, depth + 1):
+        chain = Owned(P5DirectOuter(P5DirectSum(chain^), ExtDropToken(i, dp)))
+    assert_equal(drops, 0)
+    _ = chain^
+    assert_equal(drops, depth + 1)
+
+    # 4. Idiomatic native Mojo union with primitive Int + direct Owned + direct List[Owned] cases
+    var kids1 = List[Owned[P5NatDirect]]()
+    kids1.append(Owned(P5NatDirect.num(10)))
+    kids1.append(Owned(P5NatDirect.neg(Owned(P5NatDirect.num(3)))))
+    kids1.append(Owned(P5NatDirect.num(5)))
+    var u1 = P5NatDirect.seq(kids1^)
+
+    var kids2 = List[Owned[P5NatDirect]]()
+    kids2.append(Owned(P5NatDirect.num(10)))
+    kids2.append(Owned(P5NatDirect.neg(Owned(P5NatDirect.num(3)))))
+    kids2.append(Owned(P5NatDirect.num(5)))
+    var u2 = P5NatDirect.seq(kids2^)
+
+    var kids3 = List[Owned[P5NatDirect]]()
+    kids3.append(Owned(P5NatDirect.num(10)))
+    kids3.append(Owned(P5NatDirect.neg(Owned(P5NatDirect.num(4)))))
+    kids3.append(Owned(P5NatDirect.num(5)))
+    var u3 = P5NatDirect.seq(kids3^)
+
+    var vis = P5NatDirectVis()
+    borrowed_visit(u1, vis)
+    assert_equal(len(vis.nums), 3)
+    assert_equal(vis.nums[0], 10)
+    assert_equal(vis.nums[1], 3)
+    assert_equal(vis.nums[2], 5)
+    assert_equal(bottom_up_fold(u1, P5NatDirectFold()), 12)  # 10 + (-3) + 5
+    assert_equal(stateful_fold(u1, P5NatDirectStateful(), 0), 28)  # 10 + (3 + 10) + 5
+    assert_true(structural_eq(u1, u2))
+    assert_false(structural_eq(u1, u3))
+    assert_equal(structural_hash(u1), structural_hash(u2))
+    assert_true(structural_hash(u1) != structural_hash(u3))
+
+    var mb = P5NatDirectMutBump(10)
+    mut_visit(u1, mb)  # nums become 20, 13, 15
+    assert_equal(bottom_up_fold(u1, P5NatDirectFold()), 22)  # 20 + (-13) + 15
+    var mrw = P5NatDirectMutRw()
+    mut_rewrite(u1, mrw)  # neg(13) -> num(-13)
+    assert_equal(bottom_up_fold(u1, P5NatDirectFold()), 22)
+    assert_equal(u1.get[2]()[1].deref().tag(), 0)
+    assert_equal(u1.get[2]()[1].deref().get[0](), -13)
+
+    # 50,000-deep native union direct-handle teardown
+    var deep_u = Owned(P5NatDirect.num(7))
+    for _ in range(depth):
+        deep_u = Owned(P5NatDirect.neg(deep_u^))
+    assert_equal(bottom_up_fold(deep_u.deref(), P5NatDirectFold()), 7)
+    _ = deep_u^
+
+    # 5. Direct-case ConsumableInductive (Cases[Int, Owned[Self], List[Owned[Self]]]) with consume_fold
+    var dc_kids = List[Owned[P5DirectConsume]]()
+    dc_kids.append(Owned(P5DirectConsume(20)))
+    dc_kids.append(Owned(P5DirectConsume(Owned(P5DirectConsume(8)))))
+    dc_kids.append(Owned(P5DirectConsume(30)))
+    var dc = P5DirectConsume(dc_kids^)
+    assert_equal(consume_fold(dc^, P5DirectConsumeFold()), 42)  # 20 + (-8) + 30
+
+
 def main() raises:
     test_track_a_array_and_dag_eq_hash()
     test_track_b_native_union_scratch_stateful_cycle()
@@ -2487,3 +2867,4 @@ def main() raises:
     test_pass2_bugs_and_edge_cases()
     test_pass3_reclaim_visit_and_alignment()
     test_pass4_direct_container_move_and_edges()
+    test_pass5_next_memo_and_direct_cases()

@@ -19,7 +19,8 @@ from fp.adt.reclaim import (
     _ONE,
     _admit_inductive,
     _array_len,
-    _has_child_fields,
+    _has_case_children,
+    _is_std_opaque,
     _shape_of,
 )
 from fp.adt._fields import _FoldFields
@@ -444,36 +445,45 @@ def _push_visit_child[S: InductiveUnion, memoize: Bool, only_shared: Bool, cap: 
 
 
 @always_inline
+def _push_children_slot[S: InductiveUnion, T: AnyType, memoize: Bool, only_shared: Bool, cap: Int](
+    ref slot: T, mut pending: _SmallStack[_VisitItem[S, memoize], cap]
+):
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _ONE:
+        _push_visit_child[S, memoize, only_shared](rebind[S.Child](slot), pending)
+    elif shape == _MANY:
+        ref items = rebind[List[S.Child]](slot)
+        var idx = len(items)
+        while idx > 0:
+            idx -= 1
+            _push_visit_child[S, memoize, only_shared](items.unsafe_get(idx), pending)
+    elif shape == _MAYBE:
+        ref maybe = rebind[Optional[S.Child]](slot)
+        if maybe:
+            _push_visit_child[S, memoize, only_shared](maybe.unsafe_value(), pending)
+    elif shape == _FIXED:
+        comptime N = _array_len[S.Child, T]()
+        ref fixed = rebind[Array[S.Child, N]](slot)
+        var idx = N
+        while idx > 0:
+            idx -= 1
+            _push_visit_child[S, memoize, only_shared](fixed[idx], pending)
+
+
+@always_inline
 def _push_children_reversed[S: InductiveUnion, C: AnyType, memoize: Bool, only_shared: Bool, cap: Int](
     ref payload: C, mut pending: _SmallStack[_VisitItem[S, memoize], cap]
 ):
     """Push borrowed pointers to structural children in reverse order for left-to-right DFS."""
-    comptime fields = reflect[C].field_types()
-    comptime count = reflect[C].field_count()
-    comptime for fr in range(count):
-        comptime f = count - 1 - fr
-        comptime shape = _shape_of[S.Child, fields[f]]()
-        comptime if shape == _ONE:
-            _push_visit_child[S, memoize, only_shared](
-                rebind[S.Child](reflect[C].field_ref[f](payload)), pending
-            )
-        elif shape == _MANY:
-            ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
-            var idx = len(items)
-            while idx > 0:
-                idx -= 1
-                _push_visit_child[S, memoize, only_shared](items.unsafe_get(idx), pending)
-        elif shape == _MAYBE:
-            ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
-            if maybe:
-                _push_visit_child[S, memoize, only_shared](maybe.unsafe_value(), pending)
-        elif shape == _FIXED:
-            comptime N = _array_len[S.Child, fields[f]]()
-            ref fixed = rebind[Array[S.Child, N]](reflect[C].field_ref[f](payload))
-            var idx = N
-            while idx > 0:
-                idx -= 1
-                _push_visit_child[S, memoize, only_shared](fixed[idx], pending)
+    comptime if _shape_of[S.Child, C]() != _FIELD:
+        _push_children_slot[S, C, memoize, only_shared](payload, pending)
+        return
+    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
+        comptime fields = reflect[C].field_types()
+        comptime count = reflect[C].field_count()
+        comptime for fr in range(count):
+            comptime f = count - 1 - fr
+            _push_children_slot[S, fields[f], memoize, only_shared](reflect[C].field_ref[f](payload), pending)
 
 
 def _borrowed_visit_impl[S: InductiveUnion, V: BorrowVisitor, M: _MemoStore, memoize: Bool, only_shared: Bool](
@@ -507,7 +517,7 @@ def _borrowed_visit_impl[S: InductiveUnion, V: BorrowVisitor, M: _MemoStore, mem
                         seen.store(rebind[Int](item.memo_key), rebind[M.Val](marker))
                 if visitor.should_stop():
                     return
-                comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+                comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
                     if visitor.should_descend(payload):
                         _push_children_reversed[S, S.Cases.Case[i], memoize, only_shared](payload, pending)
                 break
@@ -974,6 +984,58 @@ struct _FoldFrame[S: InductiveUnion, memoize: Bool](Movable):
 
 
 @always_inline
+def _next_child_slot[S: InductiveUnion, T: AnyType, f: Int, memoize: Bool, only_shared: Bool](
+    ref slot: T,
+    mut field: Int,
+    mut sub: Int,
+    mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_has_key: Bool,
+    mut out_key: Int,
+) -> Bool:
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _ONE:
+        if field <= f:
+            field = f + 1
+            sub = 0
+            _record_child[S, memoize, only_shared](rebind[S.Child](slot), out_node, out_has_key, out_key)
+            return True
+    elif shape == _MANY:
+        if field <= f:
+            ref items = rebind[List[S.Child]](slot)
+            if field < f:
+                field = f
+                sub = 0
+            if sub < len(items):
+                _record_child[S, memoize, only_shared](items.unsafe_get(sub), out_node, out_has_key, out_key)
+                sub += 1
+                return True
+            field = f + 1
+            sub = 0
+    elif shape == _MAYBE:
+        if field <= f:
+            field = f + 1
+            sub = 0
+            ref maybe = rebind[Optional[S.Child]](slot)
+            if maybe:
+                _record_child[S, memoize, only_shared](maybe.unsafe_value(), out_node, out_has_key, out_key)
+                return True
+    elif shape == _FIXED:
+        if field <= f:
+            comptime N = _array_len[S.Child, T]()
+            ref fixed = rebind[Array[S.Child, N]](slot)
+            if field < f:
+                field = f
+                sub = 0
+            if sub < N:
+                _record_child[S, memoize, only_shared](fixed[sub], out_node, out_has_key, out_key)
+                sub += 1
+                return True
+            field = f + 1
+            sub = 0
+    return False
+
+
+@always_inline
 def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool, only_shared: Bool](
     ref payload: C,
     mut field: Int,
@@ -983,53 +1045,18 @@ def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool, only_share
     mut out_key: Int,
 ) -> Bool:
     """Advance `(field, sub)` to the next structural child of `payload`."""
-    comptime fields = reflect[C].field_types()
-    comptime count = reflect[C].field_count()
-    comptime for f in range(count):
-        comptime shape = _shape_of[S.Child, fields[f]]()
-        comptime if shape == _ONE:
-            if field <= f:
-                field = f + 1
-                sub = 0
-                _record_child[S, memoize, only_shared](
-                    rebind[S.Child](reflect[C].field_ref[f](payload)), out_node, out_has_key, out_key
-                )
+    comptime if _shape_of[S.Child, C]() != _FIELD:
+        return _next_child_slot[S, C, 0, memoize, only_shared](payload, field, sub, out_node, out_has_key, out_key)
+    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
+        comptime fields = reflect[C].field_types()
+        comptime count = reflect[C].field_count()
+        comptime for f in range(count):
+            if _next_child_slot[S, fields[f], f, memoize, only_shared](
+                reflect[C].field_ref[f](payload), field, sub, out_node, out_has_key, out_key
+            ):
                 return True
-        elif shape == _MANY:
-            if field <= f:
-                ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
-                if field < f:
-                    field = f
-                    sub = 0
-                if sub < len(items):
-                    _record_child[S, memoize, only_shared](items.unsafe_get(sub), out_node, out_has_key, out_key)
-                    sub += 1
-                    return True
-                field = f + 1
-                sub = 0
-        elif shape == _MAYBE:
-            if field <= f:
-                field = f + 1
-                sub = 0
-                ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
-                if maybe:
-                    _record_child[S, memoize, only_shared](maybe.unsafe_value(), out_node, out_has_key, out_key)
-                    return True
-        elif shape == _FIXED:
-            if field <= f:
-                comptime N = _array_len[S.Child, fields[f]]()
-                ref fixed = rebind[Array[S.Child, N]](reflect[C].field_ref[f](payload))
-                if field < f:
-                    field = f
-                    sub = 0
-                if sub < N:
-                    _record_child[S, memoize, only_shared](fixed[sub], out_node, out_has_key, out_key)
-                    sub += 1
-                    return True
-                field = f + 1
-                sub = 0
-    field = count
-    sub = 0
+        field = count
+        sub = 0
     return False
 
 
@@ -1047,7 +1074,7 @@ def _resume_step[S: InductiveUnion, H: FoldHandler, memoize: Bool, only_shared: 
     var field = Int(top.field)
     var sub = Int(top.sub)
     comptime for i in range(S.Cases.count):
-        comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+        comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
             if ctor == i:
                 ref payload = top.node[].get[i]()
                 if _next_child_in_case[S, S.Cases.Case[i], memoize, only_shared](
@@ -1103,7 +1130,7 @@ def _bottom_up_fold_impl[
                                 memo.store(current_key, rebind[M.Val](res))
                         results.push(res^)
                     else:
-                        comptime if not _has_child_fields[S.Child, S.Cases.Case[i]]():
+                        comptime if not _has_case_children[S.Child, S.Cases.Case[i]]():
                             var res = handler.fold(payload, results.empty_span())
                             comptime if memoize:
                                 if current_has_key:
@@ -1486,7 +1513,7 @@ def _stateful_fold_impl[
                                 memo.put(skey, nkey, rebind[M.Val](res))
                         results.push(res^)
                     else:
-                        comptime if not _has_child_fields[S.Child, S.Cases.Case[i]]():
+                        comptime if not _has_case_children[S.Child, S.Cases.Case[i]]():
                             var res = handler.fold(payload, cur_state, results.empty_span())
                             comptime if memoize:
                                 if current_has_key:
@@ -1531,7 +1558,7 @@ def _stateful_fold_impl[
             var descended = False
             var matched = False
             comptime for i in range(S.Cases.count):
-                comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+                comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
                     if ctor == i:
                         matched = True
                         ref payload = top.node[].get[i]()
@@ -1792,14 +1819,20 @@ def stateful_fold_memoized_mut[
 # ----------------------------------------------------------------- structural equality (DAG-safe)
 
 def _all_non_child_fields_equatable[S: InductiveUnion]() -> Bool:
-    """Whether every non-child field across all constructors of `S` conforms to `Equatable`."""
+    """Whether every non-child payload/field across all constructors of `S` conforms to `Equatable`."""
     comptime for i in range(S.Cases.count):
         comptime C = S.Cases.Case[i]
-        comptime Fs = reflect[C].field_types()
-        comptime for f in range(reflect[C].field_count()):
-            comptime if _shape_of[S.Child, Fs[f]]() == _FIELD:
-                comptime if not conforms_to(Fs[f], Equatable):
-                    return False
+        comptime if _shape_of[S.Child, C]() != _FIELD:
+            pass
+        elif not reflect[C].is_struct() or _is_std_opaque[C]():
+            comptime if not conforms_to(C, Equatable):
+                return False
+        else:
+            comptime Fs = reflect[C].field_types()
+            comptime for f in range(reflect[C].field_count()):
+                comptime if _shape_of[S.Child, Fs[f]]() == _FIELD:
+                    comptime if not conforms_to(Fs[f], Equatable):
+                        return False
     return True
 
 
@@ -1857,6 +1890,50 @@ def _push_child_pair[S: InductiveUnion, memoize: Bool, cap: Int](
 
 
 @always_inline
+def _compare_slot[S: InductiveUnion, T: AnyType, memoize: Bool, cap: Int](
+    ref sa: T,
+    ref sb: T,
+    parent_a_shared: Bool,
+    parent_b_shared: Bool,
+    mut seen: _LazyGenMemo[UInt8, memoize],
+    mut pending: _SmallStack[_EqPair[S, memoize], cap],
+) -> Bool:
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _FIELD:
+        comptime Eq = downcast[T, Equatable]
+        return rebind[Eq](sa) == rebind[Eq](sb)
+    elif shape == _ONE:
+        _push_child_pair[S, memoize](
+            rebind[S.Child](sa), rebind[S.Child](sb), parent_a_shared, parent_b_shared, seen, pending
+        )
+    elif shape == _MANY:
+        ref la = rebind[List[S.Child]](sa)
+        ref lb = rebind[List[S.Child]](sb)
+        if len(la) != len(lb):
+            return False
+        for k in range(len(la)):
+            _push_child_pair[S, memoize](
+                la.unsafe_get(k), lb.unsafe_get(k), parent_a_shared, parent_b_shared, seen, pending
+            )
+    elif shape == _MAYBE:
+        ref ma = rebind[Optional[S.Child]](sa)
+        ref mb = rebind[Optional[S.Child]](sb)
+        if Bool(ma) != Bool(mb):
+            return False
+        if ma:
+            _push_child_pair[S, memoize](
+                ma.unsafe_value(), mb.unsafe_value(), parent_a_shared, parent_b_shared, seen, pending
+            )
+    elif shape == _FIXED:
+        comptime N = _array_len[S.Child, T]()
+        ref aa = rebind[Array[S.Child, N]](sa)
+        ref ab = rebind[Array[S.Child, N]](sb)
+        for k in range(N):
+            _push_child_pair[S, memoize](aa[k], ab[k], parent_a_shared, parent_b_shared, seen, pending)
+    return True
+
+
+@always_inline
 def _compare_case[S: InductiveUnion, C: AnyType, memoize: Bool, cap: Int](
     ref a: C,
     ref b: C,
@@ -1865,49 +1942,20 @@ def _compare_case[S: InductiveUnion, C: AnyType, memoize: Bool, cap: Int](
     mut seen: _LazyGenMemo[UInt8, memoize],
     mut pending: _SmallStack[_EqPair[S, memoize], cap],
 ) -> Bool:
-    """Compare non-child fields of `C` and enqueue child pairs (short-circuiting identical/seen pairs)."""
+    """Compare non-child payload/fields of `C` and enqueue child pairs (short-circuiting identical/seen pairs)."""
+    comptime if _shape_of[S.Child, C]() != _FIELD or not reflect[C].is_struct() or _is_std_opaque[C]():
+        return _compare_slot[S, C, memoize](a, b, parent_a_shared, parent_b_shared, seen, pending)
     comptime Fs = reflect[C].field_types()
     comptime for f in range(reflect[C].field_count()):
-        comptime shape = _shape_of[S.Child, Fs[f]]()
-        comptime if shape == _FIELD:
-            comptime Eq = downcast[Fs[f], Equatable]
-            if rebind[Eq](reflect[C].field_ref[f](a)) != rebind[Eq](reflect[C].field_ref[f](b)):
-                return False
-        elif shape == _ONE:
-            _push_child_pair[S, memoize](
-                rebind[S.Child](reflect[C].field_ref[f](a)),
-                rebind[S.Child](reflect[C].field_ref[f](b)),
-                parent_a_shared,
-                parent_b_shared,
-                seen,
-                pending,
-            )
-        elif shape == _MANY:
-            ref la = rebind[List[S.Child]](reflect[C].field_ref[f](a))
-            ref lb = rebind[List[S.Child]](reflect[C].field_ref[f](b))
-            if len(la) != len(lb):
-                return False
-            for k in range(len(la)):
-                _push_child_pair[S, memoize](
-                    la.unsafe_get(k), lb.unsafe_get(k), parent_a_shared, parent_b_shared, seen, pending
-                )
-        elif shape == _MAYBE:
-            ref ma = rebind[Optional[S.Child]](reflect[C].field_ref[f](a))
-            ref mb = rebind[Optional[S.Child]](reflect[C].field_ref[f](b))
-            if Bool(ma) != Bool(mb):
-                return False
-            if ma:
-                _push_child_pair[S, memoize](
-                    ma.unsafe_value(), mb.unsafe_value(), parent_a_shared, parent_b_shared, seen, pending
-                )
-        elif shape == _FIXED:
-            comptime N = _array_len[S.Child, Fs[f]]()
-            ref aa = rebind[Array[S.Child, N]](reflect[C].field_ref[f](a))
-            ref ab = rebind[Array[S.Child, N]](reflect[C].field_ref[f](b))
-            for k in range(N):
-                _push_child_pair[S, memoize](
-                    aa[k], ab[k], parent_a_shared, parent_b_shared, seen, pending
-                )
+        if not _compare_slot[S, Fs[f], memoize](
+            reflect[C].field_ref[f](a),
+            reflect[C].field_ref[f](b),
+            parent_a_shared,
+            parent_b_shared,
+            seen,
+            pending,
+        ):
+            return False
     return True
 
 
@@ -1995,14 +2043,20 @@ def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool:
 # ----------------------------------------------------------------- structural hashing (DAG-safe)
 
 def _all_non_child_fields_hashable[S: InductiveUnion]() -> Bool:
-    """Whether every non-child field across all constructors of `S` conforms to `Hashable`."""
+    """Whether every non-child payload/field across all constructors of `S` conforms to `Hashable`."""
     comptime for i in range(S.Cases.count):
         comptime C = S.Cases.Case[i]
-        comptime Fs = reflect[C].field_types()
-        comptime for f in range(reflect[C].field_count()):
-            comptime if _shape_of[S.Child, Fs[f]]() == _FIELD:
-                comptime if not conforms_to(Fs[f], Hashable):
-                    return False
+        comptime if _shape_of[S.Child, C]() != _FIELD:
+            pass
+        elif not reflect[C].is_struct() or _is_std_opaque[C]():
+            comptime if not conforms_to(C, Hashable):
+                return False
+        else:
+            comptime Fs = reflect[C].field_types()
+            comptime for f in range(reflect[C].field_count()):
+                comptime if _shape_of[S.Child, Fs[f]]() == _FIELD:
+                    comptime if not conforms_to(Fs[f], Hashable):
+                        return False
     return True
 
 
@@ -2026,6 +2080,39 @@ def _combine_hash(acc: UInt64, val: UInt64) -> UInt64:
     return _mix64(acc ^ _mix64(val))
 
 
+@always_inline
+def _hash_slot[S: InductiveUnion, T: AnyType](
+    ref slot: T, children: Span[UInt64, _], mut cidx: Int, mut h: UInt64
+):
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _FIELD:
+        comptime H = downcast[T, Hashable]
+        h = _combine_hash(h, hash(rebind[H](slot)))
+    elif shape == _ONE:
+        h = _combine_hash(h, children[cidx])
+        cidx += 1
+    elif shape == _MANY:
+        var n = len(rebind[List[S.Child]](slot))
+        h = _combine_hash(h, UInt64(n))
+        for _ in range(n):
+            h = _combine_hash(h, children[cidx])
+            cidx += 1
+    elif shape == _MAYBE:
+        ref maybe = rebind[Optional[S.Child]](slot)
+        if maybe:
+            h = _combine_hash(h, UInt64(1))
+            h = _combine_hash(h, children[cidx])
+            cidx += 1
+        else:
+            h = _combine_hash(h, UInt64(0))
+    elif shape == _FIXED:
+        comptime N = _array_len[S.Child, T]()
+        h = _combine_hash(h, UInt64(N))
+        for _ in range(N):
+            h = _combine_hash(h, children[cidx])
+            cidx += 1
+
+
 struct _StructuralHashHandler[S: InductiveUnion](FoldHandler):
     comptime Result = UInt64
 
@@ -2036,35 +2123,12 @@ struct _StructuralHashHandler[S: InductiveUnion](FoldHandler):
         comptime tag = _case_tag_of[Self.S.Cases, C]()
         var h = _mix64(UInt64(tag) + UInt64(1))
         var cidx = 0
+        comptime if _shape_of[Self.S.Child, C]() != _FIELD or not reflect[C].is_struct() or _is_std_opaque[C]():
+            _hash_slot[Self.S, C](payload, children, cidx, h)
+            return h
         comptime Fs = reflect[C].field_types()
         comptime for f in range(reflect[C].field_count()):
-            comptime shape = _shape_of[Self.S.Child, Fs[f]]()
-            comptime if shape == _FIELD:
-                comptime H = downcast[Fs[f], Hashable]
-                h = _combine_hash(h, hash(rebind[H](reflect[C].field_ref[f](payload))))
-            elif shape == _ONE:
-                h = _combine_hash(h, children[cidx])
-                cidx += 1
-            elif shape == _MANY:
-                var n = len(rebind[List[Self.S.Child]](reflect[C].field_ref[f](payload)))
-                h = _combine_hash(h, UInt64(n))
-                for _ in range(n):
-                    h = _combine_hash(h, children[cidx])
-                    cidx += 1
-            elif shape == _MAYBE:
-                ref maybe = rebind[Optional[Self.S.Child]](reflect[C].field_ref[f](payload))
-                if maybe:
-                    h = _combine_hash(h, UInt64(1))
-                    h = _combine_hash(h, children[cidx])
-                    cidx += 1
-                else:
-                    h = _combine_hash(h, UInt64(0))
-            elif shape == _FIXED:
-                comptime N = _array_len[Self.S.Child, Fs[f]]()
-                h = _combine_hash(h, UInt64(N))
-                for _ in range(N):
-                    h = _combine_hash(h, children[cidx])
-                    cidx += 1
+            _hash_slot[Self.S, Fs[f]](reflect[C].field_ref[f](payload), children, cidx, h)
         return h
 
 

@@ -349,6 +349,7 @@ struct Node[F: Data](
 
     def __init__(out self, *, copy: Self):
         """Share `copy`."""
+        debug_assert[assert_mode="safe"](copy._bits != 0, "Node: cannot copy a handle detached during iterative teardown")
         _retain_count(Pointer(to=copy._header()[].count).unsafe_origin_cast[MutUntrackedOrigin]())
         self._bits = copy._bits
 
@@ -411,6 +412,7 @@ struct Node[F: Data](
     @always_inline
     def _tag(self) -> Int:
         """The index of the constructor the value holds."""
+        debug_assert[assert_mode="safe"](self._bits != 0, "Node: handle was detached during iterative teardown")
         return _tag_of[Self.F](self._bits)
 
     @always_inline
@@ -485,6 +487,7 @@ struct Node[F: Data](
         Returns:
             An immutable reference to `self`.
         """
+        debug_assert[assert_mode="safe"](self._bits != 0, "Node.deref: handle was detached during iterative teardown")
         return self
 
     @always_inline
@@ -503,6 +506,7 @@ struct Node[F: Data](
         Returns:
             True when the reference count exceeds one.
         """
+        debug_assert[assert_mode="safe"](self._bits != 0, "Node.shared: handle was detached during iterative teardown")
         return self._shared()
 
     @always_inline

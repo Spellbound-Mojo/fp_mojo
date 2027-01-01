@@ -23,7 +23,8 @@ from fp.adt.reclaim import (
     _ONE,
     _admit_inductive,
     _array_len,
-    _has_child_fields,
+    _has_case_children,
+    _is_std_opaque,
     _shape_of,
 )
 from fp.adt._stack import _SMALL_STACK_DEFAULT, _SmallStack, _small_inline_cap
@@ -199,33 +200,44 @@ def _deref_mut_ptr[S: MutInductiveUnion](mut child: S.Child) -> Pointer[S, MutUn
 
 
 @always_inline
+def _push_mut_slot[S: MutInductiveUnion, T: AnyType, cap: Int](
+    mut slot: T, mut pending: _SmallStack[Pointer[S, MutUntrackedOrigin], cap]
+):
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _ONE:
+        pending.push(_deref_mut_ptr[S](rebind[S.Child](slot)))
+    elif shape == _MANY:
+        ref items = rebind[List[S.Child]](slot)
+        var idx = len(items)
+        while idx > 0:
+            idx -= 1
+            pending.push(_deref_mut_ptr[S](items[idx]))
+    elif shape == _MAYBE:
+        ref maybe = rebind[Optional[S.Child]](slot)
+        if maybe:
+            pending.push(_deref_mut_ptr[S](maybe.unsafe_value()))
+    elif shape == _FIXED:
+        comptime N = _array_len[S.Child, T]()
+        ref fixed = rebind[Array[S.Child, N]](slot)
+        var idx = N
+        while idx > 0:
+            idx -= 1
+            pending.push(_deref_mut_ptr[S](fixed[idx]))
+
+
+@always_inline
 def _push_mut_children_reversed[S: MutInductiveUnion, C: AnyType, cap: Int](
     mut payload: C, mut pending: _SmallStack[Pointer[S, MutUntrackedOrigin], cap]
 ):
-    comptime fields = reflect[C].field_types()
-    comptime count = reflect[C].field_count()
-    comptime for fr in range(count):
-        comptime f = count - 1 - fr
-        comptime shape = _shape_of[S.Child, fields[f]]()
-        comptime if shape == _ONE:
-            pending.push(_deref_mut_ptr[S](rebind[S.Child](reflect[C].field_ref[f](payload))))
-        elif shape == _MANY:
-            ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
-            var idx = len(items)
-            while idx > 0:
-                idx -= 1
-                pending.push(_deref_mut_ptr[S](items[idx]))
-        elif shape == _MAYBE:
-            ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
-            if maybe:
-                pending.push(_deref_mut_ptr[S](maybe.unsafe_value()))
-        elif shape == _FIXED:
-            comptime N = _array_len[S.Child, fields[f]]()
-            ref fixed = rebind[Array[S.Child, N]](reflect[C].field_ref[f](payload))
-            var idx = N
-            while idx > 0:
-                idx -= 1
-                pending.push(_deref_mut_ptr[S](fixed[idx]))
+    comptime if _shape_of[S.Child, C]() != _FIELD:
+        _push_mut_slot[S, C](payload, pending)
+        return
+    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
+        comptime fields = reflect[C].field_types()
+        comptime count = reflect[C].field_count()
+        comptime for fr in range(count):
+            comptime f = count - 1 - fr
+            _push_mut_slot[S, fields[f]](reflect[C].field_ref[f](payload), pending)
 
 
 def mut_visit[S: MutInductiveUnion, V: MutVisitor](
@@ -264,7 +276,7 @@ def mut_visit[S: MutInductiveUnion, V: MutVisitor](
                     visitor.visit(payload)
                     if visitor.should_stop():
                         return
-                    comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+                    comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
                         if visitor.should_descend(payload):
                             _push_mut_children_reversed[S, S.Cases.Case[i]](payload, pending)
                     break
@@ -289,57 +301,72 @@ struct _MutRewriteFrame[S: MutInductiveUnion](Movable):
 
 
 @always_inline
+def _next_mut_slot[S: MutInductiveUnion, T: AnyType, f: Int](
+    mut slot: T,
+    mut field: Int,
+    mut sub: Int,
+    mut out_node: Pointer[S, MutUntrackedOrigin],
+) -> Bool:
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _ONE:
+        if field <= f:
+            field = f + 1
+            sub = 0
+            out_node = _deref_mut_ptr[S](rebind[S.Child](slot))
+            return True
+    elif shape == _MANY:
+        if field <= f:
+            ref items = rebind[List[S.Child]](slot)
+            if field < f:
+                field = f
+                sub = 0
+            if sub < len(items):
+                out_node = _deref_mut_ptr[S](items[sub])
+                sub += 1
+                return True
+            field = f + 1
+            sub = 0
+    elif shape == _MAYBE:
+        if field <= f:
+            field = f + 1
+            sub = 0
+            ref maybe = rebind[Optional[S.Child]](slot)
+            if maybe:
+                out_node = _deref_mut_ptr[S](maybe.unsafe_value())
+                return True
+    elif shape == _FIXED:
+        if field <= f:
+            comptime N = _array_len[S.Child, T]()
+            ref fixed = rebind[Array[S.Child, N]](slot)
+            if field < f:
+                field = f
+                sub = 0
+            if sub < N:
+                out_node = _deref_mut_ptr[S](fixed[sub])
+                sub += 1
+                return True
+            field = f + 1
+            sub = 0
+    return False
+
+
+@always_inline
 def _next_mut_child_in_case[S: MutInductiveUnion, C: AnyType](
     mut payload: C,
     mut field: Int,
     mut sub: Int,
     mut out_node: Pointer[S, MutUntrackedOrigin],
 ) -> Bool:
-    comptime fields = reflect[C].field_types()
-    comptime count = reflect[C].field_count()
-    comptime for f in range(count):
-        comptime shape = _shape_of[S.Child, fields[f]]()
-        comptime if shape == _ONE:
-            if field <= f:
-                field = f + 1
-                sub = 0
-                out_node = _deref_mut_ptr[S](rebind[S.Child](reflect[C].field_ref[f](payload)))
+    comptime if _shape_of[S.Child, C]() != _FIELD:
+        return _next_mut_slot[S, C, 0](payload, field, sub, out_node)
+    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
+        comptime fields = reflect[C].field_types()
+        comptime count = reflect[C].field_count()
+        comptime for f in range(count):
+            if _next_mut_slot[S, fields[f], f](reflect[C].field_ref[f](payload), field, sub, out_node):
                 return True
-        elif shape == _MANY:
-            if field <= f:
-                ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
-                if field < f:
-                    field = f
-                    sub = 0
-                if sub < len(items):
-                    out_node = _deref_mut_ptr[S](items[sub])
-                    sub += 1
-                    return True
-                field = f + 1
-                sub = 0
-        elif shape == _MAYBE:
-            if field <= f:
-                field = f + 1
-                sub = 0
-                ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
-                if maybe:
-                    out_node = _deref_mut_ptr[S](maybe.unsafe_value())
-                    return True
-        elif shape == _FIXED:
-            if field <= f:
-                comptime N = _array_len[S.Child, fields[f]]()
-                ref fixed = rebind[Array[S.Child, N]](reflect[C].field_ref[f](payload))
-                if field < f:
-                    field = f
-                    sub = 0
-                if sub < N:
-                    out_node = _deref_mut_ptr[S](fixed[sub])
-                    sub += 1
-                    return True
-                field = f + 1
-                sub = 0
-    field = count
-    sub = 0
+        field = count
+        sub = 0
     return False
 
 
@@ -382,7 +409,7 @@ def mut_rewrite[S: MutInductiveUnion, H: MutRewriteHandler](
                     if ctor == i:
                         matched = True
                         ref payload = current[].get_mut[i]()
-                        comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+                        comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
                             if handler.should_descend(payload):
                                 var field = 0
                                 var sub = 0
@@ -409,7 +436,7 @@ def mut_rewrite[S: MutInductiveUnion, H: MutRewriteHandler](
                 var descended = False
                 var matched = False
                 comptime for i in range(S.Cases.count):
-                    comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+                    comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
                         if ctor == i:
                             matched = True
                             ref payload = top.node[].get_mut[i]()
@@ -454,61 +481,76 @@ struct _ConsumeFrame[S: ConsumableInductive & MutInductiveUnion](Movable):
 
 
 @always_inline
+def _detach_child_slot[S: ConsumableInductive & MutInductiveUnion, T: AnyType, f: Int](
+    mut slot: T,
+    mut field: Int,
+    mut sub: Int,
+) -> Optional[S]:
+    comptime shape = _shape_of[S.Child, T]()
+    comptime if shape == _ONE:
+        if field <= f:
+            field = f + 1
+            sub = 0
+            ref ch = rebind[downcast[S.Child, OwnedChildHandle]](slot)
+            return Optional(rebind_var[S](ch._detach_target()))
+    elif shape == _MANY:
+        if field <= f:
+            ref items = rebind[List[S.Child]](slot)
+            if field < f:
+                field = f
+                sub = 0
+            if sub < len(items):
+                var idx = sub
+                sub += 1
+                ref ch = rebind[downcast[S.Child, OwnedChildHandle]](items[idx])
+                return Optional(rebind_var[S](ch._detach_target()))
+            field = f + 1
+            sub = 0
+    elif shape == _MAYBE:
+        if field <= f:
+            field = f + 1
+            sub = 0
+            ref maybe = rebind[Optional[S.Child]](slot)
+            if maybe:
+                var owned_child = maybe.take()
+                return Optional(
+                    rebind_var[S](rebind_var[downcast[S.Child, OwnedChildHandle]](owned_child^).take_target())
+                )
+    elif shape == _FIXED:
+        if field <= f:
+            comptime N = _array_len[S.Child, T]()
+            ref fixed = rebind[Array[S.Child, N]](slot)
+            if field < f:
+                field = f
+                sub = 0
+            if sub < N:
+                var idx = sub
+                sub += 1
+                ref ch = rebind[downcast[S.Child, OwnedChildHandle]](fixed[idx])
+                return Optional(rebind_var[S](ch._detach_target()))
+            field = f + 1
+            sub = 0
+    return None
+
+
+@always_inline
 def _detach_next_child_in_case[S: ConsumableInductive & MutInductiveUnion, C: AnyType](
     mut payload: C,
     mut field: Int,
     mut sub: Int,
 ) -> Optional[S]:
     """Detach and move out the next structural child of `payload`, leaving its slot inert."""
-    comptime fields = reflect[C].field_types()
-    comptime count = reflect[C].field_count()
-    comptime for f in range(count):
-        comptime shape = _shape_of[S.Child, fields[f]]()
-        comptime if shape == _ONE:
-            if field <= f:
-                field = f + 1
-                sub = 0
-                ref ch = rebind[downcast[S.Child, OwnedChildHandle]](reflect[C].field_ref[f](payload))
-                return Optional(rebind_var[S](ch._detach_target()))
-        elif shape == _MANY:
-            if field <= f:
-                ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
-                if field < f:
-                    field = f
-                    sub = 0
-                if sub < len(items):
-                    var idx = sub
-                    sub += 1
-                    ref ch = rebind[downcast[S.Child, OwnedChildHandle]](items[idx])
-                    return Optional(rebind_var[S](ch._detach_target()))
-                field = f + 1
-                sub = 0
-        elif shape == _MAYBE:
-            if field <= f:
-                field = f + 1
-                sub = 0
-                ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
-                if maybe:
-                    var owned_child = maybe.take()
-                    return Optional(
-                        rebind_var[S](rebind_var[downcast[S.Child, OwnedChildHandle]](owned_child^).take_target())
-                    )
-        elif shape == _FIXED:
-            if field <= f:
-                comptime N = _array_len[S.Child, fields[f]]()
-                ref fixed = rebind[Array[S.Child, N]](reflect[C].field_ref[f](payload))
-                if field < f:
-                    field = f
-                    sub = 0
-                if sub < N:
-                    var idx = sub
-                    sub += 1
-                    ref ch = rebind[downcast[S.Child, OwnedChildHandle]](fixed[idx])
-                    return Optional(rebind_var[S](ch._detach_target()))
-                field = f + 1
-                sub = 0
-    field = count
-    sub = 0
+    comptime if _shape_of[S.Child, C]() != _FIELD:
+        return _detach_child_slot[S, C, 0](payload, field, sub)
+    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
+        comptime fields = reflect[C].field_types()
+        comptime count = reflect[C].field_count()
+        comptime for f in range(count):
+            var detached = _detach_child_slot[S, fields[f], f](reflect[C].field_ref[f](payload), field, sub)
+            if detached:
+                return detached^
+        field = count
+        sub = 0
     return None
 
 
@@ -551,7 +593,7 @@ def _consume_fold_impl[S: ConsumableInductive & MutInductiveUnion, H: ConsumeFol
                         if early:
                             results.push(early.take())
                         else:
-                            comptime if not _has_child_fields[S.Child, S.Cases.Case[i]]():
+                            comptime if not _has_case_children[S.Child, S.Cases.Case[i]]():
                                 var payload = node^.take_case[i]()
                                 results.push(handler.fold(payload^, List[R]()))
                             else:
@@ -582,7 +624,7 @@ def _consume_fold_impl[S: ConsumableInductive & MutInductiveUnion, H: ConsumeFol
                 var descended = False
                 var matched = False
                 comptime for i in range(S.Cases.count):
-                    comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+                    comptime if _has_case_children[S.Child, S.Cases.Case[i]]():
                         if ctor == i:
                             matched = True
                             var next_child = _detach_next_child_in_case[S, S.Cases.Case[i]](

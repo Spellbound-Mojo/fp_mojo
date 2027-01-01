@@ -1,5 +1,5 @@
 """Compile-time field selection for fixed-arity structural folds and matches."""
-from fp.adt.reclaim import _ONE, _shape_of
+from fp.adt.reclaim import _FIELD, _ONE, _is_std_opaque, _shape_of
 from fp.adt.protocols import Value
 
 
@@ -16,10 +16,15 @@ trait _FoldFields:
 
     @staticmethod
     def arity[i: Int]() -> Int:
-        """Count selected direct children, or return -1 for variable arity."""
-        comptime Fs = reflect[Self.Case[i]].field_types()
+        """Count selected direct children, or return -1 for variable arity or a direct-child case."""
+        comptime C = Self.Case[i]
+        comptime if _shape_of[Self.Child, C]() != _FIELD:
+            return -1
+        comptime if not reflect[C].is_struct() or _is_std_opaque[C]():
+            return 0
+        comptime Fs = reflect[C].field_types()
         var n = 0
-        comptime for f in range(reflect[Self.Case[i]].field_count()):
+        comptime for f in range(reflect[C].field_count()):
             comptime if Self.selected[i, f]():
                 comptime if _shape_of[Self.Child, Fs[f]]() != _ONE:
                     return -1

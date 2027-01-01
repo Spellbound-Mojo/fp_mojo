@@ -69,6 +69,11 @@ def _has_child_fields[Child: Value, C: AnyType]() -> Bool:
     return False
 
 
+def _has_case_children[Child: Value, C: AnyType]() -> Bool:
+    """Whether case payload `C` either is itself a structural child/container or has struct fields holding children."""
+    return _shape_of[Child, C]() != _FIELD or _has_child_fields[Child, C]()
+
+
 # ----------------------------------------------------------------- hidden-child detection
 
 def _is_non_owning_or_primitive[T: AnyType]() -> Bool:
@@ -186,11 +191,30 @@ def _contains_child[Child: Value, T: AnyType, depth: Int = 0]() -> Bool:
     return False
 
 
-def _admit_case_fields[Child: Value, C: AnyType, caller: String]() -> Bool:
-    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
-        comptime Fs = reflect[C].field_types()
-        comptime for f in range(reflect[C].field_count()):
-            comptime if _shape_of[Child, Fs[f]]() == _FIELD:
+def _admit_case_fields[
+    Child: Value, C: AnyType, caller: String, allow_reclaimable: Bool = False
+]() -> Bool:
+    comptime if _shape_of[Child, C]() != _FIELD:
+        return True
+    comptime if not reflect[C].is_struct() or _is_std_opaque[C]():
+        comptime if allow_reclaimable and _is_reclaimable_sum_field[C]():
+            return True
+        comptime hidden = _contains_child[Child, C]()
+        comptime assert not hidden, (
+            caller
+            + ": case "
+            + reflect[C].name()
+            + " hides "
+            + reflect[Child].name()
+            + "; structural child cases must have type Child, List[Child], Optional[Child], Array[Child, N], or a constructor struct with those field types"
+        )
+        return True
+    comptime Fs = reflect[C].field_types()
+    comptime for f in range(reflect[C].field_count()):
+        comptime if _shape_of[Child, Fs[f]]() == _FIELD:
+            comptime if allow_reclaimable and _is_reclaimable_sum_field[Fs[f]]():
+                pass
+            else:
                 comptime hidden = _contains_child[Child, Fs[f]]()
                 comptime assert not hidden, (
                     caller
@@ -226,7 +250,7 @@ def _admit_handle_target[H: Value, T: Value, caller: String]() -> Bool:
         comptime S = downcast[T, SumView]
         comptime sf = _subject_field_of[S, S.Cases.Subject]()
         comptime for i in range(S.Cases.count):
-            comptime assert _admit_case_fields[H, S.Cases.Case[i], caller]()
+            comptime assert _admit_case_fields[H, S.Cases.Case[i], caller, True]()
         comptime if reflect[T].is_struct() and not _is_std_opaque[T]():
             comptime Fs = reflect[T].field_types()
             comptime for f in range(reflect[T].field_count()):
@@ -439,9 +463,9 @@ def _steal_inline_sum[S: SumView, depth: Int = 0](mut value: S, mut queue: Recla
         ref subject = rebind[S.Cases.Subject](reflect[S].field_ref[sf](value))
         var tag = S.Cases.tag(subject)
         comptime for i in range(S.Cases.count):
-            comptime if _struct_has_reclaimable[S.Cases.Case[i], depth + 1]():
+            comptime if _field_has_reclaimable[S.Cases.Case[i], depth + 1]():
                 if tag == i:
-                    _steal_fields_any[S.Cases.Case[i], depth + 1](S.Cases.get[i](subject), queue)
+                    _steal_field_any[S.Cases.Case[i], depth + 1](S.Cases.get[i](subject), queue)
                     break
     comptime if reflect[S].is_struct() and not _is_std_opaque[S]():
         comptime Fs = reflect[S].field_types()
@@ -533,7 +557,7 @@ def _sum_has_reclaimable[S: SumView, depth: Int = 0]() -> Bool:
     comptime sf = _subject_field_of[S, S.Cases.Subject]()
     comptime if sf >= 0:
         comptime for i in range(S.Cases.count):
-            comptime if _struct_has_reclaimable[S.Cases.Case[i], depth + 1]():
+            comptime if _field_has_reclaimable[S.Cases.Case[i], depth + 1]():
                 return True
     comptime if reflect[S].is_struct() and not _is_std_opaque[S]():
         comptime Fs = reflect[S].field_types()
@@ -588,7 +612,7 @@ def _target_needs_reclaimable[H: Value, T: Value]() -> Bool:
         comptime S = downcast[T, SumView]
         comptime if _subject_field_of[S, S.Cases.Subject]() < 0:
             comptime for i in range(S.Cases.count):
-                comptime if _has_child_fields[H, S.Cases.Case[i]]() or _struct_has_reclaimable[S.Cases.Case[i]]():
+                comptime if _has_case_children[H, S.Cases.Case[i]]() or _field_has_reclaimable[S.Cases.Case[i]]():
                     return True
     return False
 

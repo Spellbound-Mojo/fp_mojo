@@ -1133,14 +1133,14 @@ def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyabl
         if tag == i:
             frame.ctor = UInt16(i)
             frame.pc = Int32(_step_after[Node[F], C, R, rewrite, i, 0, -1]())
-            outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
+            outcome = _steps[F, C, R, E, X, Memo, memoize, rewrite, i](frame, values, memo, owned, clauses, context, child)
     if outcome < 0:
         abort("fp.match: no active constructor")
     comptime has_next = _any_continuation[C]()
     comptime if has_next:
         if outcome != _AGAIN:
             return outcome
-        return _advance[F, C, R, E, X, rewrite](frame, values, owned, clauses, context, child)
+        return _advance[F, C, R, E, X, Memo, memoize, rewrite](frame, values, memo, owned, clauses, context, child)
     else:
         return outcome
 
@@ -1153,34 +1153,46 @@ def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, has_n
     comptime if memoize:
         if frame.shared:
             memo.store(frame.handle[]._address(), values.unsafe_get(len(values) - 1))
-            # While inside an owned `Next` subtree, pin any cached cell until
-            # the match ends so dropping `owned` cannot free and reuse its
-            # address for a different ephemeral `Next` node (ABA).
+            # While inside an ancestor's owned `Next` subtree, pin any cached
+            # cell until the match ends so dropping `owned` cannot free and
+            # reuse its address for a different ephemeral `Next` node (ABA).
             comptime if has_next:
-                if owned:
+                if len(owned) > (1 if frame.owned else 0):
                     pinned.append(frame.handle[].copy())
     if frame.owned:
         _ = owned.pop()
 
 
-def _continue_with[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, val_cap: Int](
-    mut frame: _Frame[F], var target: Node[F], mut values: _SmallStack[R, val_cap], mut owned: List[Node[F]]
-):
-    """`Next`: the frame continues with a smaller value, which it owns; its partial results are released.
+def _continue_with[
+    F: Data, C: _ClauseSet, R: Value, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool, val_cap: Int
+](
+    mut frame: _Frame[F],
+    var target: Node[F],
+    mut values: _SmallStack[R, val_cap],
+    memo: _LazyMemo[R, Memo, memoize],
+    mut owned: List[Node[F]],
+) -> Bool:
+    """`Next`: continue with a smaller value; returns True when `memo` already holds `target`'s result.
 
-    An owned value is never looked up in or added to the memo: its address can
-    be reused once it is released.
+    `frame.shared` and `frame.handle` are preserved so the original shared node
+    still records its final result in `_finish` once this continuation completes.
     """
     if target._height() >= _node_of(frame, owned)[]._height():
         abort("fp.match: Next must continue with a smaller value")
     values.shrink(frame.base)
+    comptime if memoize:
+        if target._shared():
+            var known = memo.lookup(target._address())
+            if known:
+                values.push(known.take())
+                return True
     if frame.owned:
         owned[len(owned) - 1] = target^
     else:
         owned.append(target^)
         frame.owned = True
-    frame.shared = False
     _enter[F, C, R, rewrite](frame, owned)
+    return False
 
 
 def _call_candidate[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, i: Int, t: Int, j: Int, val_cap: Int](
@@ -1214,8 +1226,10 @@ def _invoke[C: _ClauseSet, j: Int, E: Value, X: AnyType](clauses: C, arg: C.Sig[
 
 
 @always_inline
-def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, i: Int, val_cap: Int](
-    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], mut owned: List[Node[F]], clauses: C, context: X,
+def _steps[
+    F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool, i: Int, val_cap: Int
+](
+    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], clauses: C, context: X,
     mut child: Pointer[Node[F], ImmUntrackedOrigin]
 ) raises E -> Int:
     """Run the steps of a frame holding constructor `i` until it needs a child, completes or continues.
@@ -1290,13 +1304,19 @@ def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool
                             values.shrink(frame.base)
                             var inner = guarded^.take()
                             comptime if conforms_to(_Inner[O], _Continuation):
-                                _continue_with[F, C, R, rewrite](frame, rebind_var[Next[Node[F]]](inner^).node, values, owned)
+                                if _continue_with[F, C, R, Memo, memoize, rewrite](
+                                    frame, rebind_var[Next[Node[F]]](inner^).node, values, memo, owned
+                                ):
+                                    return _DONE
                                 return _AGAIN
                             else:
                                 values.push(rebind_var[R](inner^))
                                 return _DONE
                     elif conforms_to(O, _Continuation):
-                        _continue_with[F, C, R, rewrite](frame, rebind_var[Next[Node[F]]](out^).node, values, owned)
+                        if _continue_with[F, C, R, Memo, memoize, rewrite](
+                            frame, rebind_var[Next[Node[F]]](out^).node, values, memo, owned
+                        ):
+                            return _DONE
                         return _AGAIN
                     else:
                         values.push(rebind_var[R](out^))
@@ -1304,8 +1324,10 @@ def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool
 
 
 @always_inline
-def _advance[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, val_cap: Int](
-    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], mut owned: List[Node[F]], clauses: C, context: X,
+def _advance[
+    F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool, val_cap: Int
+](
+    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], clauses: C, context: X,
     mut child: Pointer[Node[F], ImmUntrackedOrigin]
 ) raises E -> Int:
     """Step a frame until it needs a child or completes; `Next` may change its constructor."""
@@ -1316,11 +1338,11 @@ def _advance[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bo
         comptime for i in range(S.count):
             comptime if has_next:
                 if Int(frame.ctor) == i:
-                    outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
+                    outcome = _steps[F, C, R, E, X, Memo, memoize, rewrite, i](frame, values, memo, owned, clauses, context, child)
             else:
                 comptime if _can_suspend[Node[F], C, R, rewrite, i]():
                     if Int(frame.ctor) == i:
-                        outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
+                        outcome = _steps[F, C, R, E, X, Memo, memoize, rewrite, i](frame, values, memo, owned, clauses, context, child)
         if outcome != _AGAIN:
             return outcome
         comptime if not has_next:
@@ -1355,7 +1377,7 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
         while True:
             if not frames:
                 return values.pop()
-            if _advance[F, C, R, E, X, rewrite](frames.top(), values, owned, clauses, context, child) == _CHILD:
+            if _advance[F, C, R, E, X, Memo, memoize, rewrite](frames.top(), values, memo, owned, clauses, context, child) == _CHILD:
                 break
             var frame = frames.pop()
             _finish[F, R, Memo, memoize, has_next](frame, values, memo, owned, pinned)
