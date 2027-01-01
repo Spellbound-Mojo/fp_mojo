@@ -894,3 +894,55 @@ the public contract still requires NaN-free extrema.
 - **NVIDIA Tesla T4.** Linux cross-compiled both tensor clients for
   `sm_75` and `x86-64-v3`. A High-RAM T4 ran each from source and
   bytecode at `-O0` and `-O3`, plus the two execution probes above.
+
+## Composing tensor jobs, passes 361–376
+
+Every derived operation should have a canonical formulation in terms
+of more fundamental operations. A specialized execution path must
+preserve that formulation's semantics and justify its existence through
+a native constraint or a measurable benefit.
+
+### Owners and acceptance criteria
+
+FP describes positions, independent reads, demand, state transitions
+and lawful combinations. A binding validates native storage, contexts,
+extents and destinations. NuMax and MAX own compatible arithmetic,
+collectives and device work. Keep Python out of execution. Retain
+origin information through every borrow and reject unsupported device
+work before writing. No implicit transfers, fallback or changes to
+queued calls are part of these passes.
+
+| Pass | Implementation | Acceptance check |
+|---|---|---|
+| 361 | Trace how each composition moves from an indexed plan to an action and a writer. | Identify which consumers can discard work, which require every position and which may regroup inputs. |
+| 362 | Use one indexed reindexing operation for changes of coordinates. | Validate the source domain before composing slices. Preserve singleton and empty cases without forming an unused stride. |
+| 363 | Bind an axis broadcast as an ordinary zip over a transformed operand. | Keep the matrix shape, retained vector length and slot checks. Reject a wrong axis even for empty inputs. |
+| 364 | Let matrix terminals consume those zips. | Compare mapped sums, guarded row folds, prefixes and seeded transitions with a materialized reference. Preserve overlap checks. |
+| 365 | Keep the optional-producing stage through later maps and guards. | A missing value skips partial work. A direct read shares its accepted value through the chain. |
+| 366 | Share the optional read with folds and contributions while keeping membership separate. | Count discards only unused projections. Stable compaction may repeat reads. Check a host-only final stage. |
+| 367 | Derive Boolean queries from existing monoids for pure, total predicates. | Verify empty identities, mixed and uniform vectors and the distinction from short-circuiting iteration. |
+| 368 | Derive guarded axis counts and exact sums from membership indicators and guarded contributions. | Check both axes, zero extents, partial projections, count range and exact arithmetic. |
+| 369 | Share the position and transition logic for sequential scans. | Preserve host carry ownership, reverse indexing, different input and emission types, seeds and empty rows. |
+| 370 | Request just the row totals from ordered reduction. | Check ordered noncommutative results, identity on empty slices and absence of a full prefix allocation. |
+| 371 | Use one product writer for mapped pairs and forks. | Check mixed scalar leaves, empty vectors and the explicit shared-storage guarantee. |
+| 372 | Investigate products of lawful parallel monoids. | Require independent evidence for each branch and native scratch storage. Keep arbitrary folds sequential. |
+| 373 | Consolidate numerical specialization and reduction requests. | Compare typed and inferred calls and preserve shape, dtype, layout and completion rules. |
+| 374 | Delegate joint mean and variance to NuMax's Welford operation. | Test both axes, degrees of freedom, empty slices, fractional means and unsafe Metal builds. |
+| 375 | Inspect storage, repeated evaluation, specialization and obsolete adapters. | Compare like-for-like compiled clients and remove paths whose guarantees are already covered. |
+| 376 | Qualify the retained operations and document examples and boundaries. | Check source and bytecode clients on CPU, Metal and CUDA, Python-free execution, negative fixtures, public declarations and site. |
+
+### Reference computations
+
+Use the sum of squared differences from each row's mean to test
+composition across a reduction boundary. The mean stays resident.
+Broadcast the result, subtract, square and sum along the same axis.
+Only the mean requires a separate preceding reduction. A downstream
+NuMax operation that needs a tile may still require a resident
+projection. Check all operands before writing a caller's destination.
+
+For a guarded read, check presence before applying any partial stage.
+A count needs membership, a fold needs accepted values until its demand
+ends and a prefix needs a contribution at every coordinate. The monoid
+owns the identity for a miss. The existing ordered reduction owns
+adjacent regrouping, including operand order. A product of two
+arbitrary consumers supplies no evidence for regrouping either one.
