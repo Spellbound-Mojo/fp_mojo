@@ -141,7 +141,23 @@ def endpoints(ctx: DeviceContext.Unknown) raises:
     assert_true(not found.run(empty))
 
 
+def segments(ctx: DeviceContext.Unknown) raises:
+    from fp.numax._segments import _runs
+    var x = Static[.int32, 7]([4, 4, 2, 4, 5, 5, 5], ctx)
+    var (keys, lengths) = _runs(x)
+    assert_equal(keys.to_host(), [Int32(4), 2, 4, 5])
+    assert_equal(lengths.to_host(), [Int64(2), 1, 1, 3])
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    var (a, b) = _runs(empty)
+    assert_equal(a.size() + b.size(), 0)
+    var equal = empty_dyn[.int32, 1](1031, ctx=ctx)
+    var (c, d) = _runs(equal)
+    assert_equal(c.to_host(), [Int32(0)])
+    assert_equal(d.to_host(), [Int64(1031)])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    segments(ctx)
     endpoints(ctx)
     joining(ctx)
     axes(ctx)
