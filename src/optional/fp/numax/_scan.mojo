@@ -1,6 +1,6 @@
 """Apply the plan's sequential transition independently across rows."""
 
-from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _position, _width, _require_slots
+from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _position, _require_slots
 from fp._internal.loops import _indexed
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike
@@ -11,7 +11,7 @@ from fp.iteration.consumers import Fold
 from fp.arrays._plan import _Node
 from ._binding import _Writer, _run
 from ._read import _each_read
-from ._matrix import _row_buffer, _row_width, _RowValues
+from ._matrix import _row_buffer, _RowShape, _RowValues
 from ._placement import _linear, _Context, _MetalBelow, _on_host, _vector
 
 
@@ -21,7 +21,7 @@ comptime _Outputs[R: _Seeded, matrix: Bool = False] = Tuple[
 
 
 def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
-    node: N, rows: Int, columns: Int, seeds: S, *inputs: *Xs,
+    node: N, shape: _RowShape, seeds: S, *inputs: *Xs,
 ) raises -> _Outputs[R, matrix]:
     comptime assert R.Carry == Scalar[S.dtype], "seed dtype must match the carry"
     comptime assert _NativeScalar[R.Emission], "tensor scan must emit a native scalar"
@@ -31,9 +31,10 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
-    ) raises {imm seeds, var rows, var columns} -> _Outputs[R, matrix]:
+    ) raises {imm seeds, imm shape} -> _Outputs[R, matrix]:
         comptime assert R.Input == V.Element, "input dtype must match the transition"
-        var width = _row_width[matrix](len(view), rows, columns)
+        var rows = shape.rows
+        var width = shape.width(len(view))
         if seeds.size() != rows:
             raise Error("scan requires one seed per sequence")
         # With Mojo 1.3 on Metal the transition can be skipped at O0–O2,
@@ -73,13 +74,16 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
 
 
 @fieldwise_init
-struct _FoldEach[C: Fold, make: def() thin -> C, matrix: Bool = False](_Writer, _RowSink):
+struct _FoldEach[C: Fold, make: def() thin -> C](_Writer, _RowSink):
     comptime d = _ScalarDType[Self.C.Out]
     comptime Out = Dynamic[Self.d, 1]
-    var rows: Int
+    var shape: _RowShape
+
+    def __init__(out self, rows: Int):
+        self.shape = _RowShape(rows)
 
     def _prepare[gpu: Bool](self, n: Int) raises -> Int64:
-        var width = 0 if Self.matrix and not self.rows else _width(n, self.rows)
+        var width = self.shape.width(n)
         # At O0 Metal can skip the fold and at O1/O2 the linker can
         # fail on its kernel. Even empty rows must call start and finish.
         comptime if _MetalBelow[gpu, 3]:
@@ -88,7 +92,7 @@ struct _FoldEach[C: Fold, make: def() thin -> C, matrix: Bool = False](_Writer, 
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare[gpu](len(view))
-        var result = empty_dyn[Self.d, 1](self.rows, ctx=ctx)
+        var result = empty_dyn[Self.d, 1](self.shape.rows, ctx=ctx)
         self._fill[gpu](ctx, view, width, result)
         return result^
 
@@ -96,9 +100,9 @@ struct _FoldEach[C: Fold, make: def() thin -> C, matrix: Bool = False](_Writer, 
         self, ctx: _Context, view: V, mut out: O,
     ) raises -> Int:
         var width = self._prepare[gpu](len(view))
-        _require_slots(self.rows, out.size())
+        _require_slots(self.shape.rows, out.size())
         self._fill[gpu](ctx, view, width, out)
-        return self.rows
+        return self.shape.rows
 
     def _fill[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
         self, ctx: _Context, view: V, width: Int64, mut result: O,
@@ -111,5 +115,5 @@ struct _FoldEach[C: Fold, make: def() thin -> C, matrix: Bool = False](_Writer, 
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))
                 dst[row] = rebind_var[Scalar[O.dtype]](value^)
 
-            _each_read[gpu](ctx, self.rows, view, reduce_row)
+            _each_read[gpu](ctx, self.shape.rows, view, reduce_row)
             ctx.synchronize()

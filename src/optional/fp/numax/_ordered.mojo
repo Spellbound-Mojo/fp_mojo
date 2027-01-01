@@ -10,7 +10,7 @@ from std.builtin.rebind import rebind_var
 from std.utils.coord import Coord
 from fp.iteration._sources import _IndexedView
 from numax.core.tensor import Dynamic, empty_dyn
-from ._matrix import _row_buffer, _row_width, _RowValues
+from ._matrix import _row_buffer, _RowShape, _RowValues
 from ._placement import _linear, _Context, _each, _scalar_destination
 from ._read import _each_read
 from ._binding import _Action, _Writer
@@ -134,23 +134,22 @@ def _ordered[
 @fieldwise_init
 struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False](_Action, _Writer where not prefixes):
     comptime Out = Tuple[Dynamic[Self.d, 1], _RowValues[Self.d, Self.matrix]] if Self.prefixes else Scalar[Self.d]
-    var rows: Int
+    var shape: _RowShape
     var allow_empty: Bool
-    var columns: Int
 
     def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
             _require_reduction(n)
-        var width = _row_width[Self.matrix](n, self.rows, self.columns)
-        if n > _MaxPositions or self.rows > _MaxPositions:
+        var width = self.shape.width(n)
+        if n > _MaxPositions or self.shape.rows > _MaxPositions:
             raise Error("ordered tensor exceeds the supported range")
         return width
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare(len(view))
-        var totals = empty_dyn[Self.d, 1](self.rows, ctx=ctx)
+        var totals = empty_dyn[Self.d, 1](self.shape.rows, ctx=ctx)
         var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.matrix](
-            ctx, view, self.rows, width, totals
+            ctx, view, self.shape.rows, width, totals
         )
         comptime if Self.prefixes:
             return rebind_var[Self.Out]((totals^, output^))
@@ -163,5 +162,5 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
         comptime assert not Self.prefixes
         var width = self._prepare(len(view))
         _scalar_destination(out)
-        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.rows, width, out)
+        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.shape.rows, width, out)
         return 1

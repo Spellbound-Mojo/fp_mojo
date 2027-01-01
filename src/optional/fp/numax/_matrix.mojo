@@ -8,7 +8,24 @@ from fp.arrays._terminals import _width
 from ._placement import _layout, _shape, _Context
 
 
-def _matrix[*Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> Tuple[Int, Int]:
+@fieldwise_init
+struct _RowShape(ImplicitlyCopyable):
+    var rows: Int
+    var columns: Int
+
+    # A vector's width depends on the bound view (including slices).
+    # A matrix already knows it, even when there are no rows.
+    def __init__(out self, rows: Int):
+        self.rows = rows
+        self.columns = -1
+
+    def width(self, n: Int) raises -> Int:
+        if self.columns >= 0:
+            return self.columns
+        return _width(n, self.rows)
+
+
+def _matrix[*Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> _RowShape:
     comptime assert Xs[0].rank == 2, "expected a matrix"
     if axis != 0 and axis != 1:
         raise Error("matrix axis must be 0 or 1")
@@ -17,7 +34,7 @@ def _matrix[*Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> Tuple[Int, Int]:
         comptime if i:
             _shape(x, inputs[i])
         _layout[False](inputs[i])
-    return (x.dim_at(1 - axis), x.dim_at(axis))
+    return _RowShape(x.dim_at(1 - axis), x.dim_at(axis))
 
 
 def _axis_total[X: TensorLike, //, gpu: Bool](
@@ -36,14 +53,6 @@ def _axis_total[X: TensorLike, //, gpu: Bool](
             _sum_axis[axis=1, gpu=gpu](x.tile(), out.tile(), Optional(ctx))
     ctx.synchronize()
     return out^
-
-
-# A vector request has a positive row count. A matrix can have no rows
-# and still needs its column count to allocate the correct result.
-def _row_width[matrix: Bool](n: Int, rows: Int, columns: Int) raises -> Int:
-    comptime if matrix:
-        return columns
-    return _width(n, rows)
 
 
 comptime _RowValues[d: DType, matrix: Bool] = Dynamic[d, 2 if matrix else 1]

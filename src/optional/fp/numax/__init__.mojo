@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._matrix import _matrix, _axis_total
+from ._matrix import _matrix, _axis_total, _RowShape
 from ._placement import _MetalBelow, _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Writer
 from ._read import _write as _write_vector
@@ -543,7 +543,8 @@ struct _AxisTotal[N: _Node]:
         """Complete a numerical reduction on the input context, retaining the other axis."""
         comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
         comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
-        var (rows, width) = _matrix(self.axis, *inputs)
+        var shape = _matrix(self.axis, *inputs)
+        var (rows, width) = (shape.rows, shape.columns)
         var host = _on_host(*inputs)
 
         def launch[gpu: Bool]() raises {imm} -> Out:
@@ -579,10 +580,10 @@ __extension Plan:
 struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C]:
     var node: Self.N
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make, True].Out:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make].Out:
         """Return one completed scalar per matrix row."""
         var shape = _matrix(1, *inputs)
-        var action = _FoldEach[Self.C, Self.make, True](shape[0])
+        var action = _FoldEach[Self.C, Self.make](shape)
         return _apply[True](self.node, action, *inputs)
 
 
@@ -593,8 +594,8 @@ struct _MatrixPrefix[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Result[Self.N]].Out:
         """Return the vector of row totals and the matrix of prefix values."""
-        var (rows, columns) = _matrix(1, *inputs)
-        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](rows, True, columns)
+        var shape = _matrix(1, *inputs)
+        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True)
         return _apply[True](self.node, action, *inputs)
 
 
@@ -606,8 +607,8 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
         self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[Self.R, True]:
         """Scan each matrix row with its own seed and preserve emission coordinates."""
-        var (rows, columns) = _matrix(1, *inputs)
-        return _scan[True, Self.R](self.node, rows, columns, seeds, *inputs)
+        var shape = _matrix(1, *inputs)
+        return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
 
 __extension Plan:
@@ -680,7 +681,7 @@ __extension _Rows:
         Nonempty scans on Metal require `-O3`.
         """
         comptime R = downcast[Self.R, _Seeded]
-        return _scan[False, R](self._producer(), rebind[R](self.request)._rows(), 0, seeds, *inputs)
+        return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
 
 
 __extension _Forked:

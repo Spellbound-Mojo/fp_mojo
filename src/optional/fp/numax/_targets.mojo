@@ -12,6 +12,7 @@ from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination
+from ._matrix import _RowShape
 from ._ordered import _Ordered
 from ._scan import _FoldEach
 from ._selection import _matches, _project, _count
@@ -132,13 +133,13 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
 
     @staticmethod
     def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]:
-        return Self.Total[P](1, allow_empty, 0)
+        return Self.Total[P](_RowShape(1), allow_empty)
 
     @staticmethod
     def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
         request: Prefix[P, reverse, exclusive],
     ) -> Self.Prefixes[P, reverse, exclusive]:
-        return Self.Prefixes[P, reverse, exclusive](request.rows, True, 0)
+        return Self.Prefixes[P, reverse, exclusive](_RowShape(request.rows), True)
 
 
 def _natural[J: ArrayJob, *Xs: TensorLike](
