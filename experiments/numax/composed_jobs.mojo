@@ -89,9 +89,49 @@ def truth(ctx: DeviceContext.Unknown) raises:
     assert_equal(by_col.run(no_cols).size(), 0)
 
 
+def advance(var carry: Int32, var item: Optional[Int32]) -> Tuple[Int32, Int32]:
+    if not item:
+        return (carry, -1)
+    var next = carry + item.take()
+    return (next, next)
+
+
+def scans(ctx: DeviceContext.Unknown) raises:
+    from coordinate_jobs import ratio, positive
+    var raw: List[Int32] = [0, 3, 5, 6, 0, -1]
+    var seeds: List[Int32] = [1, 2]
+    var matrix = Static[.int32, 2, 3](raw.copy(), ctx)
+    var x = asarray(Span(raw), ctx)
+    var initial = asarray(Span(seeds), ctx)
+    var forward = indexed().filter(Above(Int32(0))).map[ratio]()._items().scan[advance](2)
+    var reverse = indexed().filter_map[positive]().map[ratio]()._items().scan[advance, True]()
+    var (totals, emitted) = forward.run(seeds, raw)
+    assert_equal(totals, [Int32(33), 12])
+    assert_equal(emitted, [Int32(-1), 21, 33, 12, -1, -1])
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var refused = False
+        try:
+            _ = reverse.run(initial, matrix)
+        except e:
+            refused = "-O3" in String(e)
+        assert_true(refused)
+        return
+    var (a, b) = forward.run(initial, x)
+    assert_equal(a.to_host(), totals)
+    assert_equal(b.to_host(), emitted)
+    var (c, d) = reverse.run(initial, matrix)
+    assert_equal(c.to_host(), totals)
+    assert_equal(d.to_host(), [Int32(-1), 33, 13, 12, -1, -1])
+    var empty = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    var (e, f) = reverse.run(initial, empty)
+    assert_equal(e.to_host(), seeds)
+    assert_equal(f.size(), 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     positions(ctx)
     truth(ctx)
+    scans(ctx)
     columns[False](ctx)
     columns[True](ctx)
 
