@@ -22,7 +22,7 @@ Example:
 from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
-from ._binding import _Inputs, _bind_inputs, _Writer
+from ._binding import _Inputs, _run, _Along, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
@@ -32,11 +32,11 @@ from ._targets import _apply, _Targets, _natural, _into, _Length
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
-from fp.arrays._stages import _Fluent, _StaticMaps, stage as _stage
+from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
-from fp.arrays._plan import _Node, _Zip, _Map
+from fp.arrays._plan import _Node, _Zip
 from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
@@ -230,27 +230,27 @@ comptime _Output[d: DType, X: TensorLike] = (
 )
 
 
-def _matrix_values[broadcast: Bool, N: _Node, *Xs: TensorLike](
-    node: N, axis: Int, *inputs: *Xs,
+def _matrix_values[N: _Node, *Xs: TensorLike](
+    node: N, *inputs: *Xs,
 ) raises -> Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]:
     ref x = inputs[0]
     _layout[False](x)
     var result = Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType](x.tile().layout, x.context())
-    _write_plan[broadcast](node, axis, result, *inputs)
+    _write_plan(node, result, *inputs)
     return result^
 
 
-def _write_plan[broadcast: Bool, N: _Node, O: TensorLike, *Xs: TensorLike](
-    node: N, axis: Int, mut output: O, *inputs: *Xs,
+def _write_plan[N: _Node, O: TensorLike, *Xs: TensorLike](
+    node: N, mut output: O, *inputs: *Xs,
 ) raises:
-    _destination[broadcast](output, *inputs)
+    _destination[N._across[1]](output, *inputs)
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
     ) raises {mut output}:
         _write_vector[gpu](ctx, view, output)
 
-    _bind_inputs[True, broadcast](node, consume, axis, *inputs)
+    _run[True](node, consume, *inputs)
 
 
 @fieldwise_init
@@ -260,31 +260,6 @@ struct _Across[N: _Node]:
 
     def _parts(deinit self) -> Tuple[Plan[Self.N], Int]:
         return (self.plan^, self.axis)
-
-
-@fieldwise_init
-struct _MatrixZip[N: _Node](_StaticMaps):
-    var plan: Plan[Self.N]
-    var axis: Int
-    comptime _Mapped[F: Unary & Copyable] = _MatrixZip[_Map[Self.N, F]]
-
-    def _static_map[F: Unary & Copyable](deinit self, var op: F) -> Self._Mapped[F]:
-        return self^.map(op^)
-
-    def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]:
-        """Map the local result of the matrix zip before writing."""
-        var axis = self.axis
-        return _MatrixZip(self.plan^.map(stage^), axis)
-
-    def run[X: TensorLike, Y: TensorLike](
-        self, x: X, y: Y,
-    ) raises -> Tensor[_Inputs[X, Y].Result[Self.N], X.LayoutType]:
-        """Combine a matrix with the vector on its retained axis and complete."""
-        return _matrix_values[True](self.plan._producer(), self.axis, x, y)
-
-    def run_into[O: TensorLike, X: TensorLike, Y: TensorLike](self, mut out: O, x: X, y: Y) raises:
-        """Write the matrix zip into disjoint storage and complete."""
-        _write_plan[True](self.plan._producer(), self.axis, out, x, y)
 
 
 __extension Plan:
@@ -300,17 +275,17 @@ __extension Plan:
     def zip_with[
         A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
         R: _Node, //, f: def(var A, var B) thin -> Y,
-    ](deinit self, var other: _Across[R]) -> _MatrixZip[_Zip[Self.N, R, type_of(_stage[f]())]]:
+    ](deinit self, var other: _Across[R]) -> Plan[_Zip[Self.N, _Along[R], type_of(_stage[f]())]]:
         """Use a typed binary function with an axis broadcast."""
         return self^.zip_with(other^, _stage[f]())
 
     def zip_with[R: _Node, F: Binary & Copyable](
         deinit self, var other: _Across[R], var stage: F,
-    ) -> _MatrixZip[_Zip[Self.N, R, F]]:
+    ) -> Plan[_Zip[Self.N, _Along[R], F]]:
         """Use a typed binary stage with an axis broadcast."""
         comptime assert Self.N._slot == 0 and R._slot == 1, "axis broadcast requires a matrix in slot 0 and a vector in slot 1"
         var (right, axis) = other^._parts()
-        return _MatrixZip(self^.zip_with(right^, stage^), axis)
+        return self^.zip_with(Plan(_Along(right^._take(), axis)), stage^)
 
 
 # Mojo 1.3 looks up these overloads on the Plan extension itself. Keep
@@ -331,7 +306,7 @@ __extension Plan(_Branch):
         comptime if Xs[0].rank == 1:
             return rebind_var[Out](_natural(self, *others))
         else:
-            return rebind_var[Out](_matrix_values[False](self._producer(), 0, *others))
+            return rebind_var[Out](_matrix_values(self._producer(), *others))
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
         """Fill a disjoint tensor on the input context.
@@ -341,7 +316,7 @@ __extension Plan(_Branch):
         before returning. A contiguous vector can have an unused suffix.
         Higher ranks require an exact shape match.
         """
-        _write_plan[False](self._producer(), 0, output, *inputs)
+        _write_plan(self._producer(), output, *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():
@@ -713,7 +688,7 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
         var shape: _RowShape
         comptime if Self.along:
             comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
-            shape = _matrix(self.axis, *inputs)
+            shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         else:
             comptime for i in range(Xs.length):
                 _vector(inputs[i])
@@ -771,7 +746,7 @@ struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C]:
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make].Out:
         """Return one completed vector per scalar result of the row consumer."""
-        var shape = _matrix(1, *inputs)
+        var shape = _matrix[Self.N._across[1]](1, *inputs)
         var action = _FoldEach[Self.C, Self.make](shape)
         return _apply[True](self.node, action, *inputs)
 
@@ -783,7 +758,7 @@ struct _MatrixPrefix[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Result[Self.N]].Out:
         """Return the vector of row totals and the matrix of prefix values."""
-        var shape = _matrix(1, *inputs)
+        var shape = _matrix[Self.N._across[1]](1, *inputs)
         var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True)
         return _apply[True](self.node, action, *inputs)
 
@@ -796,7 +771,7 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
         self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[Self.R, True]:
         """Scan each matrix row with its own seed and preserve emission coordinates."""
-        var shape = _matrix(1, *inputs)
+        var shape = _matrix[Self.N._across[1]](1, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
 

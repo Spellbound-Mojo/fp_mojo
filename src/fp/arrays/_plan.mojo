@@ -25,6 +25,10 @@ trait _Node(Movable, Deinitable):
     # A chain of unary maps retains its single input slot. A consumer
     # changing coordinates on just one operand needs that stronger fact.
     comptime _slot: Int = -1
+    # Track positional and transformed uses separately. A single slot
+    # cannot simultaneously supply a whole matrix and an axis vector.
+    comptime _positional[i: Int]: Bool = False
+    comptime _across[i: Int]: Bool = False
 
     def _window[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs],
@@ -41,6 +45,7 @@ trait _Node(Movable, Deinitable):
 struct _Input[index: Int](_Node):
     comptime _pointwise = True
     comptime _slot = Self.index
+    comptime _positional[i: Int] = i == Self.index
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
@@ -82,6 +87,8 @@ struct _Slice[N: _Node](_Node):
 struct _Map[N: _Node, F: Unary & Copyable](_Node):
     comptime _pointwise = Self.N._pointwise
     comptime _slot = Self.N._slot
+    comptime _positional[i: Int] = Self.N._positional[i]
+    comptime _across[i: Int] = Self.N._across[i]
     comptime Root = _Map[Self.N.Root, Self.F]
     # Mojo defers equality of thin functions in public binding types.
     # Keep their native view concrete. A static identity inlines to a
@@ -142,6 +149,8 @@ def _repeat[B: ArrayBinding](var right: Expression[B], n: Int) raises -> Express
 struct _Zip[N: _Node, R: _Node, F: Binary & Copyable, repeat: Bool = False](_Node):
     comptime _pointwise = not Self.repeat and Self.N._pointwise and Self.R._pointwise
     comptime Root = Self
+    comptime _positional[i: Int] = Self.N._positional[i] or Self.R._positional[i]
+    comptime _across[i: Int] = Self.N._across[i] or Self.R._across[i]
     comptime Right[B: ArrayBinding] = B.Sliced if Self.repeat else B
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.N.Bound[*Bs].Zipped[
         Self.Right[Self.R.Bound[*Bs]], Self.F

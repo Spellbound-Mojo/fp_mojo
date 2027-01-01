@@ -28,13 +28,19 @@ struct _RowShape(ImplicitlyCopyable):
         return _width(n, self.rows)
 
 
-def _matrix[*Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> _RowShape:
-    comptime assert Xs[0].rank == 2, "expected a matrix"
+def _check_axis(axis: Int) raises:
     if axis != 0 and axis != 1:
         raise Error("matrix axis must be 0 or 1")
+
+
+def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> _RowShape:
+    comptime assert Xs[0].rank == 2, "expected a matrix"
+    _check_axis(axis)
     ref x = inputs[0]
     comptime for i in range(Xs.length):
-        comptime if i:
+        comptime if broadcast and i == 1:
+            comptime assert Xs[i].rank == 1, "axis broadcast requires a vector"
+        elif i:
             _shape(x, inputs[i])
         _layout[False](inputs[i])
     return _RowShape(x.dim_at(1 - axis), x.dim_at(axis))
@@ -88,12 +94,11 @@ struct _Coordinates(_IndexedView, _ScalarFields):
         return index // Int(self.width) if self.per_row else index % Int(self.width)
 
 
-def _coordinates[X: TensorLike, Y: TensorLike](axis: Int, x: X, y: Y) raises -> _Coordinates:
-    comptime assert Y.rank == 1, "axis broadcast requires a vector"
-    var shape = _matrix(axis, x)
-    if y.size() != shape.rows:
+def _coordinates(axis: Int, rows: Int, columns: Int, size: Int) raises -> _Coordinates:
+    _check_axis(axis)
+    if size != (rows if axis == 1 else columns):
         raise Error("broadcast vector must match the retained matrix axis")
-    return _Coordinates(Int64(x.size()), Int64(max(1, x.dim_at(1))), axis == 1)
+    return _Coordinates(Int64(rows * columns), Int64(max(1, columns)), axis == 1)
 
 
 comptime _Answer[along: Bool, d: DType] = Dynamic[d, 1] if along else Scalar[d]

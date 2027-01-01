@@ -3,21 +3,24 @@
 from fp.arrays import Indexed
 from fp.arrays._execution import _Invocation, _Slot
 from fp.arrays._terminals import _Result
-from fp.arrays._expression import ArrayBinding
-from fp.arrays._plan import _Node
+from fp.arrays._expression import ArrayBinding, Expression
+from fp.arrays._plan import _Node, _At, _at_positions
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
-from fp.iteration._views import _Reindexed
-from ._matrix import _coordinates
+from ._matrix import _coordinates, _Coordinates
 from layout import ImmTileTensor, TensorLayout
 from numax.core import TensorLike
 from std.builtin.rebind import downcast, rebind_var
-from ._placement import _Context, _execute, _on_host, _layout, _linear, _Linear
+from ._placement import _Context, _execute, _on_host, _layout
+
+
+trait _MatrixSource(_IndexedView):
+    def _positions(self, axis: Int, n: Int) raises -> _Coordinates: ...
 
 
 @fieldwise_init
-struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarFields):
+struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarFields, _MatrixSource where L.rank == 2):
     comptime Element = Scalar[Self.d]
     var data: ImmTileTensor[Self.d, Self.L, Self.o]
     var size: Int64
@@ -27,17 +30,46 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarField
 
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
-        return self.data[index]
+        comptime if Self.L.rank == 1:
+            return self.data[index]
+        else:
+            # Only checked row-major coordinates can be read linearly.
+            return self.data.unsafe_ptr()[unsafe_offset=index]
+
+    def _positions(self, axis: Int, n: Int) raises -> _Coordinates:
+        return _coordinates(axis, Int(self.data.dim[0]()), Int(self.data.dim[1]()), n)
 
 
-def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, _Linear[X.LayoutType], o]:
-    return _Tile(_linear(x), Int64(x.size()))
+def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, X.LayoutType, o]:
+    return _Tile(x.tile(), Int64(x.size()))
+
+
+@fieldwise_init
+struct _Along[R: _Node](_Node):
+    # Bind maps on the vector before repeating coordinates. Only the
+    # resulting independent view reaches the consumer.
+    comptime Root = Self
+    comptime _pointwise = True
+    comptime _across[i: Int] = Self.R._slot == i
+    comptime Bound[*Bs: ArrayBinding & Copyable] = _At[Self.R.Bound[*Bs], _Coordinates]
+    var operand: Self.R
+    var axis: Int
+
+    def _bind[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs],
+    ) raises -> Expression[Self.Bound[*Bs]]:
+        comptime V = downcast[Bs[0]._Source, _MatrixSource]
+        comptime assert Bs[0] == Indexed[V], "axis broadcast requires a matrix"
+        var matrix = rebind_var[Indexed[V]](args[0].copy())._into_view()
+        var right = self.operand._bind[*Bs](args)
+        var positions = matrix._positions(self.axis, len(right))
+        return _at_positions(right^, positions^)
 
 
 # Only result type inference uses a static origin. The reader itself is
 # always constructed at the actual borrow of each argument below.
 comptime _Template[X: TensorLike]: ArrayBinding & Copyable = Indexed[
-    _Tile[X.dtype, _Linear[X.LayoutType], ImmStaticOrigin]
+    _Tile[X.dtype, X.LayoutType, ImmStaticOrigin]
 ]
 
 
@@ -104,16 +136,10 @@ def _run[
     K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
     N: _Node, *Xs: TensorLike,
 ](node: N, use: K, *inputs: *Xs) raises -> R:
-    return _bind_inputs[dense, False](node, use, 0, *inputs)
-
-
-def _bind_inputs[
-    dense: Bool, broadcast: Bool,
-    R: Movable & Deinitable,
-    K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
-    N: _Node, *Xs: TensorLike,
-](node: N, use: K, axis: Int, *inputs: *Xs) raises -> R:
     comptime for i in range(Xs.length):
+        comptime if N._across[i]:
+            comptime assert not N._positional[i], "an axis vector cannot also supply matrix positions"
+            comptime assert Xs[i].rank == 1, "axis broadcast requires a vector"
         comptime if Xs[i].rank != 1:
             comptime assert dense, "expected a vector"
             comptime assert N._pointwise, "multidimensional jobs must preserve positions"
@@ -126,11 +152,4 @@ def _bind_inputs[
 
         return _execute(host, launch)
 
-    comptime if broadcast:
-        comptime assert Xs.length == 2
-        var positions = _coordinates(axis, inputs[0], inputs[1])
-        var right = Indexed(_Reindexed(_tile(inputs[1]), positions^))
-        var invoke = _Invoke()
-        return invoke.invoke(node, _Use(consume), Indexed(_tile(inputs[0])), right)
-    else:
-        return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(consume), *inputs)
+    return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(consume), *inputs)
