@@ -182,7 +182,9 @@ var count = query^.count().run(x)    # host Int; skips ratio completely
   pure, non-raising, trivially copyable and destructible, and implement
   `DevicePassable` with `device_type == Self`. Counting skips this requirement
   on an unused final projection, so `filter(p).map(host_only).count().run(x)`
-  still runs on GPU.
+  still runs on GPU. A later filter changes what counts as a match.
+  In `filter(p).map(transform^).filter(q).count().run(x)`, the first
+  predicate guards the transformation and `q` tests its result.
 - **Maximum input length:** Up to 2³¹ − 1 elements.
 
 ## Residency, lifetimes, and Metal optimization rules

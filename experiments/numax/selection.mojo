@@ -2,6 +2,8 @@
 
 from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray
+from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
+from std.memory import MutOpaquePointer
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
 from fp.arrays import Above, add, stage
@@ -24,8 +26,31 @@ struct HostOnly(Unary, Copyable):
         return x + self.offsets[0]
 
 
+# A user's native scalar descriptor also works inside a composition.
+@fieldwise_init
+struct Shift(Unary, Copyable, DevicePassable):
+    comptime Arg = Int64
+    comptime Out = Int64
+    comptime device_type = Self
+    var offset: Int64
+
+    def _to_device_type(self, mut encoder: Some[DeviceTypeEncoder], target: MutOpaquePointer[_]):
+        encoder.encode_fields[Self](self, target)
+
+    def call(self, var x: Int64) -> Int64:
+        return x + self.offset
+
+
 def double(var x: Int64) -> Int64:
     return x * 2
+
+
+# Nested map result types resolve after specialization on Mojo 1.3.
+def expect_values[
+    T: Movable & Deinitable, E: Equatable & Writable & Movable & Deinitable,
+](actual: List[T], expected: List[E]) raises:
+    comptime assert T == E
+    assert_equal(rebind[List[E]](actual), expected)
 
 
 def check_composition(ctx: DeviceContext.Unknown) raises:
@@ -38,15 +63,21 @@ def check_composition(ctx: DeviceContext.Unknown) raises:
         var result = job.run(x)
         assert_true(result.context() == ctx)
         assert_equal(result.to_host(), expected)
-        assert_equal(job.run(x).to_host(), expected)
+        expect_values(job.run(x).to_host(), expected)
         var steps = indexed().filter(Above(Int32(0))).map[ratio]().map(add(offset))
-        assert_equal(steps.run(x).to_host(), expected)
+        expect_values(steps.run(x).to_host(), expected)
         # Reversing the fields or dropping either capture changes the result.
         var reverse = compose(add(Int64(-1)), stage[double](), add(offset), stage[ratio]())
         var other = indexed().filter(Above(Int32(0))).map(reverse^)
         for i in range(len(expected)):
             expected[i] = expected[i] * 2 - 1
-        assert_equal(other.run(x).to_host(), expected)
+        expect_values(other.run(x).to_host(), expected)
+        var extended = job^.map[double]().map(add(Int64(-1)))
+        expect_values(extended.run(x).to_host(), expected)
+        var custom = flow(stage[ratio](), Shift(offset))
+        var nested = flow(custom^, stage[double](), add(Int64(-1)))
+        var full = indexed().filter(Above(Int32(0))).map(nested^)
+        expect_values(full.run(x).to_host(), expected)
 
 
 def check(ctx: DeviceContext.Unknown) raises:
@@ -71,16 +102,28 @@ def check(ctx: DeviceContext.Unknown) raises:
         for i in range(len(expected)):
             assert_equal(Int64(values_out[i]), expected[i] + Int64(n))
         assert_equal(indexed().count().run(x), n)
+        # The second predicate needs the projection. The initial guard
+        # protects the division when counting as well as when collecting.
+        var transform = compose(add(Int64(n)), stage[ratio]())
+        var job = indexed().filter(Above(Int32(0))).map(transform^)
+        var selected = job^.filter(Above(Int64(n + 40)))
+        var kept = List[Int64]()
+        for value in expected:
+            if value > 40:
+                kept.append(value + Int64(n))
+        expect_values(selected.run(x).to_host(), kept)
         var minimum = 2 if n >= 65536 else 1
         if n > 0 and ctx.api() == "metal" and Int(optimization_level) < minimum:
             var rejected = False
             try:
-                _ = shifted^.count().run(x)
+                _ = selected^.count().run(x)
             except e:
                 rejected = String("-O", minimum) in String(e)
             assert_true(rejected)
             continue
         assert_equal(shifted^.count().run(x), len(expected))
+        assert_equal(selected^.count().run(x), len(kept))
         # The final projection would trap and cannot be a GPU operand.
-        var unused = indexed().filter(Above(Int32(-1))).map(HostOnly(List[Int32]()))
+        var trap = flow(HostOnly(List[Int32]()), stage[ratio]())
+        var unused = indexed().filter(Above(Int32(-1))).map(trap^)
         assert_equal(unused^.count().run(x), n)
