@@ -42,6 +42,7 @@ def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
 
 
 def check(ctx: DeviceContext.Unknown) raises:
+    scans(ctx)
     for width in [0, 1, 31, 32, 33, 1027]:
         var xs = List[Int32](length=width * 2, fill=0)
         var total = Int32(0)
@@ -72,4 +73,29 @@ def check(ctx: DeviceContext.Unknown) raises:
         _ = indexed().prefix[Add](2).run(input)
     except e:
         failed = "rows" in String(e)
+    assert_true(failed)
+
+
+def advance(var total: Int32, var x: Int16) -> Tuple[Int32, Float32]:
+    return (total + Int32(x), Float32(total))
+
+
+def scans(ctx: DeviceContext.Unknown) raises:
+    var seeds = Static[.int32, 2]([10, 20], ctx)
+    var x = Static[.int16, 6]([1, 2, 3, -4, 5, -6], ctx)
+    var job = indexed().scan[advance, True](2)
+    var (final, values) = job.run(seeds, x)
+    var totals: List[Int32] = [16, 15]
+    assert_equal(final.to_host(), totals)
+    var expected: List[Float32] = [15, 13, 10, 19, 14, 20]
+    assert_equal(values.to_host(), expected)
+    var empty = asarray(List[Int16](), ctx)
+    var (initial, none) = job.run(seeds, empty)
+    assert_equal(initial.to_host(), seeds.to_host())
+    assert_equal(none.size(), 0)
+    var failed = False
+    try:
+        _ = indexed().scan[advance](1).run(seeds, x)
+    except e:
+        failed = "seed" in String(e)
     assert_true(failed)

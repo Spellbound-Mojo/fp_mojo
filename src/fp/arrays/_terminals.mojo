@@ -156,6 +156,15 @@ def scan[
 
 trait _Seeded(_Result):
     comptime Carry: Copyable & Deinitable
+    comptime Input: Copyable & Deinitable
+    comptime Emission: Copyable & Deinitable
+    comptime Reverse: Bool
+
+    @staticmethod
+    def _advance(var carry: Self.Carry, var item: Self.Input) -> Tuple[Self.Carry, Self.Emission]: ...
+
+    def _rows(self) -> Int: ...
+
     comptime Bound[T: _SeedTargets, o: ImmOrigin]: _Result
 
     def bind[T: _SeedTargets, o: ImmOrigin](self, seeds: Span[Self.Carry, o]) -> Self.Bound[T, o]: ...
@@ -170,9 +179,19 @@ struct _Recurrence[
 ](_RowRequest, _Seeded):
     var request: Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
     comptime Carry = Self.C
+    comptime Input = Self.X
+    comptime Emission = Self.Y
+    comptime Reverse = Self.reverse
     comptime Out = Tuple[List[Self.C], List[Self.Y]]
     comptime Bound[T: _SeedTargets, o: ImmOrigin] = T.Bound[Self.C, Self.X, Self.Y, Self.step, Self.reverse, o]
     comptime _Consumer[T: _RowTargets] = _Recurrence[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
+
+    @staticmethod
+    def _advance(var carry: Self.C, var item: Self.X) -> Tuple[Self.C, Self.Y]:
+        return Self.step(carry^, item^)
+
+    def _rows(self) -> Int:
+        return self.request.rows
 
     def _resolve[T: _RowTargets](self) -> Self:
         return self.copy()

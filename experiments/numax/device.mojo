@@ -8,7 +8,7 @@ from numax.core.tensor import Static, empty_like, full, zeros
 from numax.fft import rfft
 from fp_numax import indexed
 from jobs import tensors, twice
-from ordered import check as check_ordered
+from ordered import advance, check as check_ordered
 
 
 def power[T: FloatLike](re: T, im: T) -> T:
@@ -62,6 +62,14 @@ def check_residency(ctx: DeviceContext[]) raises:
     var host = zeros[DType.float32, 17]()
     var device = zeros[DType.float32, 17](ctx)
     check_ordered(device.context())
+    var seeds = Static[.int32, 2]([1, 2])
+    var items = Static[.int16, 2]([3, 4], ctx)
+    var mixed = False
+    try:
+        _ = indexed().scan[advance](2).run(seeds, items)
+    except e:
+        mixed = "context" in String(e)
+    assert_true(mixed)
     var output = full[DType.float32, 17](-1, ctx)
     var untouched = List[Float32](length=17, fill=-1)
     var job = indexed().map[ndtr]()

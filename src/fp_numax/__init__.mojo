@@ -11,6 +11,7 @@ from std.sys.info import CompilationTarget
 from std.sys import simd_width_of
 from ._placement import _on_host, _execute, _vector
 from ._ordered import _Targets, _Action
+from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded
 from fp.arrays._jobs import _Rows, _Summing
 from fp.algebra.monoids import _ExactSum
@@ -310,6 +311,14 @@ __extension _Rows:
         """Complete an ordered reduction or prefix on a contiguous tensor."""
         var action = self.request._resolve[_Targets[X.dtype]]()
         return rebind[downcast[type_of(action), _Action]](action).run(x)
+
+    def run[S: TensorLike, X: TensorLike](
+        self, seeds: S, x: X,
+    ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
+        Self.N == _First.N and conforms_to(Self.R, _Seeded)
+    ):
+        """Complete each row from its seed and return final states and emissions."""
+        return _scan(rebind[downcast[Self.R, _Seeded]](self.request), seeds, x)
 
 
 __extension _Summing:
