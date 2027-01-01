@@ -260,6 +260,15 @@ struct _Stride(_IndexedView, _HasIntFacts, Copyable):
     def __len__(self) -> Int:
         return self.count
 
+    def inside(self, outer: Self) -> Self:
+        # Both windows have been checked against their own domains.
+        # Avoid computing an unused start or an overflowing singleton step.
+        return Self(outer._read(self.start) if self.count else 0, self.count,
+                    outer.step * self.step if self.count > 1 else 1)
+
+    def stop(self) -> Int:
+        return self._read(self.count - 1) + 1 if self.count else 0
+
     def _int_facts(self) -> _IntFacts:
         return _stride_facts(self.start, self.count, self.step)
 

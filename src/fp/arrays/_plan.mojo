@@ -16,17 +16,6 @@ from ._terminals import _GuardRequest, _Result, _RowTargets, _GuardTerms
 from ._expression import ArrayBinding, Expression
 
 
-def _inside(start: Int, step: Int, inner: _Stride) -> _Stride:
-    # Composition is only used after validation. Every demanded position
-    # fits the source. Never form an unused, potentially overflowing step.
-    return _Stride(start + inner.start * step if len(inner) else 0,
-                   len(inner), step * inner.step if len(inner) > 1 else 1)
-
-
-def _end(domain: _Stride) -> Int:
-    return domain._read(len(domain) - 1) + 1 if len(domain) else 0
-
-
 trait _Node(Movable, Deinitable):
     comptime Bound[*Bs: ArrayBinding & Copyable]: ArrayBinding
     comptime Root: _Node
@@ -77,7 +66,7 @@ struct _Slice[N: _Node](_Node):
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         var (root, domain) = self._window[*Bs](args)
-        var stop = _end(domain)
+        var stop = domain.stop()
         return root^.slice(domain.start, stop, domain.step)
 
     def _window[*Bs: ArrayBinding & Copyable](
@@ -86,7 +75,7 @@ struct _Slice[N: _Node](_Node):
         var (root, outer) = self.parent._window[*Bs](args)
         var (start, stop) = self._bounds(len(outer))
         var inner = Self.Root.Bound[*Bs]._domain(len(outer), start, stop, self.step)
-        return (root^, _inside(outer.start, outer.step, inner))
+        return (root^, inner.inside(outer))
 
 
 @fieldwise_init
@@ -122,18 +111,31 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
         return (self._apply(root^), domain^)
 
 
+comptime _At[B: ArrayBinding, I: _IndexedView] = Indexed[
+    _Reindexed[downcast[B._Source, _IndexedView], I]
+]
+
+
+def _at_positions[B: ArrayBinding, I: _IndexedView](
+    var operand: Expression[B], var positions: I,
+) -> Expression[_At[B, I]]:
+    # The caller proves every selected position is valid, including the
+    # case where a single source position occurs many times.
+    comptime V = downcast[B._Source, _IndexedView]
+    comptime assert B == Indexed[V]
+    var source = rebind_var[Indexed[V]](operand^.into_binding())._into_view()
+    return Expression(Indexed(_Reindexed(source^, positions^)))
+
+
 def _repeat[B: ArrayBinding](var right: Expression[B], n: Int) raises -> Expression[B.Sliced]:
     if len(right) != 1:
         raise Error("broadcast requires exactly one right-hand element")
     # Both host and tensor plans bind to Indexed. Its slice representation
     # already admits validated repetitions. Public slices still require a
     # positive step. The original source stays borrowed, even for n == 0.
-    comptime V = downcast[B._Source, _IndexedView]
-    comptime assert B == Indexed[V]
-    var source = rebind_var[Indexed[V]](right^.into_binding())._into_view()
-    var repeated = Indexed(_Reindexed(source^, _Stride(0, n, 0)))
-    comptime assert type_of(repeated) == B.Sliced
-    return Expression(rebind_var[B.Sliced](repeated^))
+    var repeated = _at_positions(right^, _Stride(0, n, 0))
+    comptime assert type_of(repeated) == Expression[B.Sliced]
+    return rebind_var[Expression[B.Sliced]](repeated^)
 
 
 @fieldwise_init
