@@ -1,13 +1,11 @@
 """Keep static functions out of the device argument list."""
 
 from std.builtin.rebind import downcast, rebind_var
-from std.builtin.device_passable import DevicePassable
-from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._views import _apply_independent
 from fp.functions.pipeline import identity
 from fp.callables._identity import Identity
 from fp.callables.protocols import Unary
-from fp.callables._static import _Binary, _ScalarFields, _Unary, _stage
+from fp.callables._static import _Binary, _DeviceValue, _ScalarFields, _Unary, _stage
 from fp.iteration._properties import _TransfersIntFacts, _IntFacts, _forget, _ScalarDType
 
 
@@ -137,12 +135,7 @@ trait _Fluent(_StaticMaps, _StaticFilters):
     def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]: ...
 
 
-# A field encoder can retain a custom stage in place only if its device
-# representation matches its native storage, including trivial ownership.
-comptime _DeviceStage[F: Unary & Copyable] = (
-    conforms_to(F, DevicePassable) and _TrivialArrayElement[F]
-    and downcast[F, DevicePassable].device_type == F
-)
+comptime _DeviceStage[F: Unary & Copyable] = _DeviceValue[F]
 
 
 @fieldwise_init

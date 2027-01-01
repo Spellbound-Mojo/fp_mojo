@@ -1,0 +1,91 @@
+"""Pass a prepared independent view to a MAX traversal without copying its owner."""
+
+from fp.callables._static import _ScalarFields
+from fp.callables.protocols import Unary
+from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Pointwise, _map_independent
+from fp.iteration._properties import _ScalarDType, _NativeScalar
+from max.gpu import global_idx
+from max.gpu.host import DeviceContext
+from numax.core.tensor import Dynamic, empty_dyn
+from std.builtin.rebind import downcast, rebind_var
+from std.builtin.device_passable import DevicePassable
+from std.math import ceildiv
+from ._operand import _with_operand
+
+
+comptime _Source = def[T: _IndexedView & Copyable](var T) raises
+
+
+trait _PrepareView:
+    def _prepare_view[K: _Source](self, submit: K) raises: ...
+
+
+def _with_view[V: _IndexedView & Copyable, K: _Source](view: V, submit: K) raises:
+    comptime if conforms_to(V, _PrepareView) and not conforms_to(V, _ScalarFields):
+        rebind[downcast[V, _PrepareView]](view)._prepare_view(submit)
+    else:
+        submit(view.copy())
+
+
+__extension _Pointwise(_PrepareView):
+    def _prepare_view[K: _Source](self, submit: K) raises:
+        comptime F = downcast[Self.S, Unary & Copyable]
+        comptime V = downcast[Self.V, _IndexedView & Copyable]
+
+        def parent[A: _IndexedView & Copyable](var source: A) raises {imm}:
+            def apply[B: Unary & Copyable](var stage: B) raises {imm}:
+                comptime assert A.Element == B.Arg and B.Error == Never
+                submit(_map_independent(source.copy(), stage^))
+
+            _with_operand(rebind[F](self.operands).copy(), apply)
+
+        _with_view(rebind[V](self.source), parent)
+
+
+def _kernel[V: _IndexedView, F: def[T: _IndexedView](Int, T)](view: V, f: F, count: Int64):
+    var i = global_idx.x
+    if i < Int(count):
+        f(i, view)
+
+
+# MAX elementwise takes register-passable captures. An indexed view
+# can contain a user-defined device encoder. Keep the view separate
+# from the closure and let MAX encode both arguments at submission.
+def _each_read[
+    V: _IndexedView & Copyable, F: def[T: _IndexedView](Int, T) & DevicePassable,
+    //, gpu: Bool,
+](ctx: DeviceContext.Unknown, n: Int, view: V, f: F) raises:
+    if not n:
+        return
+    comptime if gpu:
+        def submit[T: _IndexedView & Copyable](var src: T) raises {imm}:
+            comptime assert conforms_to(T, _ScalarFields), "tensor stages must be DevicePassable trivial values with device_type equal to Self"
+            comptime A = downcast[T, _IndexedView & _ScalarFields]
+            comptime assert T.Element == V.Element
+
+            var device = rebind_var[DeviceContext[]](ctx)
+            device.enqueue_function[_kernel[A, F]](
+                rebind_var[A](src^), f, Int64(n), grid_dim=ceildiv(n, 128), block_dim=128
+            )
+
+        _with_view(view, submit)
+    else:
+        for i in range(n):
+            f(i, view)
+
+
+def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
+    ctx: DeviceContext.Unknown, view: V,
+) raises -> Dynamic[_ScalarDType[V.Element], 1]:
+    comptime assert _NativeScalar[V.Element], "tensor maps require a native scalar result"
+    comptime d = _ScalarDType[V.Element]
+    var out = empty_dyn[d, 1](len(view), ctx=ctx)
+    var dst = out.tile()
+
+    def write[T: _IndexedView](i: Int, src: T) {var dst}:
+        dst[i] = rebind_var[Scalar[d]](src._read(i))
+
+    _each_read[gpu](ctx, len(view), view, write)
+    ctx.synchronize()
+    return out^

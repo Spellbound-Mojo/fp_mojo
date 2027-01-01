@@ -27,15 +27,17 @@ def _execute[R: Movable & Deinitable, F: def[gpu: Bool]() raises -> R, //](
         raise Error("device tensor requires an accelerator-enabled build")
 
 
-def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises -> Bool:
+def _on_host[*Others: TensorLike](*others: *Others) raises -> Bool:
+    comptime assert Others.length > 0, "expected a tensor input"
+    ref x = others[0]
     # Resolve residency before borrowing a mutable destination for launch.
     # CPU memory is directly addressable even across distinct CPU contexts.
     var host = x.on_host()
     var ctx = x.context()
     if (ctx.api() == "cpu") != host:
         raise Error("inconsistent tensor context")
-    comptime if Others.length:
-        comptime for i in range(Others.length):
+    comptime if Others.length > 1:
+        comptime for i in range(1, Others.length):
             if others[i].on_host() != host or (not host and others[i].context() != ctx):
                 raise Error("numerical tensors must share a device context")
     return host

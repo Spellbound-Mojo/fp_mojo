@@ -6,6 +6,7 @@ from fp.numax import indexed
 from jobs import combine, host_binary, statistics, tensors, twice
 from ordered import check as check_ordered
 from selection import check as check_selection
+from producers import check as check_producers
 
 
 def main() raises:
@@ -14,6 +15,7 @@ def main() raises:
     var sample = Static[.int32, 1]()
     check_ordered(sample.context())
     check_selection(sample.context())
+    check_producers(sample.context())
     host_binary[.float32]()
     host_binary[.float64]()
     var ex = Executor()

@@ -21,6 +21,10 @@ Example:
 
 from std.sys import simd_width_of
 from ._placement import _MetalBelow, _on_host, _execute, _vector
+from ._binding import _run, _Inputs
+from max.gpu.host import DeviceContext
+from ._read import _dense
+from fp.iteration._sources import _IndexedView
 from ._ordered import _Targets, _Action
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded
@@ -129,6 +133,21 @@ def _pair[L: _Branch, R: _Branch, f: _Binary, T: FloatLike](x: T, y: T) -> T:
 # the same thin entry points on mapped operands. _binary owns both
 # operand checks and constructs the only binary representation.
 __extension Plan(_Branch):
+    def run[*Xs: TensorLike](
+        self, *others: *Xs,
+    ) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1]:
+        """Return a completed vector of projected values on the input context.
+
+        For example, `indexed().map[widen]().run(x)` uses the scalar type
+        returned by `widen`. All inputs must be contiguous vectors.
+        """
+        comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
+
+        def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: DeviceContext.Unknown, view: V) raises -> Out:
+            return rebind_var[Out](_dense[gpu](ctx, view))
+
+        return _run(self._producer(), consume, *others)
+
     @staticmethod
     def _require[Root: AnyType]():
         comptime assert Self == Root, "unexpected numerical input"

@@ -7,6 +7,7 @@ continue to use the ordered callback and traversal drivers.
 from std.builtin.rebind import downcast, rebind_var
 from std.math import ceildiv
 from std.os import abort
+from fp.callables._static import _DeviceValue, _ScalarFields
 from fp.callables.protocols import Unary
 from fp.callables._receiver import _unary_shared_as
 from fp.callables._transforms import _Pair
@@ -41,6 +42,7 @@ struct _Pointwise[
     apply: def(S, var V.Element) thin -> T,
     derive: def(V, S) thin -> _IntFacts = _forget[V, S],
 ](
+    _ScalarFields where conforms_to(V, _ScalarFields) and _DeviceValue[S],
     _IndexedView, _HasIntFacts, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable),
     _PackView where _NativeScalar[T] and (
         (conforms_to(V, _PackView) and _NativeScalar[V.Element]) or conforms_to(V, _PairedPacks)

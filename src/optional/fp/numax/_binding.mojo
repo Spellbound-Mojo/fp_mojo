@@ -11,7 +11,8 @@ from fp.iteration._sources import _IndexedView
 from layout import ImmTileTensor, TensorLayout
 from numax.core import TensorLike
 from std.builtin.rebind import downcast, rebind_var
-from ._placement import _vector
+from max.gpu.host import DeviceContext
+from ._placement import _execute, _on_host, _vector
 
 
 @fieldwise_init
@@ -33,7 +34,6 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarField
 comptime _Template[X: TensorLike]: ArrayBinding & Copyable = Indexed[
     _Tile[X.dtype, X.LayoutType, ImmStaticOrigin]
 ]
-comptime _DType[N: _Node, *Xs: TensorLike] = _ScalarDType[N.Bound[*Xs.Map[_Template]()].Element]
 
 
 # _Slot already holds each borrowed descriptor inside its originating
@@ -67,6 +67,8 @@ struct _Invoke(_Invocation):
 
 
 struct _Inputs[*Xs: TensorLike]:
+    comptime Result[N: _Node] = _ScalarDType[N.Bound[*Self.Xs.Map[_Template]()].Element]
+
     @staticmethod
     def apply[i: Int, I: _Invocation, N: _Node, A: _Result](
         var operation: I, node: N, action: A, *args: *Self.Xs,
@@ -80,8 +82,18 @@ struct _Inputs[*Xs: TensorLike]:
             return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
 
-def _bind[
-    R: Movable & Deinitable, K: def[V: _IndexedView & Copyable](var V) raises -> R,
+def _run[
+    R: Movable & Deinitable,
+    K: def[gpu: Bool, V: _IndexedView & Copyable](DeviceContext.Unknown, V) raises -> R,
     N: _Node, *Xs: TensorLike,
-](node: N, var use: K, *inputs: *Xs) raises -> R:
-    return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(use^), *inputs)
+](node: N, use: K, *inputs: *Xs) raises -> R:
+    var host = _on_host(*inputs)
+    var ctx = inputs[0].context()
+
+    def consume[V: _IndexedView & Copyable](var view: V) raises {imm} -> R:
+        def launch[gpu: Bool]() raises {imm} -> R:
+            return use[gpu, V](ctx, view)
+
+        return _execute(host, launch)
+
+    return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(consume), *inputs)
