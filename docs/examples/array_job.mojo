@@ -91,3 +91,8 @@ def main() raises:
 
     var suffix_stage = indexed().drop(1).drop_while(Above(Int32(0)))
     assert_equal(suffix_stage.run(xs), [Int32(0), 7])
+
+    var rest = indexed().filter[above_zero]().then(indexed().drop(1))
+    assert_equal(rest.run(xs), [Int32(7)])
+    var winner = indexed().filter_map[positive]().find[above_zero]()
+    assert_equal(winner.run(xs), Optional(Int32(3)))

@@ -163,6 +163,28 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         else:
             return rebind_var[Self._Read](_guarded(predicate^, projection^))
 
+    def then[J: ArrayJob](deinit self, var job: J) -> _Following[Self.N, Self.P, Self.F, J]:
+        """Use the selected sequence as slot zero of another indexed job.
+
+        For example, `indexed().filter[p]().then(indexed().drop(1).take(2))`
+        keeps the second and third matches. Numbering starts on the new
+        sequence. Other slots keep their input indices. Host inputs use a
+        temporary list. Tensors normally store just the matching positions.
+        """
+        return _Following(self^, job^)
+
+    comptime _Found[Q: Unary & Copyable] = _Match[Self.N, Self._Filtered[Q]._Test, Self._Filtered[Q]._Project]
+
+    def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
+        deinit self,
+    ) -> Self._Found[type_of(_stage[f]())]:
+        """Find the first projected match satisfying a pure static predicate."""
+        return self^.find(_stage[f]())
+
+    def find[Q: Unary & Copyable](deinit self, var predicate: Q) -> Self._Found[Q]:
+        """Search the projected matches without compacting them first."""
+        return _Match(self^.filter(predicate^))
+
     def _items(deinit self) -> Plan[Self._Items]:
         return Plan(self.parent^).map(Self._read(self.predicate^, self.projection^))
 
