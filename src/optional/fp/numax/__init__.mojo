@@ -616,6 +616,16 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
 
 
 __extension _Query:
+    def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
+        deinit self,
+    ) -> _MatrixPrefix[Self._Terms[M], M, reverse, exclusive]:
+        """Keep the matrix shape and use the monoid identity at every miss.
+
+        Use `indexed().filter(positive).prefix[Add]().run(x)` to return
+        one total per row and a prefix at every input position.
+        """
+        return self^._contributions[M]().prefix[M, reverse, exclusive]()
+
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
         deinit self,
     ) -> _MatrixFold[Self._Items, C, make_consumer]:

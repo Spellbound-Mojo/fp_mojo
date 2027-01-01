@@ -83,6 +83,11 @@ def products() raises:
     var xs = List[Int32](length=67, fill=0)
     xs[1] = 3
     xs[66] = 6
+    var grouped: List[Int32] = [0, 3, 0, 6, 0, 0, 0, 0]
+    var prefix = indexed().filter(Above(Int32(0))).map[ratio]().prefix[SmallProduct, True, True](2)
+    var (totals, values) = prefix.run(grouped)
+    assert_equal(totals, [Int32(8), 1])
+    assert_equal(values, [Int32(8), 2, 2, 1, 1, 1, 1, 1])
     var job = indexed().filter(Above(Int32(0))).map[ratio]().combine_all[SmallProduct]()
     var guarded = indexed().filter(Above(Int32(0))).map[ratio]()
     # The rejected terms contribute one for this monoid, even over zeros.

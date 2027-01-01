@@ -182,6 +182,16 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         """Combine matches in order, returning the identity when none match."""
         return self^._contributions[M]().combine_all[M]()
 
+    def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
+        deinit self, rows: Int,
+    ) -> _Rows[Self._Terms[M], Prefix[M, reverse, exclusive]]:
+        """Compute one prefix per original position, using the identity for misses.
+
+        Use `indexed().filter(positive).prefix[Add](2)` to keep two rows
+        of running totals. Reverse and exclusive prefixes keep their positions.
+        """
+        return self^._contributions[M]().prefix[M, reverse, exclusive](rows)
+
     comptime _Terms[M: ParallelMonoid] = _Map[Self.N, _Contribution[Self._Read, M]]
 
     def _contributions[M: ParallelMonoid](deinit self) -> Plan[Self._Terms[M]]:
