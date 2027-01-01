@@ -155,7 +155,6 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
         return Self.Pair[L, R, expensive](left.copy(), right.copy())
 
     comptime Result[M: _Node] = _Inputs[*Self.Xs].Result[M]
-    comptime d = Self.Result[Self.N]
     comptime Length = _Length
     comptime Write[M: _Node] = _Write[_Inputs[*Self.Xs].Element[M]]
     comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Select[P, F, T == Compact]
@@ -168,8 +167,8 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
 
     comptime Folded[C: Fold, make: def() thin -> C, parallel: AnyType] = _FoldEach[C, make, parallel]
 
-    comptime Total[P: ParallelMonoid] = _Ordered[Self.d, P, False]
-    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[Self.d, P, True, reverse, exclusive]
+    comptime Total[P: ParallelMonoid] = _Ordered[_Inputs[*Self.Xs].Element[Self.N], P, False]
+    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[_Inputs[*Self.Xs].Element[Self.N], P, True, reverse, exclusive]
 
     @staticmethod
     def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]:

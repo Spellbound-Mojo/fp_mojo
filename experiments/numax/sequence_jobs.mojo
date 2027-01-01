@@ -197,7 +197,39 @@ def products(ctx: DeviceContext.Unknown) raises:
     expect_values(emitted[1].to_host(), sums)
 
 
+from fp.algebra import ProductMonoid, SIMDSumMonoid
+from fp.arrays import ParallelMonoid
+from ordered import First
+
+
+struct Product(ParallelMonoid):
+    comptime Algebra = ProductMonoid[First, SIMDSumMonoid[.int64, 1]]
+
+
+def fields(var x: Int32) -> Tuple[Int32, Int64]:
+    return (x, Int64(x))
+
+
+def summaries(ctx: DeviceContext.Unknown) raises:
+    from selection import expect_values
+    var x = Static[.int32, 4]([0, 3, 2, 1], ctx)
+    var total = indexed().map[fields]().combine_all[Product]().run(x)
+    assert_equal(total[0], 3)
+    assert_equal(total[1], 6)
+    var (totals, values) = indexed().map[fields]().prefix[Product](1).run(x)
+    var heads: List[Int32] = [0, 3, 3, 3]
+    var sums: List[Int64] = [0, 3, 5, 6]
+    expect_values(values[0].to_host(), heads)
+    expect_values(values[1].to_host(), sums)
+    assert_equal(totals[0].size(), 1)
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    var none = indexed().map[fields]().combine_all[Product]().run(empty)
+    assert_equal(none[0], 0)
+    assert_equal(none[1], 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    summaries(ctx)
     products(ctx)
     groups(ctx)
     segments(ctx)

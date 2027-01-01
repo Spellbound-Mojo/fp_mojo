@@ -762,12 +762,12 @@ struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
 struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True]:
     var node: Self.N
     var axis: Int
-    comptime Action[d: DType] = _Ordered[d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, True]
+    comptime Action[T: Movable & Deinitable] = _Ordered[T, Self.P, Self.prefixes, Self.reverse, Self.exclusive, True]
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Result[Self.N]].Out:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Element[Self.N]].Out:
         """Return totals along the requested axis and any requested prefixes."""
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True)
+        var action = Self.Action[_Inputs[*Xs].Element[Self.N]](shape, True)
         return _apply[True](self.node, action, *inputs)
 
 
@@ -1099,7 +1099,7 @@ __extension _Cut:
 __extension _Truth:
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Bool:
         """Complete a Boolean reduction and read its one scalar result."""
-        return self.job.run(*inputs) != 0
+        return rebind_var[_Logical[Self.some].Algebra.Value](self.job.run(*inputs)) != 0
 
 
 __extension _Forked:
@@ -1123,7 +1123,7 @@ __extension _Summing:
 
         Every subset sum must fit the projected dtype. An empty vector gives zero.
         """
-        return _natural(self, *inputs)
+        return rebind_var[Scalar[_Inputs[*Xs].Result[Self.N]]](_natural(self, *inputs))
 
 
 __extension _Query:

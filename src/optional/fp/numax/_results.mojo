@@ -3,7 +3,7 @@
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration.consumers import _ResultForm
-from std.builtin.rebind import downcast
+from std.builtin.rebind import downcast, rebind_var
 from layout import TileTensor, TensorLayout, row_major
 from std.utils.coord import Coord
 from numax.core import Tensor
@@ -65,6 +65,11 @@ def _vector_layout(n: Int) -> type_of(row_major(Coord(Int64(0)))):
 
 
 trait _Columns:
+    comptime Value: Movable & Deinitable
+
+    @staticmethod
+    def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value: ...
+
     comptime Output[L: TensorLayout]: Movable & Deinitable
     comptime Out = Self.Output[type_of(_vector_layout(0))]
 
@@ -75,6 +80,12 @@ trait _Columns:
 struct _Column[T: Movable & Deinitable](_Columns):
     comptime d = _ScalarDType[Self.T]
     comptime Output[L: TensorLayout] = Tensor[Self.d, L]
+
+    comptime Value = Self.T
+
+    @staticmethod
+    def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value:
+        return rebind_var[Self.T](x[0])
 
     @staticmethod
     def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
@@ -104,6 +115,12 @@ def _allocate_pair[
 
 struct _Product[A: _Columns, B: _Columns](_Columns):
     comptime Output[L: TensorLayout] = Tuple[Self.A.Output[L], Self.B.Output[L]]
+
+    comptime Value = Tuple[Self.A.Value, Self.B.Value]
+
+    @staticmethod
+    def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value:
+        return (Self.A.first(x[0]), Self.B.first(x[1]))
 
     @staticmethod
     def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
