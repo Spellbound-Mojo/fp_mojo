@@ -164,7 +164,41 @@ def groups(ctx: DeviceContext.Unknown) raises:
     assert_equal(a.size() + b.size(), 0)
 
 
+def both(var state: Tuple[Int32, Int64], var x: Int32) -> Tuple[Tuple[Int32, Int64], Tuple[Int64, Int32]]:
+    var a = state[0] + x
+    var b = state[1] + Int64(a)
+    return ((a, b), (b, a))
+
+
+def products(ctx: DeviceContext.Unknown) raises:
+    from selection import expect_values
+    from fp.functions import merge
+    from std.sys.compile import optimization_level
+    var x = Static[.int32, 4]([1, 2, 3, 4], ctx)
+    var job = indexed().fork(merge(stage[widen](), add(Int32(1))), add(Int32(2)))
+    var (pair, third) = job.run(x)
+    var wide: List[Int64] = [Int64(2), 4, 6, 8]
+    expect_values(pair[0].to_host(), wide)
+    var plus_one: List[Int32] = [Int32(2), 3, 4, 5]
+    expect_values(pair[1].to_host(), plus_one)
+    var plus_two: List[Int32] = [Int32(3), 4, 5, 6]
+    expect_values(third.to_host(), plus_two)
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        return
+    var seeds = (Static[.int32, 2]([1, 2], ctx), Static[.int64, 2]([10, 20], ctx))
+    var (final, emitted) = indexed().scan[both](2).run(seeds, x)
+    var totals: List[Int32] = [Int32(4), 9]
+    expect_values(final[0].to_host(), totals)
+    var counts: List[Int64] = [Int64(16), 34]
+    expect_values(final[1].to_host(), counts)
+    var running: List[Int64] = [Int64(12), 16, 25, 34]
+    expect_values(emitted[0].to_host(), running)
+    var sums: List[Int32] = [Int32(2), 4, 5, 9]
+    expect_values(emitted[1].to_host(), sums)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    products(ctx)
     groups(ctx)
     segments(ctx)
     endpoints(ctx)

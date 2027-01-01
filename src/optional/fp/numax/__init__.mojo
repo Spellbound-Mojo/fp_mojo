@@ -783,6 +783,13 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
+    def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
+        self, seeds: Tuple[A, B], *inputs: *Xs,
+    ) raises -> _Outputs[Self.R, True]:
+        """Read a pair of seed vectors and return separate scalar columns for each result."""
+        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        return _scan[True, Self.R](self.node, shape, seeds, *inputs)
+
 
 # Stable selection defines the population, including the denominator.
 # The completed temporary has the input context and just the accepted size.
@@ -1001,6 +1008,15 @@ __extension _Rows:
         Reverse scans preserve emission positions.
         Nonempty scans on Metal require `-O3`.
         """
+        comptime R = downcast[Self.R, _Seeded]
+        return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
+
+    def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
+        self, seeds: Tuple[A, B], *inputs: *Xs,
+    ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
+        conforms_to(Self.R, _Seeded)
+    ):
+        """Read a pair of seed vectors and return separate scalar columns for each result."""
         comptime R = downcast[Self.R, _Seeded]
         return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
 

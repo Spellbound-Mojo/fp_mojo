@@ -13,7 +13,7 @@ from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination, _domain
 from ._matrix import _RowShape
-from ._results import _Storage, _PairOf, _Columns, _vector_layout
+from ._results import _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count
 from ._read import _dense, _materialize
@@ -116,7 +116,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 @fieldwise_init
 struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
     # Keep branch result types visible to generic callers before specialization.
-    comptime Storage = _PairOf[Self.L.Out, Self.R.Out]
+    comptime Storage = _Product[_Storage[Self.L.Out], _Storage[Self.R.Out]]
     var left: Self.L
     var right: Self.R
 
@@ -124,7 +124,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
         self, ctx: _Context, view: V, layout: Layout,
     ) raises -> Self.Storage.Output[Layout]:
         comptime assert V.Element == Self.L.Arg == Self.R.Arg
-        comptime assert _NativeScalar[V.Element] and _NativeScalar[Self.L.Out] and _NativeScalar[Self.R.Out]
+        comptime assert _NativeScalar[V.Element]
         comptime if _Evaluation[2, Self.expensive].Store:
             var shared = rebind_var[Dynamic[_ScalarDType[V.Element], 1]](_dense[gpu](ctx, view))
             return self._outputs[gpu](ctx, _tile(shared), layout)
