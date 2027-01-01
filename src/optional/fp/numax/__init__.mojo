@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _MetalBelow, _on_host, _execute, _vector, _sum
+from ._placement import _on_host, _execute, _floating_sum
 from ._binding import _Inputs
 from ._targets import _Targets, _natural
 from ._scan import _scan, _Outputs
@@ -244,20 +244,7 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyabl
         ) {} -> SIMD[X.dtype, w]:
             return Self._apply(v)
 
-        def launch[gpu: Bool]() raises {imm x} -> Scalar[X.dtype]:
-            if x.size() == 0:
-                return Scalar[X.dtype](0)
-            # reduce_all takes a flat tile directly. A dynamic view can
-            # have the right stride type but a non-unit stride value.
-            _vector(x)
-            # In the pinned MAX rowwise implementation, Metal can return
-            # zero for a nonzero sum at O0 and for multi-pass work at O1.
-            comptime if _MetalBelow[gpu, 2]:
-                raise Error("NuMax sum on Metal requires -O2 or -O3")
-            else:
-                return _sum[gpu](x, contribute)
-
-        return _execute(_on_host(x), launch)
+        return _floating_sum(x, contribute)
 
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], x: Tensor[d, L],

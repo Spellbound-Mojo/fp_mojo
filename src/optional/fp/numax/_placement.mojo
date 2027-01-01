@@ -71,9 +71,32 @@ def _each[
             elementwise[1](f, Coord(n), rebind_var[DeviceContext.CPU](ctx))
 
 
+comptime _TileContribution[d: DType] = (
+    def[w: Int](SIMD[d, w], RowCoord[1]) -> SIMD[d, w]
+) & ImplicitlyCopyable & RegisterPassable
+
+
+def _floating_sum[X: TensorLike, F: _TileContribution[X.dtype]](
+    x: X, contribute: F,
+) raises -> Scalar[X.dtype]:
+    # The contribution can capture a second tile or scalar. All paths
+    # use the same contiguous traversal and reassociation contract.
+    def launch[gpu: Bool]() raises {imm x, imm contribute} -> Scalar[X.dtype]:
+        _vector(x)
+        # NuMax can return zero for a nonempty sum on Metal at O0 and
+        # for a two-pass sum at O1. Never submit the affected operation.
+        comptime if _MetalBelow[gpu, 2]:
+            if x.size():
+                raise Error("NuMax sum on Metal requires -O2 or -O3")
+            return Scalar[X.dtype](0)
+        else:
+            return _sum[gpu](x, contribute)
+
+    return _execute(_on_host(x), launch)
+
+
 def _sum[
-    X: TensorLike,
-    F: (def[w: Int](SIMD[X.dtype, w], RowCoord[1]) -> SIMD[X.dtype, w]) & ImplicitlyCopyable & RegisterPassable,
+    X: TensorLike, F: _TileContribution[X.dtype],
     //, gpu: Bool,
 ](x: X, contribute: F) raises -> Scalar[X.dtype]:
     # Callers check the operation-specific Metal optimization floor.
