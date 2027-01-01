@@ -562,9 +562,8 @@ error. After combination it restores the original family. The traversal
 forms are `par_traverse` and `par_sequence`. Products use the existing n-ary runner directly;
 sequencing supplies the canonical identity callback to traversal. Generated native
 signatures adapt callback arity and source shapes, then delegate to the
-existing n-ary and Traversable operations. Mojo 1.1 needs separate inferred
-and explicit policy signatures for owned variadic arguments; their execution
-is identical. Admission checks preserve exact carrier, payload and stored-error
+existing n-ary and Traversable operations. Selecting the policy before the operands gives inferred and
+explicit policies the same callback signatures. Admission checks preserve exact carrier, payload and stored-error
 origins. Generic native forwarding uses the established signature names and,
 when a generic function's result shape needs explicit evidence, the public
 `NativeUnary` adapter with the family's associated error type.
@@ -624,10 +623,9 @@ first poll, and report errors in source order. A late notice cannot reach a
 different child in a recycled slot.
 
 The fluent `par_traverse` and `par_sequence` choose by the callback's or
-element's family, and `par_map_n` and `par_product_n` by the pipeline's: a
-`Parallel` family selects its `Par`, and a `Result` keeps
-`ValidationFamily[S]`. The two sets of
-generated forms are exclusive, so the `Result` forms are unchanged.
+element's family. For concurrent combinations `par_map_n` and
+`par_product_n` use the pipeline family's `Par`. A Result pipeline
+selects validation with `accumulate_errors()` before combining.
 
 `ResultFamily[E]` does not provide `Parallel`. Its validation counterpart is
 chosen by the inferred error policy `_ListErrors[V]`, which depends on the

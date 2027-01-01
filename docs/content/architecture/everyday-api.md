@@ -75,3 +75,8 @@ independent combination of Results. With list errors the default policy
 concatenates in operand order. Write `accumulate_errors[S]()` for an
 explicit semigroup. The next dependent step uses the original family.
 This selection never schedules work.
+
+Replace `par_map_n` and `par_product_n` on Results with
+`accumulate_errors().map_n` and `accumulate_errors().product_n`.
+Move an explicit error policy to the selector. Concurrent effect
+combinations and the two traversal operations keep their existing names.

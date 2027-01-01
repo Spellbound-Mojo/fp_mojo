@@ -1,5 +1,5 @@
 from fp.functions import pipeline
-# error: no matching method in call to 'par_map_n'
+# error: no matching method in call to 'map_n'
 from fp.data import Result,Err
 from fp.algebra import Semigroup
 struct Merge(Semigroup):
@@ -10,7 +10,7 @@ struct Merge(Semigroup):
         raise left^
 def add(a:Int,b:Int) raises Int -> Int:return a+b
 def check() raises Int:
-    _=pipeline(Result[Int,String](Err(String('a')))).par_map_n[Merge]((Result[Int,String](Err(String('b'))),),add).get()
+    _=pipeline(Result[Int,String](Err(String('a')))).accumulate_errors[Merge]().map_n((Result[Int,String](Err(String('b'))),),add).get()
 def main():
     try: check()
     except: pass

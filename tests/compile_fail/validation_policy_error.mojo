@@ -5,4 +5,4 @@ from fp.algebra import StringMonoid
 
 def add(a:Int,b:Int)->Int:return a+b
 def main():
-    _=pipeline(Result[Int,List[String]](Ok(1))).par_map_n[StringMonoid]((Result[Int,List[String]](Ok(2)),),add).get()
+    _=pipeline(Result[Int,List[String]](Ok(1))).accumulate_errors[StringMonoid]().map_n((Result[Int,List[String]](Ok(2)),),add).get()

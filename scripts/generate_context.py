@@ -479,78 +479,50 @@ def methods():
                      f"{entry}({FOLD.value}, initial^, {cb['build']})",
                      "Consume the source in order through the canonical terminal fold.")
 
-    # Validation is an operation policy over native Result carriers.
-    # N-ary operations retain the source family; traversal selects Result.
+    # Both policies combine evaluated operands through the same product.
+    # Validation selects S once, before callback inference. Concurrent effects
+    # use the selected family's Par (including the layers above Async).
     validation = []
-    for semigroup, policy, prefix, destination in (
-        ("S", ["S: Semigroup"], "par_", body),
-        ("_ListErrors[Self.V]", [], "par_", body),
-        ("Self.S", [], "", validation),
-    ):
-        family = f"ValidationFamily[{semigroup}]"
+    for concurrent in (False, True):
+        destination = body if concurrent else validation
+        family = "downcast[Self.I, Parallel].Par" if concurrent else "ValidationFamily[Self.S]"
+        guard = "conforms_to(Self.I, Parallel)" if concurrent else "conforms_to(Self.V, _ResultType)"
+        prefix = "par_" if concurrent else ""
         run = f"_ProductRun[{family}, Self.V, *Ws]"
         result = f"{family}.Pure[{run}.Payload]"
-        error = f"({semigroup}.Error if Ws.length > 0 else Never)"
-        # Validation keeps pure Results pure, so any number of operands combines.
-        conditions = ["conforms_to(Self.V, _ResultType)", f"{run}.NativeInputs"]
-        emit(prefix + "product_n", {}, policy + [f"*Ws: {MD}"], "var others: Tuple[*Ws]", result, error, "Self.I", conditions,
-             f"{run}.run[{result}, {error}](self.value^, others^)", "Combine evaluated Results, accumulating stored errors in operand order.", into=destination)
+        error = "Never" if concurrent else "(Self.S.Error if Ws.length > 0 else Never)"
+        emit(prefix + "product_n", {}, [f"*Ws: {MD}"], "var others: Tuple[*Ws]", result, error,
+             "Self.I", [guard, f"{run}.NativeInputs"],
+             f"{run}.run[{result}, {error}](self.value^, others^)",
+             "Run evaluated effects concurrently and combine their values in operand order." if concurrent else
+             "Combine evaluated Results, accumulating stored errors in operand order.", into=destination)
+
+        def mapped(cb, params, others, run, error):
+            result = f"{family}.Pure[{cb['result']}]"
+            conditions = [guard, f"{run}.NativeInputs"] + cb["conditions"]
+            if concurrent:
+                # The effect owns deferred failures. The runner checks this
+                # against the selected family's mapping and combination errors.
+                error = "Never"
+            else:
+                conditions.append(f"_ErrorCompatible[{error}, {cb['error']}]")
+            emit(prefix + "map_n", cb, params, f"var others: Tuple[{others}], {cb['argument']}",
+                 result, error, "Self.I", conditions,
+                 f"_map_n_as[{family}, {family}.Pure[{run}.Payload], {result}, {error}]({cb['build']}, self.value^, others^)",
+                 "Run effects concurrently and map their successful values." if concurrent else
+                 "Accumulate stored Result errors before mapping successful values.", into=destination)
+
         cb = callback("owned", "library", f"{run}.Payload", "function")
-        result = f"{family}.Pure[C.Out]"
-        error = f"(_CommonError[{semigroup}.Error, C.Error] if Ws.length > 0 else C.Error)"
-        params = cb["params"] + ["//"] + policy + [f"*Ws: {MD}"]
-        emit(prefix + "map_n", cb, params, f"var others: Tuple[*Ws], {cb['argument']}", result, error, "Self.I",
-             conditions + cb["conditions"] + [f"_ErrorCompatible[{error}, C.Error]"],
-             f"_map_n_as[{family}, {family}.Pure[{run}.Payload], {result}, {error}]({cb['build']}, self.value^, others^)",
-             "Combine evaluated Results and map their successful tuple, accumulating stored errors.", into=destination)
+        mapped(cb, cb["params"] + ["//", f"*Ws: {MD}"], "*Ws", run,
+               "(_CommonError[Self.S.Error, C.Error] if Ws.length > 0 else C.Error)")
         for n in range(1, MAX + 1):
             carriers = [f"W{i}" for i in range(n - 1)]
-            operands = ", ".join(["Self.V"] + carriers)
-            run = f"_ProductRun[{family}, {operands}]"
-            payloads = [f"{family}.Element[{v}]" for v in ["Self.V"] + carriers]
-            for cb in nary_callbacks(payloads, "function"):
+            operands = ["Self.V", *carriers]
+            run = f"_ProductRun[{family}, {', '.join(operands)}]"
+            for cb in nary_callbacks([f"{family}.Element[{v}]" for v in operands], "function"):
                 params = [f"{w}: {MD}" for w in carriers] + cb["params"]
-                params[params.index("//")+1:params.index("//")+1] = policy
-                result = f"{family}.Pure[{cb['result']}]"
-                error = f"_CommonError[{semigroup}.Error, {cb['error']}]" if n > 1 else cb["error"]
-                conditions = ["conforms_to(Self.V, _ResultType)", f"{run}.NativeInputs"] + cb["conditions"] + [f"_ErrorCompatible[{error}, {cb['error']}]"]
-                emit(prefix + "map_n", cb, params, f"var others: Tuple[{', '.join(carriers)}], {cb['argument']}", result, error, "Self.I", conditions,
-                     f"_map_n_as[{family}, {family}.Pure[{run}.Payload], {result}, {error}]({cb['build']}, self.value^, others^)",
-                     "Accumulate stored Result errors, then call the native mapper with separate successful payloads.", into=destination)
-    # The pipeline's family selects its Par when it has Parallel: AsyncPar
-    # for an IO pipeline, and a layer's nested Par for pipeline[OptionalT[M]]
-    # or pipeline[ResultT[M, E]], whose carriers are the base's. Selecting by
-    # the operand's own family would run a layer's carriers as plain base
-    # carriers. These forms and the Validation forms are exclusive, since a
-    # Result's family has no Parallel. Par combination and mapping errors are
-    # Never for every provider (IO's errors are its failure); the runner
-    # checks that against the family when it is instantiated.
-    family = "downcast[Self.I, Parallel].Par"
-    parallel = "conforms_to(Self.I, Parallel)"
-    run = f"_ProductRun[{family}, Self.V, *Ws]"
-    result = f"{family}.Pure[{run}.Payload]"
-    conditions = [parallel, f"{run}.NativeInputs"]
-    emit("par_product_n", {}, [f"*Ws: {MD}"], "var others: Tuple[*Ws]", result, "Never", "Self.I", conditions,
-         f"{run}.run[{result}, Never](self.value^, others^)", "Run evaluated effects concurrently through their family's Par and combine their values in operand order.")
-    cb = callback("owned", "library", f"{run}.Payload", "function")
-    result = f"{family}.Pure[C.Out]"
-    params = cb["params"] + ["//"] + [f"*Ws: {MD}"]
-    emit("par_map_n", cb, params, f"var others: Tuple[*Ws], {cb['argument']}", result, "Never", "Self.I",
-         conditions + cb["conditions"],
-         f"_map_n_as[{family}, {family}.Pure[{run}.Payload], {result}, Never]({cb['build']}, self.value^, others^)",
-         "Run effects concurrently through their family's Par and map their tuple of values.")
-    for n in range(1, MAX + 1):
-        carriers = [f"W{i}" for i in range(n - 1)]
-        operands = ", ".join(["Self.V"] + carriers)
-        run = f"_ProductRun[{family}, {operands}]"
-        payloads = [f"{family}.Element[{v}]" for v in ["Self.V"] + carriers]
-        for cb in nary_callbacks(payloads, "function"):
-            params = [f"{w}: {MD}" for w in carriers] + cb["params"]
-            result = f"{family}.Pure[{cb['result']}]"
-            conditions = [parallel, f"{run}.NativeInputs"] + cb["conditions"]
-            emit("par_map_n", cb, params, f"var others: Tuple[{', '.join(carriers)}], {cb['argument']}", result, "Never", "Self.I", conditions,
-                 f"_map_n_as[{family}, {family}.Pure[{run}.Payload], {result}, Never]({cb['build']}, self.value^, others^)",
-                 "Run effects concurrently through their family's Par, then call the native mapper with their values.")
+                error = f"_CommonError[Self.S.Error, {cb['error']}]" if n > 1 else cb["error"]
+                mapped(cb, params, ", ".join(carriers), run, error)
     for sequence in (False, True):
         element = "Self.I.Element[Self.V]"
         identity = f"Identity[{element}]"

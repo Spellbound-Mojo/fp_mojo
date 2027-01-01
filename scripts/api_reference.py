@@ -460,7 +460,7 @@ METHOD_GROUPS = {
         ]),
         ('Combining & parallel validation', [
             'ap', 'map2', 'map_n', 'product', 'product_l', 'product_r', 'product_n',
-            'par_map_n', 'par_product_n', 'par_traverse', 'par_sequence',
+            'accumulate_errors', 'par_map_n', 'par_product_n', 'par_traverse', 'par_sequence',
         ]),
         ('Sequencing & conditionals', ['flat_tap', 'flat_pair_with', 'before', 'followed_by', 'if_effect']),
         ('Error handling & recovery', [
