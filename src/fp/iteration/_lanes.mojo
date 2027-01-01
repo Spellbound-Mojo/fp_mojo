@@ -7,7 +7,15 @@ from fp.callables._receiver import _unary_shared_as
 from ._properties import _IntFacts, _IntTest, _as_int, _TransfersIntFacts
 
 
-trait _LaneOp(Copyable, Deinitable, _TransfersIntFacts):
+trait _MembershipTest(Copyable, Deinitable):
+    comptime Input: DType
+
+    def _test(self, source: _IntFacts) -> Optional[_IntTest]:
+        """Give an exact integer test on this domain, or decline."""
+        return None
+
+
+trait _LaneOp(_MembershipTest, _TransfersIntFacts):
     """Preserve width and evaluate each lane independently.
 
     Operations must be repeatable and free of observable effects. Predicates
@@ -18,13 +26,8 @@ trait _LaneOp(Copyable, Deinitable, _TransfersIntFacts):
     Unary fixes the argument type when it is stored. Here each caller
     chooses a width, even within one query. Check device support separately.
     """
-    comptime Input: DType
     comptime Output: DType
     comptime Total: Bool = False
-
-    def _test(self, source: _IntFacts) -> Optional[_IntTest]:
-        """Give an exact integer test on this domain, or decline."""
-        return None
 
     def _preimage(self, test: _IntTest) -> Optional[_IntTest]:
         """Move a result test back to the input only when exactly equivalent."""

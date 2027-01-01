@@ -1,9 +1,35 @@
 """Bind typed element rules to the canonical pointwise view."""
 
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
+from fp.callables.protocols import Unary
+from ._lanes import _MembershipTest, _Comparison, _HasTest
+from ._properties import _FactInteger, _NativeScalar
+from ._selection_plan import _Membership
+from ._view_facts import _facts
 from ._sources import _IndexedView
 from ._views import _Pointwise
 from ._selection import _SelectionRule
+
+
+def _membership[V: _IndexedView, R: _MembershipTest](view: V, rule: R) -> _Membership:
+    comptime assert V.Element == Scalar[R.Input]
+    return _Membership.for_rule(len(view), rule, _facts(view))
+
+
+# Only test the predicate. Its projection cannot affect membership and
+# need not be encoded, copied or evaluated to prove a count.
+comptime _CanProve[V: _IndexedView, P: Unary] = (
+    _FactInteger[V.Element] and _NativeScalar[V.Element] and _HasTest[P]
+)
+
+
+def _known_count[V: _IndexedView, P: Unary & Copyable](view: V, predicate: P) -> Optional[Int]:
+    if not len(view):
+        return Optional(0)
+    comptime if _CanProve[V, P]:
+        return _membership(view, rebind[downcast[P, _Comparison]](predicate)).count()
+    else:
+        return None
 
 
 @inline(.always)

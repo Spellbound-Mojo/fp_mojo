@@ -2,8 +2,7 @@
 
 from ._exact_addition import _ExactAddition
 from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int
-from ._sources import _IndexedView
-from ._view_facts import _facts
+from ._lanes import _MembershipTest
 from ._selection import _SelectionRule
 
 
@@ -23,13 +22,8 @@ struct _Membership(Copyable):
     var test: Optional[_IntTest]
 
     @staticmethod
-    def for_view[V: _IndexedView, R: _SelectionRule](view: V, rule: R) -> Self:
-        comptime assert V.Element == Scalar[R.Input]
-        return Self.for_rule(len(view), rule, _facts(view))
-
-    @staticmethod
     @inline(.always)
-    def for_rule[R: _SelectionRule](n: Int, rule: R, var facts: _IntFacts) -> Self:
+    def for_rule[R: _MembershipTest](n: Int, rule: R, var facts: _IntFacts) -> Self:
         if n == 0:
             return Self(n, facts^, None)
         # Even an unprofiled or mutable buffer has the element type's bounds.

@@ -2,7 +2,7 @@
 
 from std.builtin.rebind import rebind_var, downcast
 from fp.iteration._sources import _IndexedView
-from fp.iteration._selection_plan import _Membership
+from fp.iteration._selection_views import _membership
 from fp.callables._static import _ScalarFields, _DeviceValue
 from fp.iteration._selection import _SelectionRule
 from fp.iteration._views import _Stride, _Reindexed, _apply_independent
@@ -183,7 +183,7 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
     def _known[M: ParallelMonoid, V: _IndexedView](self, source: V, rows: Int) -> Optional[M.Algebra.Value]:
         comptime if M == Self.P and conforms_to(Self.R, _SelectionRule):
             ref rule = rebind[downcast[Self.R, _SelectionRule]](self.rule)
-            if _Membership.for_view(source, rule).rejects_all():
+            if _membership(source, rule).rejects_all():
                 return Optional(rebind_var[M.Algebra.Value](Self.Terms.empty()))
         return None
 

@@ -4,17 +4,13 @@ from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
 from ._properties import _IntFacts, _IntTest, _ScalarDType
 from fp.callables._static import _ScalarFields
-from ._lanes import _Keep, _LaneOp, _ScalarLanes
+from ._lanes import _Keep, _MembershipTest, _LaneOp, _ScalarLanes
 
 
-trait _SelectionRule(Copyable, Deinitable):
+trait _SelectionRule(_MembershipTest):
     """Test and project independently of layout, with the same laws as _LaneOp."""
-    comptime Input: DType
     comptime Output: DType
     comptime TotalProjection: Bool = False
-
-    def _test(self, source: _IntFacts) -> Optional[_IntTest]:
-        return None
 
     def matches[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[DType.bool, w]:
         ...

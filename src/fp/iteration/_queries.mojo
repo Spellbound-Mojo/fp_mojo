@@ -3,7 +3,7 @@
 from ._selection import _SelectionRule
 from ._selection_plan import _Membership, _SelectionOutput, _SelectionPlan
 from ._sources import _IndexedView
-from ._selection_views import _Selection
+from ._selection_views import _Selection, _membership
 from ._view_facts import _facts
 from ._count_dispatch import _count_known_or
 
@@ -45,7 +45,7 @@ trait _SelectionStrategy:
     @staticmethod
     @inline(.always)
     def _membership(positions: _Selection[Self.Source, Self.Rule]) -> _Membership:
-        return _Membership.for_view(positions.source, positions.operands)
+        return _membership(positions.source, positions.operands)
 
     @staticmethod
     @inline(.always)

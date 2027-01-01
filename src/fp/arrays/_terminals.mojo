@@ -7,11 +7,9 @@ from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.algebra.protocols import Monoid, _start_as, _combine_as
 from fp.algebra._accumulation import _Combine
 from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid
-from fp.iteration._selection import _guarded, _ValidGuard
-from fp.iteration._properties import _FactInteger, _NativeScalar
-from fp.iteration._lanes import _HasTest
-from fp.iteration._selection_plan import _Membership
-from ._stages import stage as _stage, _After, _Pass
+from fp.iteration._properties import _NativeScalar
+from fp.iteration._selection_views import _known_count
+from ._stages import stage as _stage, _After
 from fp._internal.errors import _propagate_error
 from fp.iteration.adapters import map, filter_map
 from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf, _Transformed
@@ -58,24 +56,6 @@ comptime _Indicator[P: Unary & Copyable] = _After[P, type_of(_stage[_flag]())]
 def _indicator[P: Unary & Copyable](var predicate: P) -> _Indicator[P]:
     comptime assert P.Error == Never and P.Out == Bool, "expected a total Boolean predicate"
     return _After(predicate^, _stage[_flag]())
-
-
-# Only test the predicate. Its projection cannot affect membership and
-# need not be encoded, copied or evaluated to prove a count.
-comptime _CanProve[V: _IndexedView, P: Unary] = (
-    _FactInteger[V.Element] and _NativeScalar[V.Element] and _HasTest[P]
-)
-
-
-def _known_count[V: _IndexedView, P: Unary & Copyable](view: V, predicate: P) -> Optional[Int]:
-    if not len(view):
-        return Optional(0)
-    comptime if _CanProve[V, P]:
-        comptime assert _ValidGuard[P, _Pass[P.Arg]]
-        var rule = _guarded(predicate.copy(), _Pass[P.Arg]())
-        return _Membership.for_view(view, rule).count()
-    else:
-        return None
 
 
 # Native Bool differs from a scalar tensor element. Reuse the count
