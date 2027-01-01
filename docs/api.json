@@ -1273,7 +1273,7 @@
      "name": "Layer"
     }
    ],
-   "description": "A recursive position is a field of type `R`, `List[R]` or `Optional[R]`. A\nconstructor may take several type parameters, so that a clause can treat its\nfields differently; the layer passes `R` to each.",
+   "description": "A recursive position is a field of type `R`, `List[R]`, `Optional[R]`, or\n`Array[R, N]`. A constructor may take several type parameters, so that a\nclause can treat its fields differently; the layer passes `R` to each.",
    "example": {
     "code": "struct Tree(Data):\n    comptime Layer[R: Value] = Cases[Leaf, Branch[R]]",
     "path": "docs/examples/graph_traversal.mojo"
@@ -1835,7 +1835,7 @@
      "name": "Target"
     }
    ],
-   "description": "`Indirect[T]` stores `T` behind a single atomic-refcounted allocation and\nimplements `ChildHandle` and `Identifiable`. Its `deref` method binds the\nreturned reference to an immutable borrow origin so a mutable `Indirect`\nbinding cannot mutate its shared target.\n\nWhen `T` contains `Indirect[T]`, `List[Indirect[T]]`, or\n`Optional[Indirect[T]]` fields\u2014either directly on a recursive struct or\ninside the unique inline `Cases.Subject` of a `SumView`\u2014`__deinit__` steals\nchild handles via compile-time reflection and releases last-reference\ndescendants in a loop, so deep chains and repeated-child DAGs tear down in\nconstant native stack space without allocating a work list when children\nremain shared elsewhere. Because child handles are detached before `T`'s\ndestructor runs, a custom `__deinit__` on `T` or its constructors must not\ninspect or copy those stolen recursive child fields.",
+   "description": "`Indirect[T]` stores `T` behind a single atomic-refcounted allocation and\nimplements `ChildHandle` and `Identifiable`. Its `deref` method binds the\nreturned reference to an immutable borrow origin so a mutable `Indirect`\nbinding cannot mutate its shared target.\n\nWhen `T` contains `Indirect[T]`, `List[Indirect[T]]`, `Optional[Indirect[T]]`,\n`Array[Indirect[T], N]`, mutually-recursive handles, inline `SumView`s, or\n`Reclaimable` types\u2014either directly on a recursive struct or inside the\nunique inline `Cases.Subject` of a `SumView`\u2014`__deinit__` steals child\nhandles via compile-time reflection and releases last-reference descendants\nin a loop, so deep chains and repeated-child DAGs tear down in constant\nnative stack space without allocating a work list when children remain\nshared elsewhere. Because child handles are detached before `T`'s destructor\nruns, a custom `__deinit__` on `T` or its constructors must not inspect or\ncopy those stolen recursive child fields.",
    "example": {
     "code": "var shared = Indirect(Leaf(5))\nvar second = shared.copy()\nassert_equal(second.deref().label, 5)",
     "path": "docs/examples/graph_traversal.mojo"
@@ -2417,7 +2417,7 @@
      "name": "Target"
     }
    ],
-   "description": "`Owned[T]` allocates `T` directly on the heap with no reference-count\nheader, conforms to `ChildHandle` with immutable origin-preserving `deref`,\nand supports consuming extraction with `take()`.\n\nWhen `T` contains `Owned[T]`, `List[Owned[T]]`, or `Optional[Owned[T]]`\nfields\u2014either directly on a recursive struct or inside the unique inline\n`Cases.Subject` of a `SumView`\u2014`__deinit__` steals child handles via\ncompile-time reflection and frees descendants in a loop in constant native\nstack space with zero atomic operations. Because child handles are detached\nbefore `T`'s destructor runs, a custom `__deinit__` on `T` or its\nconstructors must not inspect or take those stolen recursive child fields.",
+   "description": "`Owned[T]` allocates `T` directly on the heap with no reference-count\nheader, conforms to `ChildHandle` with immutable origin-preserving `deref`,\nand supports consuming extraction with `take()`.\n\nWhen `T` contains `Owned[T]`, `List[Owned[T]]`, `Optional[Owned[T]]`,\n`Array[Owned[T], N]`, mutually-recursive handles, inline `SumView`s, or\n`Reclaimable` types\u2014either directly on a recursive struct or inside the\nunique inline `Cases.Subject` of a `SumView`\u2014`__deinit__` steals child\nhandles via compile-time reflection and frees descendants in a loop in\nconstant native stack space with zero atomic operations. Because child\nhandles are detached before `T`'s destructor runs, a custom `__deinit__` on\n`T` or its constructors must not inspect or take those stolen recursive\nchild fields.",
    "example": {
     "code": "var unique = Owned(Leaf(7))\nassert_equal(unique.deref().label, 7)",
     "path": "docs/examples/graph_traversal.mojo"
@@ -2528,7 +2528,7 @@
   },
   "adt.OwnedChildHandle": {
    "aliases": [],
-   "description": "",
+   "description": "`Owned[T]` and `OwnedNode[F]` are the built-in implementations. Custom\nimplementors must provide `take_target(deinit self) -> Target` and the\ninternal `_detach_target(mut self) -> Target` hook used by iterative\nconsuming engines (`consume_fold`, consuming `fp.rewrite`), leaving the\ndetached handle in an inert state whose destructor is a safe no-op.",
    "fields": [],
    "kind": "trait",
    "methods": {

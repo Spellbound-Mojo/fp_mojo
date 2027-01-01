@@ -105,16 +105,34 @@ def _is_std_opaque[T: AnyType]() -> Bool:
 
 
 def _contains_child[Child: Value, T: AnyType, depth: Int = 0]() -> Bool:
-    """Whether `T` hides `Child` inside a wrapper struct, unsupported owning container, or homogeneous tuple.
+    """Whether `T` hides `Child` inside a wrapper struct, nested `SumView`, unsupported owning container, or homogeneous tuple.
 
-    Non-owning `Pointer`/`Span` views and phantom-typed user structs whose
-    actual fields do not contain `Child` return False.
+    Non-owning `Pointer`/`Span` views, other `_ReclaimableHandle` types, and
+    phantom-typed user structs whose actual fields do not contain `Child`
+    return False.
     """
     comptime if T == Child:
         return True
-    elif depth >= 8 or not reflect[T].is_struct():
+    elif depth >= 8:
         return False
     comptime if _is_non_owning_or_primitive[T]():
+        return False
+    comptime if conforms_to(T, _ReclaimableHandle):
+        return False
+    comptime if conforms_to(T, SumView):
+        comptime S = downcast[T, SumView]
+        comptime for i in range(S.Cases.count):
+            comptime if _contains_child[Child, S.Cases.Case[i], depth + 1]():
+                return True
+        comptime if reflect[T].is_struct() and not _is_std_opaque[T]():
+            comptime sf = _subject_field_of[S, S.Cases.Subject]()
+            comptime Fs = reflect[T].field_types()
+            comptime for f in range(reflect[T].field_count()):
+                comptime if f != sf:
+                    comptime if _contains_child[Child, Fs[f], depth + 1]():
+                        return True
+        return False
+    comptime if not reflect[T].is_struct():
         return False
     comptime if (
         T == Tuple[Child]
@@ -227,12 +245,21 @@ def _admit_handle_target[H: Value, T: Value, caller: String]() -> Bool:
 
 
 def _is_reclaimable_sum_field[T: AnyType]() -> Bool:
-    """Whether `T` is an inline `SumView` with `Cases.Subject` or `Reclaimable` whose teardown is handled iteratively."""
+    """Whether `T` is a `Reclaimable`, inline `SumView`, or `List`/`Optional`/`Array` thereof handled iteratively."""
     comptime if conforms_to(T, Reclaimable):
         return True
     comptime if conforms_to(T, SumView):
         comptime S = downcast[T, SumView]
         return _subject_field_of[S, S.Cases.Subject]() >= 0
+    comptime if conforms_to(T, Iterable):
+        comptime if _is_non_owning_or_primitive[T]():
+            return False
+        comptime It = downcast[T, Iterable]
+        comptime Elem = It.IteratorType[ImmUntrackedOrigin].Element
+        comptime if conforms_to(Elem, Value):
+            comptime V = downcast[Elem, Value]
+            comptime if T == List[V] or T == Optional[V] or _is_array_of[V, T]():
+                return _is_reclaimable_sum_field[Elem]()
     return False
 
 
@@ -374,23 +401,37 @@ def _steal_one_handle[H: _ReclaimableHandle](mut handle: H, mut queue: ReclaimQu
         queue._push[H](raw)
 
 
-def _steal_inline_sum[S: SumView](mut value: S, mut queue: ReclaimQueue):
-    """Steal reclaimable handles from the active case of an inline `Cases.Subject` `SumView`."""
+def _steal_inline_sum[S: SumView, depth: Int = 0](mut value: S, mut queue: ReclaimQueue):
+    """Steal reclaimable handles from the active case and any sibling fields of an inline `SumView`."""
+    comptime if depth >= 8:
+        return
     comptime sf = _subject_field_of[S, S.Cases.Subject]()
     comptime if sf >= 0:
         ref subject = rebind[S.Cases.Subject](reflect[S].field_ref[sf](value))
         var tag = S.Cases.tag(subject)
         comptime for i in range(S.Cases.count):
-            if tag == i:
-                _steal_fields_any(S.Cases.get[i](subject), queue)
-                break
+            comptime if _struct_has_reclaimable[S.Cases.Case[i], depth + 1]():
+                if tag == i:
+                    _steal_fields_any[S.Cases.Case[i], depth + 1](S.Cases.get[i](subject), queue)
+                    break
+    comptime if reflect[S].is_struct() and not _is_std_opaque[S]():
+        comptime Fs = reflect[S].field_types()
+        comptime for f in range(reflect[S].field_count()):
+            comptime if f != sf:
+                _steal_field_any[Fs[f], depth + 1](reflect[S].field_ref[f](value), queue)
 
 
-def _steal_field_any[T: AnyType](mut field: T, mut queue: ReclaimQueue):
-    """Detach any reclaimable handle(s) held in a single field of type `T`."""
+def _steal_field_any[T: AnyType, depth: Int = 0](mut field: T, mut queue: ReclaimQueue):
+    """Detach any reclaimable handle(s) held in a single field of type `T` (recursing up to depth 8)."""
+    comptime if depth >= 8 or not _field_has_reclaimable[T, depth]():
+        return
     comptime if conforms_to(T, _ReclaimableHandle):
         comptime H = downcast[T, _ReclaimableHandle]
         _steal_one_handle[H](rebind[H](field), queue)
+    elif conforms_to(T, Reclaimable):
+        rebind[downcast[T, Reclaimable]](field).reclaim_children(queue)
+    elif conforms_to(T, SumView):
+        _steal_inline_sum[downcast[T, SumView], depth](rebind[downcast[T, SumView]](field), queue)
     elif conforms_to(T, Iterable):
         comptime It = downcast[T, Iterable]
         comptime Elem = It.IteratorType[ImmUntrackedOrigin].Element
@@ -413,36 +454,41 @@ def _steal_field_any[T: AnyType](mut field: T, mut queue: ReclaimQueue):
                 ref arr = rebind[Array[H, N]](field)
                 for k in range(N):
                     _steal_one_handle[H](arr[k], queue)
-    elif conforms_to(T, Reclaimable):
-        rebind[downcast[T, Reclaimable]](field).reclaim_children(queue)
-    elif conforms_to(T, SumView):
-        _steal_inline_sum[downcast[T, SumView]](rebind[downcast[T, SumView]](field), queue)
+        elif conforms_to(Elem, Value):
+            comptime V = downcast[Elem, Value]
+            comptime if T == List[V]:
+                ref items = rebind[List[V]](field)
+                for idx in range(len(items)):
+                    _steal_field_any[V, depth + 1](items[idx], queue)
+            elif T == Optional[V]:
+                ref opt = rebind[Optional[V]](field)
+                if opt:
+                    _steal_field_any[V, depth + 1](opt.unsafe_value(), queue)
+            elif _is_array_of[V, T]():
+                comptime N = _array_len[V, T]()
+                ref arr = rebind[Array[V, N]](field)
+                for k in range(N):
+                    _steal_field_any[V, depth + 1](arr[k], queue)
+    elif reflect[T].is_struct() and not _is_std_opaque[T]():
+        _steal_fields_any[T, depth + 1](field, queue)
 
 
 def _steal_value[T: AnyType](mut value: T, mut queue: ReclaimQueue):
     """Detach handles from a handle, container, `Reclaimable`, inline `SumView`, or struct payload."""
-    comptime if conforms_to(T, _ReclaimableHandle):
-        _steal_field_any(value, queue)
-    elif conforms_to(T, Iterable):
-        _steal_field_any(value, queue)
-    elif conforms_to(T, Reclaimable):
-        rebind[downcast[T, Reclaimable]](value).reclaim_children(queue)
-    elif conforms_to(T, SumView):
-        _steal_inline_sum[downcast[T, SumView]](rebind[downcast[T, SumView]](value), queue)
-    elif reflect[T].is_struct() and not _is_std_opaque[T]():
-        _steal_fields_any(value, queue)
+    _steal_field_any[T, 0](value, queue)
 
 
-def _steal_fields_any[C: AnyType](mut value: C, mut queue: ReclaimQueue):
+def _steal_fields_any[C: AnyType, depth: Int = 0](mut value: C, mut queue: ReclaimQueue):
     """Move every reclaimable handle (same-sort or mutually recursive) out of `value`."""
-    comptime if reflect[C].is_struct() and not _is_std_opaque[C]():
+    comptime if depth < 8 and reflect[C].is_struct() and not _is_std_opaque[C]():
+        comptime Fs = reflect[C].field_types()
         comptime for f in range(reflect[C].field_count()):
-            _steal_field_any(reflect[C].field_ref[f](value), queue)
+            _steal_field_any[Fs[f], depth](reflect[C].field_ref[f](value), queue)
 
 
 def _steal_fields[H: _ReclaimableHandle, C: AnyType](mut value: C, mut queue: ReclaimQueue):
     """Move every reclaimable handle out of `value` into `queue` (same-sort and mutually recursive)."""
-    _steal_fields_any(value, queue)
+    _steal_fields_any[C, 0](value, queue)
 
 
 def _drain_worklist[H: _ReclaimableHandle](raw: Int):
@@ -452,39 +498,55 @@ def _drain_worklist[H: _ReclaimableHandle](raw: Int):
     queue._drain()
 
 
-def _sum_has_reclaimable[S: SumView]() -> Bool:
+def _sum_has_reclaimable[S: SumView, depth: Int = 0]() -> Bool:
+    comptime if depth >= 8:
+        return False
     comptime sf = _subject_field_of[S, S.Cases.Subject]()
     comptime if sf >= 0:
         comptime for i in range(S.Cases.count):
-            comptime if _struct_has_reclaimable[S.Cases.Case[i]]():
+            comptime if _struct_has_reclaimable[S.Cases.Case[i], depth + 1]():
                 return True
+    comptime if reflect[S].is_struct() and not _is_std_opaque[S]():
+        comptime Fs = reflect[S].field_types()
+        comptime for f in range(reflect[S].field_count()):
+            comptime if f != sf:
+                comptime if _field_has_reclaimable[Fs[f], depth + 1]():
+                    return True
     return False
 
 
-def _field_has_reclaimable[T: AnyType]() -> Bool:
-    """Whether a field of type `T` holds any handle, container of handles, `Reclaimable`, or inline `SumView`."""
+def _field_has_reclaimable[T: AnyType, depth: Int = 0]() -> Bool:
+    """Whether a field of type `T` holds any reclaimable handle, container, `Reclaimable`, inline `SumView`, or wrapper struct."""
+    comptime if depth >= 8:
+        return False
     comptime if conforms_to(T, _ReclaimableHandle):
         return True
-    elif conforms_to(T, Iterable):
-        comptime It = downcast[T, Iterable]
-        comptime Elem = It.IteratorType[ImmUntrackedOrigin].Element
-        comptime if conforms_to(Elem, _ReclaimableHandle):
-            comptime H = downcast[Elem, _ReclaimableHandle]
-            return T == List[H] or T == Optional[H] or _is_array_of[H, T]()
     elif conforms_to(T, Reclaimable):
         return True
     elif conforms_to(T, SumView):
-        return _sum_has_reclaimable[downcast[T, SumView]]()
+        return _sum_has_reclaimable[downcast[T, SumView], depth]()
+    elif conforms_to(T, Iterable):
+        comptime if _is_non_owning_or_primitive[T]():
+            return False
+        comptime It = downcast[T, Iterable]
+        comptime Elem = It.IteratorType[ImmUntrackedOrigin].Element
+        comptime if conforms_to(Elem, Value):
+            comptime V = downcast[Elem, Value]
+            comptime if T == List[V] or T == Optional[V] or _is_array_of[V, T]():
+                return _field_has_reclaimable[Elem, depth + 1]()
+        return False
+    elif reflect[T].is_struct() and not _is_std_opaque[T]():
+        return _struct_has_reclaimable[T, depth + 1]()
     return False
 
 
-def _struct_has_reclaimable[C: AnyType]() -> Bool:
-    """Whether struct `C` has any direct reclaimable handle, container, `Reclaimable`, or inline `SumView` field."""
-    comptime if not reflect[C].is_struct() or _is_std_opaque[C]():
+def _struct_has_reclaimable[C: AnyType, depth: Int = 0]() -> Bool:
+    """Whether struct `C` has any direct or nested reclaimable handle, container, `Reclaimable`, or inline `SumView` field."""
+    comptime if depth >= 8 or not reflect[C].is_struct() or _is_std_opaque[C]():
         return False
     comptime Fs = reflect[C].field_types()
     comptime for f in range(reflect[C].field_count()):
-        comptime if _field_has_reclaimable[Fs[f]]():
+        comptime if _field_has_reclaimable[Fs[f], depth]():
             return True
     return False
 
@@ -503,17 +565,13 @@ def _target_needs_reclaimable[H: Value, T: Value]() -> Bool:
 
 
 def _target_has_children[H: Value, T: Value]() -> Bool:
-    """Whether `T` can contain reclaimable children directly, via `Reclaimable`, or via inline `SumView`."""
+    """Whether `T` can contain reclaimable children directly, via `Reclaimable`, via inline `SumView`, or via nested structs/containers."""
     comptime if conforms_to(T, Reclaimable):
         return True
     comptime if _has_child_fields[H, T]() or _struct_has_reclaimable[T]():
         return True
     comptime if conforms_to(T, SumView):
-        comptime S = downcast[T, SumView]
-        comptime if _subject_field_of[S, S.Cases.Subject]() >= 0:
-            comptime for i in range(S.Cases.count):
-                comptime if _has_child_fields[H, S.Cases.Case[i]]() or _struct_has_reclaimable[S.Cases.Case[i]]():
-                    return True
+        return _sum_has_reclaimable[downcast[T, SumView], 0]()
     return False
 
 
@@ -523,6 +581,7 @@ def _steal_target[H: _ReclaimableHandle, T: Value](mut value: T, mut queue: Recl
         rebind[downcast[T, Reclaimable]](value).reclaim_children(queue)
         return
     comptime if conforms_to(T, SumView):
-        _steal_inline_sum[downcast[T, SumView]](rebind[downcast[T, SumView]](value), queue)
+        _steal_inline_sum[downcast[T, SumView], 0](rebind[downcast[T, SumView]](value), queue)
+        return
     comptime if _has_child_fields[H, T]() or _struct_has_reclaimable[T]():
-        _steal_fields_any(value, queue)
+        _steal_fields_any[T, 0](value, queue)

@@ -442,9 +442,9 @@ struct Cases[*Ts: Value](CaseList):
 trait Data:
     """An algebraic data type: its constructors, with recursive positions typed by `R`.
 
-    A recursive position is a field of type `R`, `List[R]` or `Optional[R]`. A
-    constructor may take several type parameters, so that a clause can treat its
-    fields differently; the layer passes `R` to each.
+    A recursive position is a field of type `R`, `List[R]`, `Optional[R]`, or
+    `Array[R, N]`. A constructor may take several type parameters, so that a
+    clause can treat its fields differently; the layer passes `R` to each.
 
     Examples:
         ```mojo
@@ -563,7 +563,14 @@ trait MutChildHandle(ChildHandle):
 
 
 trait OwnedChildHandle(MutChildHandle):
-    """A uniquely-owned `ChildHandle` whose target value can be moved out by consumption."""
+    """A uniquely-owned `ChildHandle` whose target value can be moved out by consumption.
+
+    `Owned[T]` and `OwnedNode[F]` are the built-in implementations. Custom
+    implementors must provide `take_target(deinit self) -> Target` and the
+    internal `_detach_target(mut self) -> Target` hook used by iterative
+    consuming engines (`consume_fold`, consuming `fp.rewrite`), leaving the
+    detached handle in an inert state whose destructor is a safe no-op.
+    """
 
     def take_target(deinit self) -> Self.Target:
         """Consume this handle and move out its target value.

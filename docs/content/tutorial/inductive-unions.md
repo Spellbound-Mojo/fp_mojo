@@ -43,13 +43,17 @@ associated types and two small read-only methods:
 
 Compile-time field reflection automatically discovers every field of type
 `Child`, `List[Child]`, `Optional[Child]`, or `Array[Child, N]` inside your
-constructors (and rejects hidden handles inside wrapper structs or maps at
-compile time). Neither `Copyable` nor `Data.Layer[R]` is required. If you wrap
-a native Mojo `union` in `Owned` or `Indirect`, conform it to `Reclaimable` so
-iterative teardown can steal children from each case safely. For `Data` types
-that need unique ownership without writing a custom struct, use `OwnedNode[F]`
-directly alongside `mut_visit`, `mut_rewrite`, `consume_fold`, and consuming
-`fp.rewrite`. For top-down context over shared `InductiveUnion` DAGs, use
+constructors (and rejects hidden handles inside wrapper structs, nested sums, or
+maps at compile time). Neither `Copyable` nor `Data.Layer[R]` is required. If
+you wrap a native Mojo `union` in `Owned` or `Indirect`, conform it to
+`Reclaimable` so iterative teardown can steal children from each case safely,
+and use `Self.Cases.project_payload[i](self, v)` /
+`Self.Cases.project_payload_mut[o, i](v)` inside `get` / `get_mut` to project
+matched `case` arms without manual pointer casts. For `Data` types that need
+unique ownership without writing a custom struct, use `OwnedNode[F]` directly
+alongside `mut_visit`, `mut_rewrite`, `consume_fold`, consuming `fp.rewrite`,
+and constant-stack `freeze` / `to_owned` conversions between `OwnedNode[F]` and
+shared `Node[F]`. For top-down context over shared `InductiveUnion` DAGs, use
 `StatefulFoldHandler` with `stateful_fold_memoized` and `GraphScratch`, or hash
 any inductive value topology-invariantly with `structural_hash`.
 

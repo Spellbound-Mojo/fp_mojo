@@ -30,6 +30,7 @@ from fp.adt.reclaim import (
     _MAYBE,
     _ONE,
     _ReclaimableHandle,
+    _admit_case_fields,
     _array_len,
     _drain_worklist,
     _release_count,
@@ -77,6 +78,8 @@ def _admit_data[F: Data]() -> Bool:
                 comptime assert _shape[F, In[f]]() != _FIELD, (
                     "Data: field " + String(reflect[C].field_names()[f]) + " of " + reflect[C].base_name()
                     + " uses R; a recursive field has type R, List[R], Optional[R] or Array[R, N]")
+        comptime assert _admit_case_fields[Node[F], C, "Data"]()
+        comptime assert _admit_case_fields[OwnedNode[F], F.Layer[OwnedNode[F]].Case[i], "Data"]()
     return True
 
 

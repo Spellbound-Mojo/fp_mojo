@@ -492,11 +492,8 @@ def _borrowed_visit_impl[S: InductiveUnion, V: BorrowVisitor, M: _MemoStore, mem
         var item = pending.pop()
         comptime if memoize:
             if rebind[Bool](item.has_memo):
-                var key = rebind[Int](item.memo_key)
-                if seen.lookup(key):
+                if seen.lookup(rebind[Int](item.memo_key)):
                     continue
-                var marker = UInt8(1)
-                seen.store(key, rebind[M.Val](marker))
         var tag = item.node[].tag()
         var matched = False
         comptime for i in range(S.Cases.count):
@@ -504,6 +501,10 @@ def _borrowed_visit_impl[S: InductiveUnion, V: BorrowVisitor, M: _MemoStore, mem
                 matched = True
                 ref payload = item.node[].get[i]()
                 visitor.visit(payload)
+                comptime if memoize:
+                    if rebind[Bool](item.has_memo):
+                        var marker = UInt8(1)
+                        seen.store(rebind[Int](item.memo_key), rebind[M.Val](marker))
                 if visitor.should_stop():
                     return
                 comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():

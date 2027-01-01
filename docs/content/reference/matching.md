@@ -1,9 +1,9 @@
 # fp.matching
 
 Compile-time exhaustive pattern matching, guarded clauses, and bottom-up term
-rewriting over `Choice`, `Node`, `Result`, `Optional`, and tuples of up to three
-subjects. Missing constructor cases fail to compile rather than failing at
-runtime. Start with
+rewriting over `Choice`, `Node`, `OwnedNode`, `LayeredInductive`, `SumView`,
+`Result`, `Optional`, and tuples of up to three subjects. Missing constructor
+cases fail to compile rather than failing at runtime. Start with
 [7. Algebraic data and pattern matching](../tutorial/matching.md) and
 [9. Inductive data types](../tutorial/recursion.md).
 

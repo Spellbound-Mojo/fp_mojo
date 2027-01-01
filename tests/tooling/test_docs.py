@@ -146,6 +146,20 @@ class DocumentationContractTests(unittest.TestCase):
         result = check_docs.audit_policy(site=None)
         self.assertTrue(result['policy_passed'])
 
+    def test_adt_and_matching_pages_have_no_private_plumbing_tokens(self):
+        import re
+        for pkg, page in (('adt', 'reference/adt.md'), ('matching', 'reference/matching.md')):
+            rendered = docs_contract.package_page(pkg, page)
+            # Strip HTML attributes and links, inspect visible API text and signatures.
+            visible = re.sub(r'<[^>]+>', ' ', rendered)
+            visible = re.sub(r'\(\.\./downloads/[^)]+\)', '', visible)
+            priv = sorted(set(
+                m.group(0) for m in re.finditer(r'(?<![A-Za-z0-9_])_[A-Za-z][A-Za-z0-9_]*', visible)
+                if not (m.group(0).startswith('__') and m.group(0).endswith('__'))
+                and m.group(0) != '_detach_target'
+            ))
+            self.assertEqual(priv, [], f'Private token leak in {page}: {priv}')
+
 
 if __name__ == '__main__':
     unittest.main()

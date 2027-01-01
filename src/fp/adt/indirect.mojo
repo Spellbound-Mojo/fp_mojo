@@ -56,15 +56,16 @@ struct Indirect[T: Value](
     returned reference to an immutable borrow origin so a mutable `Indirect`
     binding cannot mutate its shared target.
 
-    When `T` contains `Indirect[T]`, `List[Indirect[T]]`, or
-    `Optional[Indirect[T]]` fields—either directly on a recursive struct or
-    inside the unique inline `Cases.Subject` of a `SumView`—`__deinit__` steals
-    child handles via compile-time reflection and releases last-reference
-    descendants in a loop, so deep chains and repeated-child DAGs tear down in
-    constant native stack space without allocating a work list when children
-    remain shared elsewhere. Because child handles are detached before `T`'s
-    destructor runs, a custom `__deinit__` on `T` or its constructors must not
-    inspect or copy those stolen recursive child fields.
+    When `T` contains `Indirect[T]`, `List[Indirect[T]]`, `Optional[Indirect[T]]`,
+    `Array[Indirect[T], N]`, mutually-recursive handles, inline `SumView`s, or
+    `Reclaimable` types—either directly on a recursive struct or inside the
+    unique inline `Cases.Subject` of a `SumView`—`__deinit__` steals child
+    handles via compile-time reflection and releases last-reference descendants
+    in a loop, so deep chains and repeated-child DAGs tear down in constant
+    native stack space without allocating a work list when children remain
+    shared elsewhere. Because child handles are detached before `T`'s destructor
+    runs, a custom `__deinit__` on `T` or its constructors must not inspect or
+    copy those stolen recursive child fields.
 
     Examples:
         ```mojo
@@ -206,13 +207,15 @@ struct Owned[T: Value](
     header, conforms to `ChildHandle` with immutable origin-preserving `deref`,
     and supports consuming extraction with `take()`.
 
-    When `T` contains `Owned[T]`, `List[Owned[T]]`, or `Optional[Owned[T]]`
-    fields—either directly on a recursive struct or inside the unique inline
-    `Cases.Subject` of a `SumView`—`__deinit__` steals child handles via
-    compile-time reflection and frees descendants in a loop in constant native
-    stack space with zero atomic operations. Because child handles are detached
-    before `T`'s destructor runs, a custom `__deinit__` on `T` or its
-    constructors must not inspect or take those stolen recursive child fields.
+    When `T` contains `Owned[T]`, `List[Owned[T]]`, `Optional[Owned[T]]`,
+    `Array[Owned[T], N]`, mutually-recursive handles, inline `SumView`s, or
+    `Reclaimable` types—either directly on a recursive struct or inside the
+    unique inline `Cases.Subject` of a `SumView`—`__deinit__` steals child
+    handles via compile-time reflection and frees descendants in a loop in
+    constant native stack space with zero atomic operations. Because child
+    handles are detached before `T`'s destructor runs, a custom `__deinit__` on
+    `T` or its constructors must not inspect or take those stolen recursive
+    child fields.
 
     Examples:
         ```mojo

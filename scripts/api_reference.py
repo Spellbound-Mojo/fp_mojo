@@ -99,6 +99,7 @@ _PRIVATE_REPLACEMENTS = (
     (re.compile(r'_CensorCapability\[[^\]]*\]'), 'Censor'),
     (re.compile(r'_ScopedFactory\[[^\]]*\]'), 'Factory'),
     (re.compile(r'_Continuation\[[^\]]*\]'), 'Out'),
+    (re.compile(r'\._get_owned_interior\[[^\]]*\]'), ''),
 )
 
 # Readable conceptual signatures for heavily overloaded dispatchers and Tier 1 APIs.

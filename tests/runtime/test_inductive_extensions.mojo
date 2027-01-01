@@ -15,6 +15,7 @@ from fp.adt import (
     GraphFoldHandler,
     GraphScratch,
     GraphView,
+    GraphVisitor,
     Identifiable,
     Indirect,
     InductiveUnion,
@@ -39,6 +40,7 @@ from fp.adt import (
     consume_fold,
     consume_fold_mut,
     dag_fold_memoized,
+    dag_visit_memoized,
     freeze,
     mut_rewrite,
     mut_visit,
@@ -50,7 +52,7 @@ from fp.adt import (
     structural_hash,
     to_owned,
 )
-from fp.matching import GuardedMove, when_owned
+from fp.matching import GuardedMove, Next, when_owned
 
 
 # ----------------------------------------------------------------- shared drop tracker & move-only token
@@ -1601,6 +1603,357 @@ def test_pass2_bugs_and_edge_cases() raises:
     _ = zbox2^
 
 
+# ----------------------------------------------------------------- Pass 3 fixtures & regression tests
+
+@fieldwise_init
+struct P3RLeaf(Movable):
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P3RWrap(Movable):
+    var next: Owned[P3OuterBox]
+    var tok: ExtDropToken
+
+
+union P3RUnion(Reclaimable):
+    case leaf(P3RLeaf)
+    case wrap(P3RWrap)
+
+    def reclaim_children(mut self, mut queue: ReclaimQueue):
+        match self:
+            case .leaf(_):
+                pass
+            case .wrap(ref v):
+                queue.reclaim(v)
+
+
+@fieldwise_init
+struct P3OuterBox(Movable):
+    var opt_u: Optional[P3RUnion]
+    var list_u: List[P3RUnion]
+
+
+@fieldwise_init
+struct P3InLeaf(Movable):
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P3InWrap(Movable):
+    var next: Owned[P3OuterInlineList]
+    var tok: ExtDropToken
+
+
+struct P3InSum(InductiveUnion, Movable):
+    comptime Cases = Cases[P3InLeaf, P3InWrap]
+    comptime Child = Owned[P3OuterInlineList]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+@fieldwise_init
+struct P3OuterInlineList(Movable):
+    var items: List[P3InSum]
+
+
+@fieldwise_init
+struct P3InnerMut(Movable):
+    var back: Optional[Owned[P3OuterWrap]]
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P3PlainWrap(Movable):
+    var inner: Owned[P3InnerMut]
+
+
+@fieldwise_init
+struct P3OuterWrap(Movable):
+    var wrapped: P3PlainWrap
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P3SibLeaf(Movable):
+    var tok: ExtDropToken
+
+
+struct P3SibSum(InductiveUnion, Movable):
+    comptime Cases = Cases[P3SibLeaf]
+    comptime Child = Owned[P3SibSum]
+    var _value: Self.Cases.Subject
+    var sibling_next: Optional[Owned[P3SibSum]]
+
+    def __init__(out self, var leaf: P3SibLeaf, var sib: Optional[Owned[P3SibSum]]):
+        self._value = Self.Cases.Subject(leaf^)
+        self.sibling_next = sib^
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+@fieldwise_init
+struct P3AlignLeaf(Copyable, Equatable):
+    var vec: SIMD[DType.float64, 8]
+
+
+@fieldwise_init
+struct P3AlignWrap[R: Value](Movable):
+    var inner: Self.R
+    var bias: SIMD[DType.float64, 8]
+
+
+struct P3AlignData(Data):
+    comptime Layer[R: Value] = Cases[P3AlignLeaf, P3AlignWrap[R]]
+
+
+struct P3FailGraphVis(GraphVisitor):
+    comptime Node = Int
+    comptime Error = ExtErr
+    var fail_node: Int
+    var visited: List[Int]
+
+    def __init__(out self, fail_node: Int):
+        self.fail_node = fail_node
+        self.visited = List[Int]()
+
+    def visit(mut self, node: Int) raises ExtErr -> Bool:
+        if node == self.fail_node:
+            raise ExtErr(node)
+        self.visited.append(node)
+        return True
+
+
+struct P3FailBorrowVis(BorrowVisitor):
+    comptime Error = ExtErr
+    var fail_val: Int
+    var visited: List[Int]
+
+    def __init__(out self, fail_val: Int):
+        self.fail_val = fail_val
+        self.visited = List[Int]()
+
+    def visit[C: Value](mut self, ref payload: C) raises ExtErr:
+        comptime if C == ExtLit:
+            var v = rebind[ExtLit](payload).value
+            if v == self.fail_val:
+                raise ExtErr(v)
+            self.visited.append(v)
+
+
+def _p3_guard_raise_b16(w: B16[Big17Owned]) raises ExtErr -> Bool:
+    if w.inner.isa[B0]() and w.inner[B0].v < 0:
+        raise ExtErr(11)
+    return w.inner.isa[B0]() and w.inner[B0].v == 99
+
+
+def _p3_guard_false_b16(w: B16[Big17Owned]) -> Bool:
+    return False
+
+
+def _p3_zero_b16(var w: B16[Big17Owned]) -> Big17Owned:
+    return Big17Owned(B0(0))
+
+
+def _p3_guard_pair_gt100(p: ExtPairArr[Int]) -> Bool:
+    return p.kids[0] + p.kids[1] > 100
+
+
+def _p3_use_pair(p: ExtPairArr[Int]) -> Int:
+    return p.kids[0] + p.kids[1]
+
+
+def _p3_fallback_raw_pair(p: ExtPairArr[ExtNode]) -> Int:
+    return 777
+
+
+def test_pass3_reclaim_visit_and_alignment() raises:
+    # 1. Iterative teardown of Optional[ReclaimableUnion] and List[ReclaimableUnion] (50,000 deep!)
+    var d1 = 0
+    var dp1 = Pointer(to=d1).unsafe_origin_cast[MutUntrackedOrigin]()
+    comptime depth = 50_000
+    var cur_opt = Owned(P3OuterBox(Optional(P3RUnion.leaf(P3RLeaf(ExtDropToken(0, dp1)))), List[P3RUnion]()))
+    for i in range(1, depth + 1):
+        if i % 2 == 0:
+            cur_opt = Owned(
+                P3OuterBox(Optional(P3RUnion.wrap(P3RWrap(cur_opt^, ExtDropToken(i, dp1)))), List[P3RUnion]())
+            )
+        else:
+            var lst = List[P3RUnion]()
+            lst.append(P3RUnion.wrap(P3RWrap(cur_opt^, ExtDropToken(i, dp1))))
+            cur_opt = Owned(P3OuterBox(None, lst^))
+    assert_equal(d1, 0)
+    _ = cur_opt^
+    assert_equal(d1, depth + 1)
+
+    # 2. Iterative teardown of List[InlineSumView] (50,000 deep!)
+    var d2 = 0
+    var dp2 = Pointer(to=d2).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cur_in = Owned(P3OuterInlineList([P3InSum(P3InLeaf(ExtDropToken(0, dp2)))]))
+    for i in range(1, depth + 1):
+        cur_in = Owned(P3OuterInlineList([P3InSum(P3InWrap(cur_in^, ExtDropToken(i, dp2)))]))
+    assert_equal(d2, 0)
+    _ = cur_in^
+    assert_equal(d2, depth + 1)
+
+    # 3. Iterative teardown of mutually-recursive plain wrapper struct (25,000 pairs = 50,001 tokens!)
+    var d3 = 0
+    var dp3 = Pointer(to=d3).unsafe_origin_cast[MutUntrackedOrigin]()
+    comptime pairs = 25_000
+    var cur_w = Owned(P3OuterWrap(P3PlainWrap(Owned(P3InnerMut(None, ExtDropToken(0, dp3)))), ExtDropToken(1, dp3)))
+    for i in range(1, pairs + 1):
+        var inner = Owned(P3InnerMut(Optional(cur_w^), ExtDropToken(i * 2, dp3)))
+        cur_w = Owned(P3OuterWrap(P3PlainWrap(inner^), ExtDropToken(i * 2 + 1, dp3)))
+    assert_equal(d3, 0)
+    _ = cur_w^
+    assert_equal(d3, (pairs + 1) * 2)
+
+    # 4. Iterative teardown of inline SumView with sibling handle field outside Cases.Subject (50,000 deep!)
+    var d4 = 0
+    var dp4 = Pointer(to=d4).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cur_sib = Owned(P3SibSum(P3SibLeaf(ExtDropToken(0, dp4)), None))
+    for i in range(1, depth + 1):
+        cur_sib = Owned(P3SibSum(P3SibLeaf(ExtDropToken(i, dp4)), Optional(cur_sib^)))
+    assert_equal(d4, 0)
+    _ = cur_sib^
+    assert_equal(d4, depth + 1)
+
+    # 5. dag_visit_memoized does NOT poison GraphScratch when visitor.visit raises
+    var ug = UnwindGraph()
+    var gscratch = GraphScratch[UInt8](64)
+    var gv1 = P3FailGraphVis(fail_node=1)
+    var g_caught = 0
+    try:
+        dag_visit_memoized(ug, 2, gv1, gscratch)
+    except e:
+        g_caught = e.code
+    assert_equal(g_caught, 1)
+    assert_equal(len(gv1.visited), 1)
+    assert_equal(gv1.visited[0], 2)
+    var gv2 = P3FailGraphVis(fail_node=-1)
+    try:
+        dag_visit_memoized(ug, 1, gv2, gscratch, keep_memo=True)
+    except _:
+        assert_false(True)
+    assert_equal(len(gv2.visited), 2)
+    assert_equal(gv2.visited[0], 1)
+    assert_equal(gv2.visited[1], 0)
+
+    # 6. borrowed_visit_memoized does NOT poison GraphScratch when visitor.visit raises
+    var bad_leaf: ExtNode = ExtLit(99)
+    var bad_root: ExtNode = ExtPairArr[ExtNode]([bad_leaf, bad_leaf])
+    var bscratch = GraphScratch[UInt8](64)
+    var bv1 = P3FailBorrowVis(fail_val=99)
+    var b_caught = 0
+    try:
+        borrowed_visit_memoized(bad_root, bv1, bscratch)
+    except e:
+        b_caught = e.code
+    assert_equal(b_caught, 99)
+    var bv2 = P3FailBorrowVis(fail_val=-1)
+    try:
+        borrowed_visit_memoized(bad_leaf, bv2, bscratch, keep_memo=True)
+    except _:
+        assert_false(True)
+    assert_equal(len(bv2.visited), 1)
+    assert_equal(bv2.visited[0], 99)
+
+    # 7. 64-byte aligned SIMD payloads across Node, OwnedNode, Indirect, Owned, freeze, to_owned
+    var v1 = SIMD[DType.float64, 8](1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+    var v2 = SIMD[DType.float64, 8](10.0)
+    var a_owned: OwnedNode[P3AlignData] = P3AlignWrap[OwnedNode[P3AlignData]](P3AlignLeaf(v1), v2)
+    var a_node = freeze(a_owned^)
+    var a_owned2 = to_owned(a_node)
+    var a_node2 = freeze(a_owned2^)
+    assert_true(structural_eq(a_node, a_node2))
+    var a_ind = Indirect(P3AlignLeaf(v1))
+    var a_box = Owned(P3AlignLeaf(v1))
+    assert_true(a_ind.deref().vec == a_box.deref().vec)
+
+    # 8. 17-ctor OwnedNode: double-declining when_owned, raising guard, catch-all match, 2-tuple match
+    var o17: Big17Owned = B16[Big17Owned](B0(5))
+    var m17 = -1
+    var is_b16 = False
+    try:
+        var o17_rw = fp.rewrite(
+            o17^,
+            when_owned[_p3_guard_false_b16, _p3_zero_b16],
+            when_owned[_p3_guard_raise_b16, _p3_zero_b16],
+        )
+        is_b16 = o17_rw.isa[B16[Big17Owned]]()
+        m17 = fp.match(
+            o17_rw,
+            lambda (w: B16[Int]) -> Int: w.inner + 1,
+            lambda (l: B0) -> Int: l.v,
+            lambda (whole: Big17Owned) -> Int: 0,
+        )
+    except _:
+        pass
+    assert_true(is_b16)
+    assert_equal(m17, 6)
+
+    var o17_boom: Big17Owned = B16[Big17Owned](B0(-1))
+    var g_err = 0
+    try:
+        _ = fp.rewrite(o17_boom^, when_owned[_p3_guard_raise_b16, _p3_zero_b16])
+    except e:
+        g_err = e.code
+    assert_equal(g_err, 11)
+
+    var t1: Big17Owned = B0(3)
+    var t2: Big17Owned = B15(4)
+    var tup = fp.match(
+        (t1^, t2^),
+        lambda (a: B0, b: B15) -> Int: a.v + b.v,
+        lambda (a: Big17Owned, b: Big17Owned) -> Int: -1,
+    )
+    assert_equal(tup, 7)
+
+    # 9. Guard decline on folded Array[Int, 2] -> fallback to raw Array[ExtNode, 2]
+    var ap: ExtNode = ExtPairArr[ExtNode]([ExtNode(ExtLit(10)), ExtNode(ExtLit(20))])
+    var am = fp.match(
+        ap,
+        lambda (l: ExtLit) -> Int: l.value,
+        lambda (z: ExtZero) -> Int: 0,
+        lambda (a: ExtAdd[Int]) -> Int: a.left + a.right,
+        lambda (n: ExtNeg[Int]) -> Int: -n.inner,
+        fp.when[_p3_guard_pair_gt100, _p3_use_pair],
+        _p3_fallback_raw_pair,
+        lambda (b: ExtBlocks[Int]) -> Int: 0,
+        lambda (o: ExtOpt[Int]) -> Int: 0,
+    )
+    assert_equal(am, 777)
+
+    # 10. Deep (> 64) _run_general with Next + List spilling _SmallStack
+    var deep_next: ExtNode = ExtLit(42)
+    for _ in range(150):
+        deep_next = ExtBlocks[ExtNode]([deep_next], List[ExtNode]())
+    var deep_res = fp.match(
+        deep_next,
+        lambda (l: ExtLit) -> Int: l.value,
+        lambda (z: ExtZero) -> Int: 0,
+        lambda (a: ExtAdd[Int]) -> Int: 0,
+        lambda (n: ExtNeg[Int]) -> Int: 0,
+        lambda (p: ExtPairArr[Int]) -> Int: 0,
+        lambda (b: ExtBlocks[ExtNode]) -> Next[ExtNode]: Next(b.first[0]),
+        lambda (o: ExtOpt[Int]) -> Int: 0,
+    )
+    assert_equal(deep_res, 42)
+
+
 def main() raises:
     test_track_a_array_and_dag_eq_hash()
     test_track_b_native_union_scratch_stateful_cycle()
@@ -1608,3 +1961,4 @@ def main() raises:
     test_track_d_unique_ownership_algorithms()
     test_track_e_mutually_recursive_teardown()
     test_pass2_bugs_and_edge_cases()
+    test_pass3_reclaim_visit_and_alignment()

@@ -369,15 +369,19 @@ def _dag_visit_impl[G: GraphView, V: GraphVisitor, E: Value, memoize: Bool](
     pending.push(root.copy())
     while pending:
         var node = pending.pop()
+        var key = UInt64(0)
         comptime if memoize:
-            var key = graph.node_key(node)
-            if not scratch._memo.insert_if_absent(UInt64(0), key, UInt8(1)):
+            key = graph.node_key(node)
+            if scratch._memo.contains(UInt64(0), key):
                 continue
         var descend = _visitor_visit[V, E](visitor, rebind[V.Node](node))
+        comptime if memoize:
+            scratch._memo.put(UInt64(0), key, UInt8(1))
         if visitor.should_stop():
             return
         if descend:
             var count = _graph_child_count[G, E](graph, node)
+            debug_assert[assert_mode="safe"](count >= 0, "dag_visit: GraphView.child_count must be non-negative")
             var idx = count
             while idx > 0:
                 idx -= 1
