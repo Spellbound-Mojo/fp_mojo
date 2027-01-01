@@ -577,3 +577,18 @@ prefix algorithm also needs scratch storage for each partial state.
 Keep that algorithm restricted to native scalar storage and the explicit
 parallel monoid contract. The ordered row fold already handles the local
 pair without a second storage format.
+
+### Cost of an unreachable projection
+
+A predicate with no integer test cannot prove full membership for a
+nonempty input. The lane adapter now shares this fact with the tensor
+target. The match descriptor carries the possibility of a proof as a
+compile-time Boolean. Only those jobs need a device kernel for projecting
+directly from the original input. Empty results always return early.
+
+For a small `Int32` client with a user-defined positive predicate and
+a guarded division, Mojo 1.3 at `-O0` targeting `sm_75` emitted 18 PTX
+entry points instead of 19. GNU `size` reported 73,232 fewer text bytes
+for both the source and precompiled clients. These are measurements of
+that client. Wall time also varied under concurrent builds, so these
+counts say more about specialization than elapsed compilation time.

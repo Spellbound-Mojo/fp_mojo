@@ -5,6 +5,7 @@ from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType, _FactInteger
+from fp.iteration._lanes import _HasTest
 from fp.iteration._selection import _guarded, _ValidGuard
 from fp.iteration._selection_plan import _Membership
 from fp.iteration._view_facts import _facts
@@ -40,6 +41,13 @@ def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     return rebind_var[Dynamic[.int32, 1]](_dense[gpu](ctx, flags))
 
 
+# Only predicates with an integer test can prove full membership. With
+# an opaque predicate, avoid compiling a second device projection.
+comptime _CanProve[V: _IndexedView, P: Unary] = (
+    _FactInteger[V.Element] and _NativeScalar[V.Element] and _HasTest[P]
+)
+
+
 def _known[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](
     view: V, predicate: P, projection: F,
 ) raises -> Optional[Int]:
@@ -48,7 +56,7 @@ def _known[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](
         return Optional(0)
     # The proof is about this view's predicate. A projection can change
     # the scalar type, but cannot change membership after the last guard.
-    comptime if _FactInteger[V.Element] and _NativeScalar[V.Element]:
+    comptime if _CanProve[V, P]:
         comptime assert _ValidGuard[P, F]
         var rule = _guarded(predicate.copy(), projection.copy())
         return _Membership.for_rule(len(view), rule, _facts(view)).count()
@@ -81,7 +89,7 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable,
 
 
 @fieldwise_init
-struct _Matches:
+struct _Matches[can_prove: Bool]:
     var size: Int
     # A uniform decision needs no storage. Otherwise keep the packed
     # indices alive until the gather has completed on the same context.
@@ -90,27 +98,29 @@ struct _Matches:
 
 def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool](
     ctx: _Context, view: V, predicate: P, projection: F,
-) raises -> _Matches:
+) raises -> _Matches[_CanProve[V, P]]:
+    comptime Result = _Matches[_CanProve[V, P]]
     var known = _known(view, predicate, projection)
     if known and (known.value() == 0 or known.value() == len(view)):
-        return _Matches(known.value(), None)
+        return Result(known.value(), None)
     var mask = _mask[gpu](ctx, view, predicate)
     var indices = nonzero[gpu=gpu](mask)
     var n = indices.size()
-    return _Matches(n, Optional(indices^))
+    return Result(n, Optional(indices^))
 
 
 def _project[
-    V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, //, gpu: Bool,
-](ctx: _Context, view: V, matches: _Matches, projection: F, mut out: O) raises:
+    V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, can_prove: Bool, //, gpu: Bool,
+](ctx: _Context, view: V, matches: _Matches[can_prove], projection: F, mut out: O) raises:
     comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
     comptime assert V.Element == F.Arg and F.Error == Never
     if not matches.size:
         return
-    if not matches.positions:
-        var direct = _map_independent(view.copy(), projection.copy())
-        _write[gpu](ctx, direct, out)
-        return
+    comptime if can_prove:
+        if not matches.positions:
+            var direct = _map_independent(view.copy(), projection.copy())
+            _write[gpu](ctx, direct, out)
+            return
     # NuMax guarantees in-range ascending positions. Reindex before
     # applying the projection so rejected inputs never reach it.
     var positions = _map_independent(_tile(matches.positions.value()), _stage[_index]())

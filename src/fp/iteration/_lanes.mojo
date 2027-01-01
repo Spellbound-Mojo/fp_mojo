@@ -34,6 +34,9 @@ trait _LaneOp(Copyable, Deinitable, _TransfersIntFacts):
         ...
 
 
+comptime _HasTest[F: Unary] = conforms_to(F, _Comparison)
+
+
 @fieldwise_init
 struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Bool](
     _LaneOp, _ScalarFields where _DeviceValue[F],
@@ -52,7 +55,7 @@ struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Boo
         return self.stage^
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
-        comptime if conforms_to(Self.F, _Comparison):
+        comptime if _HasTest[Self.F]:
             return rebind[downcast[Self.F, _Comparison]](self.stage)._test(source)
         return None
 
