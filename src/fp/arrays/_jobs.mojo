@@ -329,42 +329,55 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
         return downcast[C, _PairTargets].pair[Self.expensive](self.left, self.right)
 
 
-comptime _HostMatches[d: DType, *Ys: Sized & Movable & Deinitable] = TypeList._Concat[
-    TypeList.Of[Trait=Sized & Movable & Deinitable, List[Scalar[d]]]().values, Ys.values,
+# A continuation has to replace slot zero before it can forward the
+# pack. Mojo cannot split a borrowed variadic pack after entering run.
+comptime _HostPack[X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable] = TypeList._Concat[
+    TypeList.Of[Trait=Sized & Movable & Deinitable, X]().values, Ys.values,
 ]()
 
 
+trait _HostSequence(_Terminal):
+    def run[
+        X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable,
+        O: Movable & Deinitable = Self._Answer[_Arguments[*_HostPack[X, *Ys]]],
+    ](self, x: X, *others: *Ys) raises -> O: ...
+
+
 @fieldwise_init
-struct _Following[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: ArrayJob]:
+struct _Following[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: ArrayJob](_HostSequence):
     var query: _Query[Self.N, Self.P, Self.F]
     var job: Self.J
+    comptime _Target[C: _Natural] = C.Matches[Self.J._Parent, _ScalarDType[Self.F.Out]]
+    comptime _Answer[C: _Natural] = Self.J._Default[Self._Target[C]].Out
 
-    # Slot zero becomes the selected sequence. Keep every later slot at
-    # its original index even if the predicate also uses that slot.
-    comptime _D = _ScalarDType[Self.F.Out]
-
-    def run[X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable](
-        self, x: X, *others: *Ys,
-    ) raises -> Self.J._Default[_Arguments[*_HostMatches[Self._D, *Ys]]].Out:
+    def run[
+        X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable,
+        O: Movable & Deinitable = Self._Answer[_Arguments[*_HostPack[X, *Ys]]],
+    ](self, x: X, *others: *Ys) raises -> O:
         """Run the next job on the ordered matches and remaining slots."""
         var values = self.query.run(x, *others)
         var executor = Executor()
-        return executor.run(self.job, values, *others)
+        return rebind_var[O](executor.run(self.job, values, *others))
 
 
 @fieldwise_init
-struct _Completed[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: _Terminal]:
+struct _Completed[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: _Terminal](
+    _Terminal, _HostSequence where conforms_to(J, _HostTerminal) or conforms_to(J, _HostSequence)
+):
     var query: _Query[Self.N, Self.P, Self.F]
     var job: Self.J
-    comptime _D = _ScalarDType[Self.F.Out]
+    comptime _Answer[C: _Natural] = Self.J._Answer[C.Matches[_Input[0], _ScalarDType[Self.F.Out]]]
 
-    def run[X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable](
-        self, x: X, *others: *Ys,
-    ) raises -> Self.J._Answer[_Arguments[*_HostMatches[Self._D, *Ys]]] where conforms_to(Self.J, _HostTerminal):
+    def run[
+        X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable,
+        O: Movable & Deinitable = Self._Answer[_Arguments[*_HostPack[X, *Ys]]],
+    ](self, x: X, *others: *Ys) raises -> O where (conforms_to(Self.J, _HostTerminal) or conforms_to(Self.J, _HostSequence)):
         """Run the terminal on a temporary list of matches."""
         var values = self.query.run(x, *others)
-        comptime Out = Self.J._Answer[_Arguments[*_HostMatches[Self._D, *Ys]]]
-        return rebind[downcast[Self.J, _HostTerminal]](self.job).run[O=Out](values, *others)
+        comptime if conforms_to(Self.J, _HostTerminal):
+            return rebind[downcast[Self.J, _HostTerminal]](self.job).run[O=O](values, *others)
+        else:
+            return rebind[downcast[Self.J, _HostSequence]](self.job).run[O=O](values, *others)
 
 
 # The seed pack precedes the data slots. It never supplies slot zero.
@@ -376,6 +389,7 @@ struct _SelectedScan[N: _Node, P: Unary & Copyable, F: Unary & Copyable, M: _Nod
     def run[S: Sized & Movable & Deinitable, X: Sized & Movable & Deinitable, *Xs: Sized & Movable & Deinitable](
         self, seeds: S, x: X, *inputs: *Xs,
     ) raises -> Self.R.Out:
+        """Scan the compacted matches with the supplied row seeds."""
         var values = self.query.run(x, *inputs)
         return rebind_var[Self.R.Out](self.job.run(seeds, values, *inputs))
 

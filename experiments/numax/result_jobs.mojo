@@ -8,7 +8,10 @@ from numax.core.tensor import Static, asarray, empty_dyn
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
 from segment_jobs import digit, length, emit
-from coordinate_jobs import advance
+from ordered import First, first, Add
+from fp.algebra import ProductMonoid
+from fp.arrays import ParallelMonoid
+from coordinate_jobs import advance, total, adjusted
 
 
 def summary() -> type_of(sum[.int32, 1]() & sum[.int32, 1]().take(1)):
@@ -16,16 +19,24 @@ def summary() -> type_of(sum[.int32, 1]() & sum[.int32, 1]().take(1)):
 
 
 def selected(ctx: DeviceContext.Unknown) raises:
+    from selection import expect_values
     products(ctx)
     parallel(ctx)
     var xs: List[Int32] = [0, 3, -1, 3, 2]
     var x = asarray(Span(xs), ctx)
     var p = Above(Int32(0))
+    var second = indexed().drop(1).filter(Above(Int32(1)))
+    var nested = indexed().filter(p.copy()).then(second^.then(indexed().last()))
+    assert_equal(nested.run(x).value(), Int32(2))
+    assert_equal(nested.run(xs).value(), Int32(2))
+    var head = indexed().filter(p.copy()).then(indexed().filter(Above(Int32(2))).then(indexed().take(1)))
+    assert_equal(head.run(x).to_host(), [Int32(3)])
+    assert_equal(head.run(xs), [Int32(3)])
     var last = indexed().filter(p.copy()).then(indexed().last())
     assert_equal(last.run(x).value(), Int32(2))
     assert_equal(last.run(xs).value(), Int32(2))
     from composed_jobs import subtract
-    from sequence_jobs import square
+    from sequence_jobs import square, both as advance_pair
     var no = indexed().filter(Above(Int32.max)).then(indexed().first())
     assert_true(not no.run(x))
     assert_true(not no.run(Span(xs)))
@@ -43,6 +54,10 @@ def selected(ctx: DeviceContext.Unknown) raises:
     var diff = indexed().zip_with[subtract](indexed[1]()).reduce_optional[Add]()
     var both = indexed().filter(p.copy()).then(diff^)
     var ys: List[Int32] = [1, 1]
+    var inner = indexed().filter(Above(Int32(2))).then(indexed().zip_with[subtract](indexed[1]()).sum())
+    var chained = indexed().filter(p.copy()).then(inner^)
+    assert_equal(chained.run(xs, ys), Int32(4))
+    assert_equal(chained.run(x, asarray(Span(ys), ctx)), Int32(4))
     assert_equal(both.run(x, asarray(Span(ys), ctx)).value(), Int32(4))
     assert_equal(both.run(xs, ys).value(), Int32(4))
     var (keys, lengths) = indexed().filter(p.copy()).then(indexed().run_lengths()).run(x)
@@ -63,6 +78,16 @@ def selected(ctx: DeviceContext.Unknown) raises:
         var (state, values) = job.run(asarray(Span(seeds), ctx), x)
         assert_equal(values.to_host(), [Int32(10), 13, 16])
         assert_equal(state.to_host(), [Int32(18)])
+        var pair = (Static[.int32, 1]([1], ctx), Static[.int64, 1]([10], ctx))
+        var scan = indexed().filter(p.copy()).then(indexed().scan[advance_pair, True](1))
+        var (final, trace) = scan.run(pair, x)
+        expect_values(final[0].to_host(), [Int32(9)])
+        expect_values(final[1].to_host(), [Int64(28)])
+        expect_values(trace[1].to_host(), [Int32(9), 6, 3])
+        var none = indexed().filter(Above(Int32.max)).then(indexed().scan[advance_pair](1))
+        var (unchanged, zero) = none.run(pair, x)
+        expect_values(unchanged[1].to_host(), [Int64(10)])
+        assert_equal(zero[0].size() + zero[1].size(), 0)
 
 
 def paired(var x: Int32, var i: Int) -> Tuple[Int32, Int64]:
@@ -104,12 +129,6 @@ def products(ctx: DeviceContext.Unknown) raises:
         refused = "disjoint" in String(e)
     assert_true(refused)
     assert_equal(base.to_host(), [Int32(7), 7, 7])
-
-
-from ordered import First, first, Add
-from fp.algebra import ProductMonoid
-from fp.arrays import ParallelMonoid
-from coordinate_jobs import total, adjusted
 
 
 struct Witness(ParallelMonoid):

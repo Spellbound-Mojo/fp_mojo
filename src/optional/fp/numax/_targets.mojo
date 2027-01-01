@@ -157,6 +157,8 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
+    comptime _Slot[d: DType, i: Int]: TensorLike = Dynamic[d, 1] if i == 0 else Self.Xs[i]
+    comptime Matches[M: _Node, d: DType] = _Targets[M, *TypeList.Tabulate[Self.Xs.length, Self._Slot[d, _]]()]
     comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
 
     @staticmethod

@@ -1173,38 +1173,6 @@ __extension _Rows:
         return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
 
 
-comptime _TensorMatches[d: DType, *Ys: TensorLike] = TypeList._Concat[
-    TypeList.Of[Trait=TensorLike, Dynamic[d, 1]]().values, Ys.values,
-]()
-
-
-__extension _Following:
-    def run[X: TensorLike, *Ys: TensorLike](
-        self, x: X, *others: *Ys,
-    ) raises -> Self.J._Default[_Targets[Self.J._Parent, *_TensorMatches[Self._D, *Ys]]].Out:
-        """Bind a view of matching positions to the downstream vector job."""
-        type_of(self.query)._check_membership()
-        comptime Target = _Targets[Self.J._Parent, *_TensorMatches[Self._D, *Ys]]
-        comptime Out = Self.J._Default[Target].Out
-        var action = self.job._natural[Target]()
-        comptime A = downcast[type_of(action), _Action]
-
-        def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: _Context, view: V,
-        ) raises {imm} -> Out:
-            var matches = _matches[gpu](ctx, view, self.query.predicate)
-
-            def follow[B: _IndexedView & Copyable](var selected: B) raises {imm} -> Out:
-                def finish[W: _IndexedView & Copyable](var bound: W) raises {imm} -> Out:
-                    return rebind_var[Out](rebind[A](action).run[gpu, W](ctx, bound))
-
-                return _resume(self.job._producer(), selected^, finish, x, *others)
-
-            return _selected(view, matches, self.query.projection, follow)
-
-        return _run[False](self.query._producer(), consume, x, *others)
-
-
 # An explicit result parameter keeps Mojo 1.3's variadic witness
 # independent of pack expansion. Only the derived type can be returned.
 trait _TensorTerminal(_Terminal):
@@ -1225,14 +1193,58 @@ __extension _Expansion(_TensorTerminal):
     pass
 
 
-__extension _Completed:
-    def run[X: TensorLike, *Ys: TensorLike](
-        self, x: X, *others: *Ys,
-    ) raises -> Self.J._Answer[_Targets[_Input[0], *_TensorMatches[Self._D, *Ys]]]:
+__extension _Following(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        """Bind a view of matching positions to the downstream vector job."""
+        type_of(self.query)._check_membership()
+        comptime Target = Self._Target[_Targets[_Input[0], *Xs]]
+        comptime Out = Self.J._Default[Target].Out
+        var action = self.job._natural[Target]()
+        comptime A = downcast[type_of(action), _Action]
+
+        def consume[gpu: Bool, V: _IndexedView & Copyable](
+            ctx: _Context, view: V,
+        ) raises {imm} -> Out:
+            var matches = _matches[gpu](ctx, view, self.query.predicate)
+
+            def follow[B: _IndexedView & Copyable](var selected: B) raises {imm} -> Out:
+                def finish[W: _IndexedView & Copyable](var bound: W) raises {imm} -> Out:
+                    return rebind_var[Out](rebind[A](action).run[gpu, W](ctx, bound))
+
+                return _resume(self.job._producer(), selected^, finish, *inputs)
+
+            return _selected(view, matches, self.query.projection, follow)
+
+        return rebind_var[O](_run[False](self.query._producer(), consume, *inputs))
+
+
+# Like host continuations, a nested terminal needs a distinct first
+# argument to replace slot zero without unpacking or owning its siblings.
+comptime _TensorPack[X: TensorLike, *Ys: TensorLike] = TypeList._Concat[
+    TypeList.Of[Trait=TensorLike, X]().values, Ys.values,
+]()
+
+
+trait _TensorSequence(_Terminal):
+    def run[
+        X: TensorLike, *Ys: TensorLike,
+        O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *_TensorPack[X, *Ys]]],
+    ](self, x: X, *others: *Ys) raises -> O: ...
+
+
+__extension _Completed(_TensorSequence):
+    def run[
+        X: TensorLike, *Ys: TensorLike,
+        O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *_TensorPack[X, *Ys]]],
+    ](self, x: X, *others: *Ys) raises -> O:
         """Complete the selection on the input context before invoking the terminal."""
         var values = self.query.run(x, *others)
-        comptime Out = Self.J._Answer[_Targets[_Input[0], *_TensorMatches[Self._D, *Ys]]]
-        return rebind[downcast[Self.J, _TensorTerminal]](self.job).run[O=Out](values, *others)
+        comptime if conforms_to(Self.J, _TensorTerminal):
+            return rebind[downcast[Self.J, _TensorTerminal]](self.job).run[O=O](values, *others)
+        else:
+            return rebind[downcast[Self.J, _TensorSequence]](self.job).run[O=O](values, *others)
 
 
 __extension _SelectedScan:
@@ -1240,6 +1252,13 @@ __extension _SelectedScan:
         self, seeds: S, x: X, *others: *Ys,
     ) raises -> _Outputs[Self.R]:
         """Scan the compacted vector, retaining no positions for misses."""
+        var values = self.query.run(x, *others)
+        return self.job.run(seeds, values, *others)
+
+    def run[A: TensorLike, B: TensorLike, X: TensorLike, *Ys: TensorLike](
+        self, seeds: Tuple[A, B], x: X, *others: *Ys,
+    ) raises -> _Outputs[Self.R]:
+        """Use `job.run((left, right), x)` for a scan with paired state on matches."""
         var values = self.query.run(x, *others)
         return self.job.run(seeds, values, *others)
 

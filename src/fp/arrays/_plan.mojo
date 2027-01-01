@@ -241,6 +241,9 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
 # A job describes its natural consumer without depending on the actions
 # that implement it. The executor supplies the input types at the call.
 trait _Natural(_RowTargets):
+    # Rebinding slot zero also changes the natural result of the
+    # continuation. Keep the input types and all later slots intact.
+    comptime Matches[N: _Node, d: DType]: _Natural
     comptime Result[N: _Node]: DType
     comptime Length: _Result & Defaultable
     comptime Write[N: _Node]: _Result & Defaultable
