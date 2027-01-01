@@ -946,3 +946,22 @@ ends and a prefix needs a contribution at every coordinate. The monoid
 owns the identity for a miss. The existing ordered reduction owns
 adjacent regrouping, including operand order. A product of two
 arbitrary consumers supplies no evidence for regrouping either one.
+
+### Product storage and regrouping
+
+Vector maps returning a native pair and both kinds of fork use the
+same field writer. Each scalar goes to its own vector. A fork marked
+expensive still materializes the shared input once. A pair in a map
+is local to one position. No tuple crosses a device argument boundary.
+
+The parallel contract test pairs a Boolean conjunction with a segmented
+conjunction. Both adjacent bracketings agree. Transposing the first two
+segments changes the second result. The existing product of witnesses
+is sufficient evidence for adjacent regrouping on the common domain.
+Pairing arbitrary folds supplies no such evidence. Taking the first
+item separately in two halves would accept two items.
+
+The tensor reduction tree reads and writes native scalar scratch values.
+An output writer alone cannot provide those reads. Keep product folds
+ordered within each row and use the existing separate result columns.
+No tuple scratch format or second reduction tree is introduced.
