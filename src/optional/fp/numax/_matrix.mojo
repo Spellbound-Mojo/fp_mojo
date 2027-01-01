@@ -1,11 +1,12 @@
-"""Bind matrix coordinates before borrowing a linear row-major view."""
+"""Bind contiguous tensor axes and adapt their numerical reductions."""
 
 from numax.core import TensorLike, is_row_major
 from layout import row_major, TileTensor
 from layout.coord import DynamicCoord
-from std.utils.coord import Coord
+from std.utils.numerics import inf, neg_inf
+from fp.iteration.consumers import Fold, _StructuredFold, _ResultForm
 from ._results import _vector_layout
-from numax.core.rowwise import sum_axis as _sum_axis
+from numax.core.rowwise import Welford, sum_axis as _sum_axis
 from numax.core.tensor import Dynamic, empty_dyn, ones_dyn, ravel
 from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean, variance_axis as _moments
 from std.builtin.rebind import rebind_var
@@ -18,7 +19,7 @@ from ._placement import _MetalBelow, _domain, _Context
 
 @fieldwise_init
 struct _RowOrder(_IndexedView, _ScalarFields, TrivialRegisterPassable, ImplicitlyCopyable):
-    # Position in a logical sequence -> original flat matrix position.
+    # Position in a logical sequence -> original flat input position.
     # Both a read and its emission must use exactly this permutation.
     comptime Element = Int
     var rows: Int64
@@ -145,6 +146,52 @@ def _coordinates(axis: Int, tile: TileTensor, size: Int) raises -> _Coordinates:
         else:
             raise Error("broadcast vector must match the retained axes")
     return _Coordinates(shape.order(shape.columns))
+
+
+# The guard owns access to a possibly partial projection. Neutral values
+# belong to the numerical reduction and make no associativity claim.
+def _factor[d: DType, op: StaticString](var value: Optional[Scalar[d]]) -> Scalar[d]:
+    if value:
+        return value.take()
+    comptime if op == "min":
+        return inf[d]()
+    elif op == "max":
+        return neg_inf[d]()
+    else:
+        return Scalar[d](1) if op == "prod" else Scalar[d](0)
+
+
+# Membership changes the population, so neither zero padding nor dividing
+# by the original extent gives the right moments. Use the ordinary guarded
+# row fold with MAX's own state and expose only its scalar fields.
+@fieldwise_init
+struct _Online[d: DType](Fold, _StructuredFold):
+    comptime Input = Scalar[Self.d]
+    comptime Acc = Welford[Self.d, 1]
+    comptime Out = Tuple[Self.Input, Self.Input]
+    comptime _Form[M: _ResultForm] = M.Pair[M.Leaf[Self.Input], M.Leaf[Self.Input]]
+
+    def start(mut self) -> Self.Acc:
+        return Self.Acc()
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
+        acc.accumulate[Self.d, 1](item)
+        return acc
+
+    def finish(deinit self, var acc: Self.Acc) -> Self.Out:
+        return (acc.mean, acc.M2)
+
+
+def _online[d: DType]() -> _Online[d]:
+    return _Online[d]()
+
+
+def _variance[d: DType](var m2: Scalar[d], var divisor: Int32) -> Scalar[d]:
+    return m2 / Scalar[d](divisor)
+
+
+def _correct(var n: Int32, var ddof: Int32) -> Int32:
+    return n - ddof
 
 
 # A native Bool fixes tuple arity while the caller is type-checked.

@@ -20,6 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
+from ._matrix import _factor, _online, _variance, _correct
 from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
@@ -28,9 +29,7 @@ from ._results import _Buffer, _Cell, _Fields
 from ._placement import _linear
 from fp.arrays._terminals import _require_slots
 from fp.iteration._sources import _IndexedView
-from fp.iteration.consumers import Fold, _StructuredFold, _ResultForm
-from builtin_kernels.monoids import Welford
-from std.utils.numerics import inf, neg_inf
+from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach, _Winner, _require_fold
 from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
@@ -726,7 +725,7 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Answer[
         Self.paired, Self.along, _Inputs[*Xs].Result[Self.N]
     ]:
-        """Complete a floating vector or matrix reduction on the input context."""
+        """Complete a vector or axis reduction on the input context."""
         comptime Out = _Answer[Self.paired, Self.along, _Inputs[*Xs].Result[Self.N]]
         var shape: _RowShape
         comptime if Self.along:
@@ -766,7 +765,7 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
 
 __extension Plan:
     def sum(deinit self, axis: Int) -> _Statistic[Self.N, "sum", True]:
-        """Sum a contiguous matrix by column (0) or by row (1).
+        """Sum a contiguous tensor along one axis.
 
         Use `indexed().sum(axis=1).run(x)` to return one value per row.
         The result is a completed vector on the input context. NuMax can
@@ -837,52 +836,6 @@ struct _SelectedStatistic[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op
         else:
             var request = _Statistic[_First.N, Self.op, False](indexed(), 0)
             return request.run(matches)
-
-
-# The guard owns access to a possibly partial projection. Neutral values
-# belong to the numerical reduction and make no associativity claim.
-def _factor[d: DType, op: StaticString](var value: Optional[Scalar[d]]) -> Scalar[d]:
-    if value:
-        return value.take()
-    comptime if op == "min":
-        return inf[d]()
-    elif op == "max":
-        return neg_inf[d]()
-    else:
-        return Scalar[d](1) if op == "prod" else Scalar[d](0)
-
-
-# Membership changes the population, so neither zero padding nor dividing
-# by the original extent gives the right moments. Use the ordinary guarded
-# row fold with MAX's own state and expose only its scalar fields.
-@fieldwise_init
-struct _Online[d: DType](Fold, _StructuredFold):
-    comptime Input = Scalar[Self.d]
-    comptime Acc = Welford[Self.d, 1]
-    comptime Out = Tuple[Self.Input, Self.Input]
-    comptime _Form[M: _ResultForm] = M.Pair[M.Leaf[Self.Input], M.Leaf[Self.Input]]
-
-    def start(mut self) -> Self.Acc:
-        return Self.Acc()
-
-    def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
-        acc.accumulate[Self.d, 1](item)
-        return acc
-
-    def finish(deinit self, var acc: Self.Acc) -> Self.Out:
-        return (acc.mean, acc.M2)
-
-
-def _online[d: DType]() -> _Online[d]:
-    return _Online[d]()
-
-
-def _variance[d: DType](var m2: Scalar[d], var divisor: Int32) -> Scalar[d]:
-    return m2 / Scalar[d](divisor)
-
-
-def _correct(var n: Int32, var ddof: Int32) -> Int32:
-    return n - ddof
 
 
 @fieldwise_init
@@ -1486,12 +1439,12 @@ __extension Plan:
         """
         return _Reshape[Self.N, False](self^._take(), List[Int]())
 
-    def transpose(deinit self) -> _Reshape[Self.N, True]:
+    def transpose(deinit self) -> _Reshape[Self.N, True, matrix_only=True]:
         """Transpose a contiguous matrix, preserving original input coordinates.
 
         Use `indexed().transpose().run(x)` to obtain an owned matrix.
         """
-        return self^.permute(1, 0)
+        return _Reshape[Self.N, True, matrix_only=True](self^._take(), [1, 0])
 
     def permute(deinit self, *axes: Int) -> _Reshape[Self.N, True]:
         """Reorder the axes of a contiguous tensor and complete on its context.

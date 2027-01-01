@@ -7,6 +7,7 @@ from numax.core.tensor import Static, empty_dyn
 from std.sys.compile import optimization_level
 from std.utils.numerics import inf
 from std.testing import assert_equal, assert_true
+from composed_jobs import label
 from coordinate_jobs import total, shift, advance
 from ordered import Add
 
@@ -21,6 +22,14 @@ def check(ctx: DeviceContext.Unknown) raises:
     var rotated = indexed().permute(2, 0, 1).run(x)
     assert_equal(rotated.to_host(), [Int32(1), 3, 5, 7, 9, 11, 2, 4, 6, 8, 10, 12])
     assert_equal(rotated.dim_at(2), 3)
+    var numbered = indexed().map_with_index[label]().permute(2, 0, 1).run(x)
+    assert_equal(numbered.to_host(), [Int32(1), 23, 45, 67, 89, 111, 12, 34, 56, 78, 100, 122])
+    var wrong_rank = False
+    try:
+        _ = indexed().permute(1, 0).run(x)
+    except:
+        wrong_rank = True
+    assert_true(wrong_rank)
     assert_equal(indexed().permute(1, 2, 0).run(rotated).to_host(), x.to_host())
     for axes in [[0, 1, 1], [0, 3, 1], [0, -1, 1]]:
         var refused = False
@@ -86,6 +95,15 @@ def check(ctx: DeviceContext.Unknown) raises:
     var (_, z) = indexed().prefix[Add, True, True](axis=0).run(x)
     assert_equal(z.to_host(), [Int32(7), 8, 9, 10, 11, 12, 0, 0, 0, 0, 0, 0])
     var e = empty_dyn[.int32, 3](2, 0, 3, ctx=ctx)
+    var empty_order = indexed().permute(2, 0, 1).run(e)
+    assert_equal(empty_order.dim_at(0), 3)
+    assert_equal(empty_order.dim_at(2), 0)
+    var wrong_extent = False
+    try:
+        _ = sub.run(e, sums)
+    except:
+        wrong_extent = True
+    assert_true(wrong_extent)
     var (zeros, empty) = indexed().prefix[Add](axis=1).run(e)
     assert_equal(zeros.to_host(), [Int32(0), 0, 0, 0, 0, 0])
     assert_equal(empty.dim_at(2), 3)

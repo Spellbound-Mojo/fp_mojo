@@ -56,7 +56,7 @@ struct _Permutation[rank: Int](_IndexedView, _ScalarFields):
 
 
 @fieldwise_init
-struct _Reshape[N: _Node, reorder: Bool]:
+struct _Reshape[N: _Node, reorder: Bool, matrix_only: Bool = False]:
     var node: Self.N
     var axes: List[Int]
     comptime Out[*Xs: TensorLike] = Dynamic[_Inputs[*Xs].Result[Self.N], Xs[0].rank if Self.reorder else 1]
@@ -66,6 +66,7 @@ struct _Reshape[N: _Node, reorder: Bool]:
         comptime Out = Self.Out[*Xs]
         _domain[Self.N._across[1]](inputs[0], *inputs)
         comptime if Self.reorder:
+            comptime assert not Self.matrix_only or Xs[0].rank == 2, "transpose requires a matrix"
             comptime assert Xs[0].rank >= 2, "permute requires a matrix or higher-rank tensor"
             var order = _Permutation[Xs[0].rank](inputs[0], self.axes)
 
