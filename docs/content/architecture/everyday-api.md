@@ -1,0 +1,40 @@
+# Everyday API
+
+The three starting points describe how FP may read the input. A pipeline
+transforms a whole value or follows its selected family. An iterator pulls
+in order and can stop early. An indexed expression reads independent positions.
+The input owns placement. A reusable indexed job can accept its inputs later.
+
+## Implementation plan
+
+Each pass updates the examples, signatures and callers it affects. A removal
+has one replacement spelling. No compatibility forwarding layer is planned.
+
+| Pass | Decision | Checks |
+|---|---|---|
+| 261 | Start the streaming example with the existing ordered sum. Use the same example in the quick reference. | Positive squares, empty sum and unchanged reviewed output |
+| 262 | Export the existing host indexed entry from FP. Select dictionary values on a pipeline, just as arrays select elements. | Mid-chain selection, selected callback error, key order, hash builder, moves and module dependencies |
+| 263 | Retire the initialized iterator reduction overloads. The seeded fold already implements their full contract. | Empty inputs, typed failures, repeatable steps and rejected old calls |
+| 264 | Put the seed immediately after the source or receiver for left folds, stopping folds, left scans and accumulating maps. | Free and fluent parity, callback inference, origins, move-only accumulators, early stop and scan snapshots |
+| 265 | Compose multiple consumers into a single fold with a flat result tuple. Keep explicit pairs nested. | One traversal, independent demand, left-to-right errors and cleanup, heterogeneous outputs and move-only inputs |
+| 266 | Select error accumulation for an independent Result combination. Resume ordinary sequential composition on the combined Result. | All stored errors in input order, skipped constructor on failure, exact raised errors and dependent checks |
+| 267 | Describe indexed summation through the existing parallel algebra for eligible types. | Empty identity, guarded partial maps, input dtype, backend and completion contracts |
+| 268 | Teach the shortest correct path first, then composition and extension. | Reviewed examples, source and package clients, rejected programs and site links |
+
+## Constraints
+
+Selecting a context moves the carrier once, preserving its native ownership,
+origins and selected error. It performs no traversal. Ordinary dictionary
+pipelines retain their whole-value behavior. A seeded fold consumes its items.
+A fold consumer borrows each item and owns its own state. Pairing consumers
+must never duplicate an input or require a second traversal.
+
+A change to argument order also changes evaluation order for calls that
+construct both arguments with side effects. Bind such expressions in the
+desired order before making the call. Keep explicit fallible reduction from
+the first element and optional reduction distinct on empty input.
+
+Indexed operations must respect explicit regrouping permission. An ordered
+iterator sum still adds in order. Keep native MAX and NuMax optional and all
+library execution Python-free. No convenience operation may insert device
+transfers or waits.

@@ -1,5 +1,5 @@
 """Chain lazy transformations and pass their native iterators to standard adapters."""
-from fp.iteration import iterated
+from fp import iterated
 from std.collections.string import Codepoint
 from std.iter import enumerate, iter
 from std.testing import assert_equal
@@ -15,9 +15,10 @@ def main() raises:
         iterated(samples^)
         .filter(lambda x: x > 0)
         .map(lambda (x) -> Int: x * x)
-        .fold_left(lambda acc, x: acc + x, 0)
+        .sum()
     )
     assert_equal(total, 25)
+    assert_equal(iterated(List[Int]()).sum(), 0)
 
     var words: List[String] = ["hello", "world"]
     var chars = (

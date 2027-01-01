@@ -23,7 +23,7 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 
 ```mojo
 from fp.functions import pipe
-from fp.iteration import iterated
+from fp import iterated
 
 
 def sum_of_squares(var values: List[Int]) -> Int:
@@ -31,7 +31,7 @@ def sum_of_squares(var values: List[Int]) -> Int:
         iterated(values^)
         .filter(lambda x: x > 0)
         .map(lambda (x) -> Int: x * x)
-        .fold_left(lambda acc, x: acc + x, 0)
+        .sum()
     )
 
 
@@ -44,8 +44,8 @@ def main():
     print(pipe(values^, sum_of_squares, report))   # sum of squares = 50
 ```
 
-The filter and fold infer all their types. The mapper can change the
-element type, so it declares `-> Int`. The fold pulls one element at a
+The filter and sum infer their types. The mapper can change the
+element type, so it declares `-> Int`. The sum pulls one element at a
 time without building intermediate lists.
 
 ### Structured async concurrency & instant virtual-time tests
