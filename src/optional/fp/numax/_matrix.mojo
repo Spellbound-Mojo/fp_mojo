@@ -22,17 +22,25 @@ struct _RowOrder(_IndexedView, _ScalarFields, TrivialRegisterPassable, Implicitl
     comptime Element = Int
     var rows: Int64
     var width: Int64
-    var by_column: Bool
+    var inner: Int64
 
     def __len__(self) -> Int:
         return Int(self.rows * self.width)
 
     @inline(.always)
     def _read(self, i: Int) -> Int:
-        if not self.by_column:
+        # Move the visited dimension to the end of the logical order.
+        # A sequence number encodes the coordinates on either side.
+        if self.inner == 1:
             return i
-        var n = max(1, Int(self.width))
-        return (i % n) * Int(self.rows) + i // n
+        var sequence, offset = divmod(i, max(1, Int(self.width)))
+        var outer, trailing = divmod(sequence, max(1, Int(self.inner)))
+        return (outer * Int(self.width) + offset) * Int(self.inner) + trailing
+
+    @inline(.always)
+    def retained(self, i: Int) -> Int:
+        var block, trailing = divmod(i, max(1, Int(self.inner)))
+        return (block // max(1, Int(self.width))) * Int(self.inner) + trailing
 
 
 struct _RowShape(ImplicitlyCopyable):
@@ -48,7 +56,7 @@ struct _RowShape(ImplicitlyCopyable):
         self.axis = axis
 
     def order(self, width: Int) -> _RowOrder:
-        return _RowOrder(Int64(self.rows), Int64(width), self.axis == 0)
+        return _RowOrder(Int64(self.rows), Int64(width), Int64(self.rows if self.axis == 0 else 1))
 
     def width(self, n: Int) raises -> Int:
         if self.columns >= 0:
@@ -99,23 +107,21 @@ struct _Coordinates(_IndexedView, _ScalarFields):
     # The matrix is contiguous. Only the coordinate left after reducing
     # the specified axis indexes the right vector.
     comptime Element = Int
-    var size: Int64
-    var width: Int64
-    var per_row: Bool
+    var order: _RowOrder
 
     def __len__(self) -> Int:
-        return Int(self.size)
+        return len(self.order)
 
     @inline(.always)
     def _read(self, index: Int) -> Int:
-        return index // Int(self.width) if self.per_row else index % Int(self.width)
+        return self.order.retained(index)
 
 
 def _coordinates(axis: Int, rows: Int, columns: Int, size: Int) raises -> _Coordinates:
     _check_axis(axis)
     if size != (rows if axis == 1 else columns):
         raise Error("broadcast vector must match the retained matrix axis")
-    return _Coordinates(Int64(rows * columns), Int64(max(1, columns)), axis == 1)
+    return _Coordinates(_RowShape(size, axis=axis).order(columns if axis == 1 else rows))
 
 
 # A native Bool fixes tuple arity while the caller is type-checked.

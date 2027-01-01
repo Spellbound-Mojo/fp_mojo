@@ -86,7 +86,7 @@ def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & De
                 )
                 sums.put(row, rebind_var[C.Value](carry.take()))
 
-            if order.by_column:
+            if order.inner != 1:
                 var column = _Reindexed(view.copy(), order)
                 _each_read[gpu](ctx, rows, column, scan_row)
             else:
