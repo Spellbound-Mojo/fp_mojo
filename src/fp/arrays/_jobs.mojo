@@ -2,6 +2,7 @@
 
 from std.builtin.rebind import downcast
 from fp.iteration._properties import _NativeScalar
+from fp.iteration.consumers import Fold
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
@@ -12,7 +13,7 @@ from fp.algebra.monoids import _ExactSum
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
-    _RowRequest, _Recurrence, _Result, Scan,
+    _RowRequest, _Recurrence, _Result, Scan, _FoldRows,
 )
 from ._stages import stage as _stage, _Fluent, _Pass, _GuardChain
 from ._expression import ArrayBinding, Expression
@@ -336,6 +337,40 @@ struct Plan[N: _Node](_Steps):
             A job producing row totals and prefixes in input positions.
         """
         return _Rows(self._node^, Prefix[P, reverse, exclusive](rows))
+
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+        deinit self, rows: Int,
+    ) -> _Rows[Self.N, _FoldRows[C, make_consumer]]:
+        """Fold each equal-length row in order with a fresh consumer.
+
+        A row stops pulling positions when its consumer finishes. Empty
+        rows still start and finish their consumer. Use a pure, non-raising
+        factory and consumer with a native scalar result. On a GPU all
+        local values must also be device-compatible.
+
+        Examples:
+            ```mojo
+            var rows = indexed().fold_rows[total](2)
+            var totals = rows.run(xs)
+            assert_equal(totals, [Int32(2), 7])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+
+        Parameters:
+            C: The consumer type inferred from the factory.
+            make_consumer: A compile-time function creating one consumer per row.
+
+        Args:
+            rows: A positive row count dividing the number of positions.
+
+        Returns:
+            A job producing one scalar per row in row order.
+        """
+        comptime assert C.Error == Never, "row folds require a non-raising consumer"
+        comptime assert _NativeScalar[C.Out], "row folds require a native scalar result"
+        return _Rows(self._node^, _FoldRows[C, make_consumer](rows))
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,

@@ -6,12 +6,14 @@ from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
 from fp.callables.protocols import Unary
+from fp.iteration.consumers import Fold
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic
 from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action
 from ._placement import _Context
 from ._ordered import _Ordered
+from ._scan import _FoldEach
 from ._selection import _compact, _count
 from ._read import _dense
 
@@ -57,6 +59,8 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural):
         predicate: P, projection: F, request: T,
     ) -> Self.Keep[P, F, T]:
         return Self.Keep[P, F, T](predicate.copy(), projection.copy())
+
+    comptime Folded[C: Fold, make: def() thin -> C] = _FoldEach[C, make]
 
     comptime Total[P: ParallelMonoid] = _Ordered[Self.d, P, False]
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[Self.d, P, True, reverse, exclusive]

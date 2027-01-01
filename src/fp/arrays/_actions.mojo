@@ -8,12 +8,13 @@ from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _UnaryMap
 from fp.iteration._selection import _Guarded
 from fp.iteration._sources import _IndexedView
+from fp.iteration.consumers import Fold
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._placement import _Backend
 from fp.iteration._pack_policy import _eligible, _prefer_packs
 from fp.iteration._packs import _pack_width
 from ._expression import ArrayBinding, Expression
-from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
+from ._terminals import _Recurrence, _FoldRows, _RowSink, _Result, Reduction, Prefix, Scan, _width, _require_slots
 from .indexed import Indexed, _borrow
 from .terminals import _dense, _PreparedSelection, _reduce, _require_reduction, run as _host_run
 
@@ -246,6 +247,24 @@ struct _Reduce[P: ParallelMonoid](_Action):
 def _rows(n: Int, rows: Int) raises -> _Needs:
     _ = _width(n, rows)
     return _Needs(False, False, 0, None, True)
+
+
+@fieldwise_init
+struct _FoldEach[C: Fold, make: def() thin -> C](_Action, _RowSink):
+    comptime Out = List[Self.C.Out]
+    var rows: Int
+
+    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
+        return _rows(len(view), self.rows)
+
+    def host[V: _IndexedView](
+        self, var job: Expression[Indexed[V]], backend: _Backend,
+    ) raises -> Self.Out:
+        var result = Self.Out(capacity=self.rows)
+        var width = len(job) // self.rows
+        for row in range(self.rows):
+            result.append(_FoldRows[Self.C, Self.make]._at(job._binding._view, row, width))
+        return result^
 
 
 @fieldwise_init

@@ -2,6 +2,7 @@
 
 from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
+from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._advance import _OwnedElement
 from fp.iteration._sources import _IndexedView, _SpanView
@@ -11,7 +12,7 @@ from ._expression import ArrayBinding, Expression
 from ._plan import _Node, ArrayJob, _Natural, _PairTargets
 from ._terminals import _Seeded, _SeedTargets, _Result, _GuardRequest, Count, Compact, Reduction, Prefix, Scan
 from .indexed import Indexed, _borrow
-from ._actions import _HostAction, _Length, _Needs, _Write, _Select, _Fork, _Reduce, _Prefix, _Scan
+from ._actions import _FoldEach, _HostAction, _Length, _Needs, _Write, _Select, _Fork, _Reduce, _Prefix, _Scan
 
 
 comptime Exclusion = _Exclusion
@@ -190,6 +191,8 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets, _PairTarget
         C, X, Y, step, reverse, o
     ]:
         return _Scan(request.copy(), seeds)
+
+    comptime Folded[C: Fold, make: def() thin -> C] = _FoldEach[C, make]
 
     comptime Total[P: ParallelMonoid] = _Reduce[P]
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Prefix[P, reverse, exclusive]

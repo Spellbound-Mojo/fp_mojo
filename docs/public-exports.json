@@ -11938,6 +11938,12 @@
             "sha256": "c90db20951505d2348d17d5515af7666c3b1c805208e58517b1b6b48a6f78e2c"
           }
         ],
+        "fold_rows": [
+          {
+            "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C]( deinit self, rows: Int, ) -> _Rows[Self.N, _FoldRows[C, make_consumer]]:",
+            "sha256": "3b830870026a497eb614f951bd49fbea6a46f2db75ffa32d70dcea7aeda074d6"
+          }
+        ],
         "scan": [
           {
             "signature": "def scan[ C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](deinit self, rows: Int) -> _Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]:",

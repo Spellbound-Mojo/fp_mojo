@@ -1,6 +1,10 @@
 """Result descriptions shared by synchronous and queued array consumers."""
 
 from fp.algebra._parallel import ParallelMonoid
+from fp._internal.errors import _propagate_error
+from fp.iteration.adapters import map
+from fp.iteration.consumers import Fold, fold
+from fp.iteration._sources import _IndexedView
 
 
 def _require_slots(n: Int, capacity: Int) raises:
@@ -29,7 +33,12 @@ trait _SeedTargets:
     ]: ...
 
 
+trait _RowSink(_Result):
+    def __init__(out self, rows: Int): ...
+
+
 trait _RowTargets:
+    comptime Folded[C: Fold, make: def() thin -> C]: _RowSink
     comptime Total[P: ParallelMonoid]: _Result
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: _Result
 
@@ -46,6 +55,32 @@ trait _RowRequest(Copyable, Deinitable):
     comptime _Consumer[T: _RowTargets]: _Result
 
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]: ...
+
+
+@fieldwise_init
+struct _FoldRows[C: Fold, make: def() thin -> C](_RowRequest):
+    var rows: Int
+    comptime _Consumer[T: _RowTargets] = T.Folded[Self.C, Self.make]
+
+    def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
+        return Self._Consumer[T](self.rows)
+
+    @staticmethod
+    @inline(.always)
+    def _at[V: _IndexedView](view: V, row: Int, width: Int) -> Self.C.Out:
+        comptime assert Self.C.Input == V.Element, "row fold input must match the producer"
+        var start = row * width
+
+        def read(var i: Int) {imm view} -> V.Element:
+            return view._read(i)
+
+        # The ordinary consumer controls every pull, including the first.
+        # No row or consumer state is shared with another invocation.
+        try:
+            return fold(map(range(start, start + width), read), Self.make())
+        except e:
+            comptime assert type_of(e) == Never
+            _propagate_error[Never](e^)
 
 
 trait _GuardRequest(Copyable, Deinitable):

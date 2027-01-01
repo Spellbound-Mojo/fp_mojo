@@ -1,14 +1,15 @@
 """Apply the plan's sequential transition independently across rows."""
 
-from fp.arrays._terminals import _Seeded, _position, _width
+from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _position, _width
 from fp._internal.loops import _indexed
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
+from fp.iteration.consumers import Fold
 from fp.arrays._plan import _Node
-from ._binding import _run
+from ._binding import _Action, _run
 from ._read import _each_read
 from ._placement import _Context, _MetalBelow, _on_host, _vector
 
@@ -69,3 +70,29 @@ def _scan[N: _Node, R: _Seeded, S: TensorLike, *Xs: TensorLike](
         return (rebind_var[Dynamic[_ScalarDType[R.Carry], 1]](final^), output^)
 
     return _run(node, consume, *inputs)
+
+
+@fieldwise_init
+struct _FoldEach[C: Fold, make: def() thin -> C](_Action, _RowSink):
+    comptime d = _ScalarDType[Self.C.Out]
+    comptime Out = Dynamic[Self.d, 1]
+    var rows: Int
+
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+        var rows = self.rows
+        var width = Int64(_width(len(view), rows))
+        # At O0 Metal can skip the fold and at O1/O2 the linker can
+        # fail on its kernel. Even empty rows must call start and finish.
+        comptime if _MetalBelow[gpu, 3]:
+            raise Error("tensor row fold on Metal requires -O3")
+        else:
+            var result = empty_dyn[Self.d, 1](rows, ctx=ctx)
+            var dst = result.tile()
+
+            def reduce_row[A: _IndexedView](row: Int, src: A) {var dst, var width}:
+                var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))
+                dst[row] = rebind_var[Scalar[Self.d]](value^)
+
+            _each_read[gpu](ctx, rows, view, reduce_row)
+            ctx.synchronize()
+            return result^

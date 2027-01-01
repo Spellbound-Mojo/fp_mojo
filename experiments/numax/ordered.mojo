@@ -5,7 +5,8 @@ from numax.core.tensor import asarray, Static
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
 from fp.algebra import Monoid, SIMDSumMonoid
-from fp.arrays import ParallelMonoid
+from fp.arrays import ParallelMonoid, add, stage
+from fp.iteration import sum, count
 from fp.numax import indexed
 
 
@@ -44,6 +45,7 @@ def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
 
 def check(ctx: DeviceContext.Unknown) raises:
     scans(ctx)
+    folds(ctx)
     for width in [0, 1, 31, 32, 33, 1027]:
         var xs = List[Int32](length=width * 2, fill=0)
         var total = Int32(0)
@@ -108,3 +110,46 @@ def scans(ctx: DeviceContext.Unknown) raises:
     except e:
         failed = "seed" in String(e)
     assert_true(failed)
+
+
+def first_only() -> type_of(sum[.int32, 1]().take(1)):
+    return sum[.int32, 1]().take(1)
+
+
+def finish(var pair: Tuple[Int32, Int]) -> Int32:
+    return pair[0] * 10 + Int32(pair[1])
+
+
+def summary() -> type_of((first_only() & count[Int32]()).map(stage[finish]())):
+    return (first_only() & count[Int32]()).map(stage[finish]())
+
+
+def quotient(var x: Int32) -> Int32:
+    return 120 // x
+
+
+def folds(ctx: DeviceContext.Unknown) raises:
+    var values: List[Int32] = [1, 2, 3, 4, 5, 6]
+    var x = asarray(Span(values), ctx)
+    var combined = indexed().map(add(Int32(1))).fold_rows[summary](2)
+    assert_equal(combined.run(values), [Int32(23), 53])
+    var empty = asarray(Span(values)[:0], ctx)
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        for n in [len(values), 0]:
+            var input = asarray(Span(values)[:n], ctx)
+            var rejected = False
+            try:
+                _ = combined.run(input)
+            except e:
+                rejected = "row fold on Metal requires -O3" in String(e)
+            assert_true(rejected)
+        return
+    var result = combined.run(x)
+    assert_true(result.context() == ctx)
+    assert_equal(result.to_host(), [Int32(23), 53])
+    assert_equal(combined.run(empty).to_host(), [Int32(0), 0])
+    # The next item of either row would divide by zero.
+    var raw: List[Int32] = [5, 0, 6, 0]
+    var source = asarray(Span(raw), ctx)
+    var guarded = indexed().map[quotient]().fold_rows[first_only](2)
+    assert_equal(guarded.run(source).to_host(), [Int32(24), 20])
