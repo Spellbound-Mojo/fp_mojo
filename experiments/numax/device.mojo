@@ -86,6 +86,12 @@ def check_residency(ctx: DeviceContext[]) raises:
     except e:
         mixed_zip = "context" in String(e)
     assert_true(mixed_zip)
+    mixed_zip = False
+    try:
+        _ = indexed().zip_with[power](indexed[1]()).sum().run(host, device)
+    except e:
+        mixed_zip = "context" in String(e)
+    assert_true(mixed_zip)
     var output = full[DType.float32, 17](-1, ctx)
     var untouched = List[Float32](length=17, fill=-1)
     var job = indexed().map[ndtr]()

@@ -76,8 +76,8 @@ comptime _TileContribution[d: DType] = (
 ) & ImplicitlyCopyable & RegisterPassable
 
 
-def _floating_sum[X: TensorLike, F: _TileContribution[X.dtype]](
-    x: X, contribute: F,
+def _floating_sum[X: TensorLike, F: _TileContribution[X.dtype], *Others: TensorLike](
+    x: X, contribute: F, *others: *Others,
 ) raises -> Scalar[X.dtype]:
     # The contribution can capture a second tile or scalar. All paths
     # use the same contiguous traversal and reassociation contract.
@@ -92,7 +92,7 @@ def _floating_sum[X: TensorLike, F: _TileContribution[X.dtype]](
         else:
             return _sum[gpu](x, contribute)
 
-    return _execute(_on_host(x), launch)
+    return _execute(_on_host(x, *others), launch)
 
 
 def _sum[

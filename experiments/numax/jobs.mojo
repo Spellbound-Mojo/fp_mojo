@@ -83,6 +83,7 @@ def host_binary[d: DType]() raises:
 
 def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     """The same numerical job accepts native owners and their borrowed tiles."""
+    _totals(ctx)
     var values: List[Float32] = [-1, 0, 1, 2]
     var owner = asarray(values^, ctx)
     var view = TensorView(owner.tile(), owner.context())
@@ -225,3 +226,39 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
         assert_true(abs(host_zip[i] - value) < 3e-6)
         assert_true(abs(actual_zip[i] - value) < 3e-6)
         assert_true(abs(actual_scalar[i] - combine(x, Float32(0.5))) < 3e-6)
+
+
+def _totals(ctx: DeviceContext.Optional) raises:
+    var paired = indexed().map[twice]().zip_with[combine](indexed[1]()).map[twice]().sum()
+    var bound = indexed().map[combine](Float32(-3)).map[twice]().sum()
+    for n in [0, 1, 31, 65535, 65536, 65539]:
+        var a = List[Float32](length=n, fill=0)
+        var b = List[Float32](length=n, fill=0)
+        var pairs = Float32(0)
+        var single = Float32(0)
+        for i in range(n):
+            a[i] = Float32(i % 5)
+            b[i] = Float32(i % 13 - 3)
+            pairs += 2 * (4 * a[i] * a[i] + b[i])
+            single += 2 * (a[i] * a[i] - 3)
+        var x = asarray(Span(a), ctx)
+        var owner = asarray(Span(b), ctx)
+        var y = TensorView(owner.tile(), owner.context())
+        if n and x.context().api() == "metal" and Int(optimization_level) < 2:
+            var rejected = False
+            try:
+                _ = paired.run(x, y)
+            except e:
+                rejected = "-O2" in String(e)
+            assert_true(rejected)
+        else:
+            assert_equal(paired.run(x, y), pairs)
+            assert_equal(bound.run(x), single)
+        if n == 31:
+            var shorter = asarray(Span(b)[:30], ctx)
+            var mismatch = False
+            try:
+                _ = paired.run(x, shorter)
+            except e:
+                mismatch = "equal lengths" in String(e)
+            assert_true(mismatch)
