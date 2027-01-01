@@ -15,6 +15,13 @@ comptime _DeviceValue[F: Movable & Deinitable] = (
 )
 
 
+trait _StageSource:
+    """Expose a nested unary stage without erasing its native argument type."""
+    comptime _Stage: Unary & Copyable
+
+    def _stage_value(ref self) -> ref[self] Self._Stage: ...
+
+
 trait _ScalarFields(DevicePassable, Copyable):
     """Encode native fields recursively. The operation itself is static."""
     comptime device_type = Self

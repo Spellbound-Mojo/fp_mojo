@@ -1,8 +1,9 @@
 """Prepare composed stages once at the native device argument boundary."""
 
 from fp.arrays._plan import _Contribution
-from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
+from fp.iteration._selection import _guarded, _Rule, _ValidGuard
 from fp.arrays._stages import _After, _And, _Append, _DeviceStage
+from fp.callables._static import _StageSource
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled
 from fp.functions.flipped import Flipped
@@ -121,16 +122,20 @@ __extension Composition(_Prepared, _PairInput):
             self._append[i + 1](joined^, submit)
 
 
-__extension _Contribution(_Prepared):
+__extension _Rule(_Prepared):
     def _prepare[K: _Submit](self, submit: K) raises:
-        # Rebuild the same rule after lowering any composed arguments.
-        # The original contribution still owns the guard and identity.
-        comptime R = _Guarded[Self.Test, Self.Projection]
-        comptime assert Self.R == R
-        ref rule = rebind[R](self.rule)
-
         def join[A: Unary & Copyable, B: Unary & Copyable](var a: A, var b: B) raises {imm submit}:
             comptime assert _ValidGuard[A, B]
-            submit(_Contribution[A, B, Self.P](_guarded(a^, b^)))
+            submit(_guarded(a^, b^))
 
-        _prepare_pair(rule.predicate.stage, rule.projection.stage, join)
+        ref test = rebind[downcast[Self.P, _StageSource]](self.predicate)
+        ref project = rebind[downcast[Self.F, _StageSource]](self.projection)
+        _prepare_pair(test._stage_value(), project._stage_value(), join)
+
+
+__extension _Contribution(_Prepared):
+    def _prepare[K: _Submit](self, submit: K) raises:
+        def wrap[R: Unary & Copyable](var read: R) raises {imm submit}:
+            submit(_Contribution[R, Self.P](read^))
+
+        _with_operand(self.rule.copy(), wrap)

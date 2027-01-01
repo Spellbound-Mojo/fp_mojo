@@ -7,6 +7,7 @@ from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
 from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
+from fp.callables._static import _StageSource
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.algebra.instances import _OptionalElement
@@ -137,29 +138,45 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         comptime assert _NativeScalar[Self.F.Out], "selection requires a scalar projection"
         return C.keep(self.predicate, _Pass[Self.P.Arg](), request)
 
-    comptime _Items = _Map[Self.N, _Guarded[Self.P, Self.F]]
+    # Only undo the exact split built by filter_map. A later predicate
+    # or projection may depend on the guard and must stay in place.
+    comptime _Head = downcast[Self.P, _StageSource]._Stage if conforms_to(Self.P, _StageSource) else Self.P
+    comptime _Direct = Self == _OptionalQuery[Self.N, Self._Head, Self.F.Out]
+    comptime _Read = Self._Head if Self._Direct else _Guarded[Self.P, Self.F]
+    comptime _Items = _Map[Self.N, Self._Read]
+
+    @staticmethod
+    def _read(var predicate: Self.P, var projection: Self.F) -> Self._Read:
+        comptime assert _ValidGuard[Self.P, Self.F]
+        comptime if Self._Direct:
+            ref test = rebind[downcast[Self.P, _StageSource]](predicate)
+            return rebind_var[Self._Read](test._stage_value().copy())
+        else:
+            return rebind_var[Self._Read](_guarded(predicate^, projection^))
 
     def _items(deinit self) -> Plan[Self._Items]:
-        comptime assert _ValidGuard[Self.P, Self.F]
-        return Plan(self.parent^).map(_guarded(self.predicate^, self.projection^))
+        return Plan(self.parent^).map(Self._read(self.predicate^, self.projection^))
 
     comptime _Sum = _ExactSum[_Guarded[Self.P, Self.F].Output]
 
     def sum(deinit self) -> _Rows[
-        _Map[Self.N, _Contribution[Self.P, Self.F, Self._Sum]], _CombineAll[Self._Sum],
+        Self._Terms[Self._Sum], _CombineAll[Self._Sum],
     ]:
         """Sum integral matches in their projected type. Every subset sum must fit."""
         Self._Sum.check()
         return self^.combine_all[Self._Sum]()
 
     def combine_all[M: ParallelMonoid](deinit self) -> _Rows[
-        _Map[Self.N, _Contribution[Self.P, Self.F, M]], _CombineAll[M],
+        Self._Terms[M], _CombineAll[M],
     ]:
         """Combine matches in order, returning the identity when none match."""
-        comptime assert _ValidGuard[Self.P, Self.F]
-        var rule = _guarded(self.predicate^, self.projection^)
-        var stage = _Contribution[Self.P, Self.F, M](rule^)
-        return Plan(self.parent^).map(stage^).combine_all[M]()
+        return self^._contributions[M]().combine_all[M]()
+
+    comptime _Terms[M: ParallelMonoid] = _Map[Self.N, _Contribution[Self._Read, M]]
+
+    def _contributions[M: ParallelMonoid](deinit self) -> Plan[Self._Terms[M]]:
+        var read = Self._read(self.predicate^, self.projection^)
+        return Plan(self.parent^).map(_Contribution[Self._Read, M](read^))
 
     comptime _Test = Self.P
     comptime _Project = Self.F

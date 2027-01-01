@@ -5,7 +5,7 @@ from fp.iteration._views import _apply_independent
 from fp.functions.pipeline import identity
 from fp.callables._identity import Identity
 from fp.callables.protocols import Unary
-from fp.callables._static import _Binary, _DeviceValue, _ScalarFields, _Unary, _stage
+from fp.callables._static import _StageSource, _Binary, _DeviceValue, _ScalarFields, _Unary, _stage
 from fp.iteration._properties import _TransfersIntFacts, _IntFacts, _forget, _ScalarDType
 
 
@@ -153,12 +153,16 @@ comptime _DeviceStage[F: Unary & Copyable] = _DeviceValue[F]
 
 @fieldwise_init
 struct _After[F: Unary & Copyable, G: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where _DeviceStage[F] and _DeviceStage[G],
+    Unary, _StageSource, Copyable, _ScalarFields where _DeviceStage[F] and _DeviceStage[G],
 ):
     comptime Arg = Self.F.Arg
     comptime Out = Self.G.Out
     var first: Self.F
     var second: Self.G
+    comptime _Stage = Self.F
+
+    def _stage_value(ref self) -> ref[self] Self.F:
+        return self.first
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Self.Out:

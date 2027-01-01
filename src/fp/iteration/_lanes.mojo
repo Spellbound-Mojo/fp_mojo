@@ -2,7 +2,7 @@
 
 from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
-from fp.callables._static import _DeviceValue, _ScalarFields
+from fp.callables._static import _DeviceValue, _ScalarFields, _StageSource
 from fp.callables._receiver import _unary_shared_as
 from ._properties import _IntFacts, _IntTest, _as_int, _TransfersIntFacts
 
@@ -39,7 +39,7 @@ comptime _HasTest[F: Unary] = conforms_to(F, _Comparison)
 
 @fieldwise_init
 struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Bool](
-    _LaneOp, _ScalarFields where _DeviceValue[F],
+    _LaneOp, _StageSource, _ScalarFields where _DeviceValue[F],
 ):
     """Lift an independent scalar stage without promising vector execution.
 
@@ -50,6 +50,10 @@ struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Boo
     comptime Output = Self.output
     comptime Total = Self.total
     var stage: Self.F
+    comptime _Stage = Self.F
+
+    def _stage_value(ref self) -> ref[self] Self.F:
+        return self.stage
 
     def _take(deinit self) -> Self.F:
         return self.stage^

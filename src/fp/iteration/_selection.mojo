@@ -66,8 +66,6 @@ def _check_predicate[P: _LaneOp]():
 
 struct _Rule[P: _LaneOp, F: _LaneOp](
     _SelectionRule, Unary, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(F, _ScalarFields),
-) where (
-    P.Output == DType.bool and P.Input == F.Input
 ):
     """Test and project the original input separately at the caller's width."""
     comptime Input = Self.P.Input
@@ -87,7 +85,11 @@ struct _Rule[P: _LaneOp, F: _LaneOp](
     def _parts(deinit self) -> Tuple[Self.P, Self.F]:
         return (self.predicate^, self.projection^)
 
-    def __init__(out self, var predicate: Self.P, var projection: Self.F):
+    # Keep the constraint at construction. Mojo 1.3 cannot prove a
+    # struct-level where clause when extending the rule for device use.
+    def __init__(out self, var predicate: Self.P, var projection: Self.F) where (
+        Self.P.Output == DType.bool and Self.P.Input == Self.F.Input
+    ):
         _check_predicate[Self.P]()
         self.predicate = predicate^
         self.projection = projection^

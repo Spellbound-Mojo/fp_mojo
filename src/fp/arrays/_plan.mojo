@@ -4,10 +4,10 @@ from std.builtin.rebind import rebind_var, downcast
 from fp.iteration._sources import _IndexedView
 from fp.iteration._view_facts import _facts
 from fp.iteration._selection_plan import _Membership
-from fp.callables._static import _ScalarFields
-from fp.iteration._selection import _Guarded, _SelectionRule
+from fp.callables._static import _ScalarFields, _DeviceValue
+from fp.iteration._selection import _SelectionRule
 from fp._internal.errors import _propagate_error
-from fp.iteration._views import _Stride, _Reindexed
+from fp.iteration._views import _Stride, _Reindexed, _apply_independent
 from .indexed import Indexed
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
@@ -155,30 +155,30 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable, repeat: Bool = False](_Nod
 
 
 @fieldwise_init
-struct _Contribution[Test: Unary & Copyable, Projection: Unary & Copyable, P: ParallelMonoid,
-                     R: _SelectionRule = _Guarded[Test, Projection]](
-    _GuardTerms, Copyable, _ScalarFields where conforms_to(R, _ScalarFields),
+struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
+    _GuardTerms, Copyable, _ScalarFields where _DeviceValue[R],
 ):
     # Use the selection's guarded read. Rejected positions contribute the
     # algebra's own identity, so the normal ordered reduction can consume
     # this dense view without collecting or counting matches.
-    comptime Arg = Scalar[Self.R.Input]
-    comptime Out = Scalar[Self.R.Output]
+    comptime Arg = Self.R.Arg
+    comptime Out = Self.P.Algebra.Value
     var rule: Self.R
 
     def _none[M: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool:
-        comptime if M == Self.P:
-            return _Membership.for_rule(len(source), self.rule, _facts(source)).rejects_all()
+        comptime if M == Self.P and conforms_to(Self.R, _SelectionRule):
+            ref rule = rebind[downcast[Self.R, _SelectionRule]](self.rule)
+            return _Membership.for_rule(len(source), rule, _facts(source)).rejects_all()
         else:
             return False
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Self.Out:
         _check_parallel[Self.P]()
-        comptime assert Self.Out == Self.P.Algebra.Value
-        var selected = self.rule.selected(x)
+        comptime assert Self.R.Out == Optional[Self.Out]
+        var selected = rebind_var[Optional[Self.Out]](_apply_independent(self.rule, x^))
         if selected:
-            return selected.value()
+            return selected.take()
         try:
             return rebind_var[Self.Out](Self.P.Algebra.empty())
         except error:
