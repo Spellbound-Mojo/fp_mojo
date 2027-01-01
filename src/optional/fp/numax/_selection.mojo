@@ -5,7 +5,7 @@ from fp.arrays._terminals import _indicator
 from fp.iteration._selection_views import _CanProve, _known_count
 from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
-from fp.iteration._views import _Reindexed, _map_independent
+from fp.iteration._views import _Reindexed, _map_independent, _Stride
 from fp.iteration._properties import _NativeScalar
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
@@ -81,21 +81,32 @@ def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     return Result(n, Optional(indices^))
 
 
+# The position buffer must outlive every use of the projected view.
+# A uniform decision has no buffer. Its logical domain is either a
+# zero-length stride or the original source.
+def _selected[
+    R: Movable & Deinitable, K: def[A: _IndexedView & Copyable](var A) raises -> R,
+    V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //,
+](view: V, matches: _Matches[can_prove], projection: F, use: K) raises -> R:
+    comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
+    comptime assert V.Element == F.Arg and F.Error == Never
+    comptime if can_prove:
+        if not matches.positions:
+            var direct = _Reindexed(view.copy(), _Stride(0, matches.size, 1))
+            return use(_map_independent(direct^, projection.copy()))
+    # Only accepted positions can reach a possibly partial projection.
+    var positions = _map_independent(_tile(matches.positions.value()), _stage[_index]())
+    var selected = _Reindexed(view.copy(), positions^)
+    return use(_map_independent(selected^, projection.copy()))
+
+
 def _project[
     V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, can_prove: Bool, //, gpu: Bool,
 ](ctx: _Context, view: V, matches: _Matches[can_prove], projection: F, mut out: O) raises:
-    comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
-    comptime assert V.Element == F.Arg and F.Error == Never
     if not matches.size:
         return
-    comptime if can_prove:
-        if not matches.positions:
-            var direct = _map_independent(view.copy(), projection.copy())
-            _write[gpu](ctx, direct, out)
-            return
-    # NuMax guarantees in-range ascending positions. Reindex before
-    # applying the projection so rejected inputs never reach it.
-    var positions = _map_independent(_tile(matches.positions.value()), _stage[_index]())
-    var selected = _Reindexed(view.copy(), positions^)
-    var projected = _map_independent(selected^, projection.copy())
-    _write[gpu](ctx, projected, out)
+
+    def write[A: _IndexedView & Copyable](var selected: A) raises {imm ctx, mut out}:
+        _write[gpu](ctx, selected, out)
+
+    _selected(view, matches, projection, write)
