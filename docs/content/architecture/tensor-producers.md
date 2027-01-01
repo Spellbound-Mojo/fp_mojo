@@ -53,3 +53,54 @@ diagnostics and native execution. Test CPU and device results against the
 same scalar reference. Check launch and allocation costs before claiming a
 performance gain. The investigations in passes 299 and 300 do not authorize
 new storage formats, relaxed arithmetic or an additional scheduler.
+
+## Findings on storage and parallel consumers
+
+### Where a result can stay on the device
+
+NuMax 0.5.0 `rowwise.reduce_all` accepts a destination tile. A floating
+sum and a count of integer flags both write one scalar there. The
+completed scalar calls read position zero. Ordered reductions likewise
+produce a tensor of row totals before the scalar call reads its only
+element. Existing `prefix` and `scan` jobs already return resident results.
+
+A caller-owned scalar destination is feasible for a single row. To add it
+safely we would have to check its extent, dtype, writable layout, context
+and overlap with **every** input before writing. The lifetime of ordered
+scratch must extend through completion. Keeping a scalar resident saves
+the readback, but by itself gives no guarantee of asynchronous execution.
+This investigation leaves scalar calls and their completion contract intact.
+
+On a GPU, NuMax's `count_nonzero` turns each input into an Int32 flag
+before invoking `reduce_all`. FP already produces exactly those flags.
+Reducing them directly removes one launch and a second allocation of
+four bytes per input. The remaining flag array lets predicates operate on
+a different dtype from the count. NuMax requires the input, contribution
+and accumulator types of this collective to agree. Accumulating in the
+original input type could round a large count or overflow a narrow integer.
+The ordered FP reduction has a lower length limit than selection and
+cannot replace the collective over the whole supported range.
+
+### Which folds can be parallel
+
+An ordered [fold](../reference/iteration.md) may mutate its consumer,
+finish with a different type, stop early or raise at a particular input.
+None of those properties provides a way to combine two partial states.
+
+- For a sum paired with a count, folding 1 through 4 gives `(10, 4)`.
+  Combining the two halves `(3, 2)` and `(7, 2)` with the existing
+  `ProductMonoid` gives the same answer. Each component still needs
+  independent permission for regrouping, including its arithmetic bounds.
+- In `sum().take(1) & count()`, restarting each half would count the
+  first element of both halves in the sum. The sequential answer is
+  `(1, 4)`. Each child owns its own stopping rule.
+- A step that appends a decimal digit computes 1234. Applying that same
+  step to partial results 12 and 34 yields 154. A lawful merge would
+  need more information than either accumulator contains.
+
+The existing `ParallelMonoid` witness and an independent projection are
+enough for a single scalar result. Product consumers can use native
+pairs locally within a kernel. Their partial states need multiple fields
+across groups, outside the scalar tensor storage contract. Keep arbitrary
+`Fold` ordered and preserve its exact effects. No second parallel fold
+hierarchy or tuple buffer format is introduced.
