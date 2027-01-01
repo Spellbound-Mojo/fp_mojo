@@ -1,11 +1,11 @@
 """Cancellation-aware shared state and coordination, derived from Ref."""
 from std.atomic import Atomic
 from std.memory import ArcPointer
-from std.time import sleep
 from std.collections import Deque
 from std.os import abort
 from std.builtin.rebind import downcast, rebind_var
 from .io import IO, IOContext, IOContract, CancellationToken, _run_io, _settle, delay, guarantee, _IODelay, _IOGuarantee
+from ._io_core import _park_on_signal
 from .protocols import ReaderAction
 from .outcomes import Outcome, EffectFailure, _capture
 from fp.data import Result, Ok, Err
@@ -329,7 +329,7 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
 
 
 @fieldwise_init
-struct _AwaitSome[A: Movable & Deinitable, P: ReaderAction & Copyable](ReaderAction):
+struct _AwaitSome[A: Movable & Deinitable, P: _RefAction & Copyable](ReaderAction):
     var attempt: Self.P
     comptime E = IOContract[Self.P].Error
     comptime Family = IO[Self.E]
@@ -339,18 +339,26 @@ struct _AwaitSome[A: Movable & Deinitable, P: ReaderAction & Copyable](ReaderAct
     def _into_attempt(deinit self) -> Self.P:
         return self.attempt^
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
-        comptime assert Self.P.Value == Optional[Self.A] and IOContract[Self.P].Compatible
+        comptime assert Self.P.Value == Optional[Self.A] and Self.P.SelectedError == Self.E and IOContract[Self.P].Compatible
+        var changed = self.attempt._changes()
+        var cancel_token = Optional(context._token.copy()) if not context._masked else None
         while not context.canceled():
-            var outcome = _run_io(self.attempt.copy(), context)
+            var rev = changed.revision()
+            var outcome = rebind_var[Outcome[Self.P.Value, Self.E]](
+                self.attempt.copy()._run_ref(rebind[IOContext[Self.P.SelectedError]](context), False)
+            )
             if not outcome:
+                changed.notify()
                 return None
             var result = outcome.take()
             if result.is_err():
+                changed.notify()
                 return Optional(Result[Self.A, EffectFailure[Self.E]](Err(result^._take_err())))
             var value = rebind_var[Optional[Self.A]](result^._take_ok())
             if value:
+                changed.notify()
                 return _settle(Optional(Result[Self.A, EffectFailure[Self.E]](Ok(value.take()))), context)
-            sleep(0.001)
+            _park_on_signal(changed, rev, cancel_token)
         return None
 
 
@@ -582,18 +590,24 @@ struct _Offer[T: Movable & Deinitable, E: Movable & Deinitable](ReaderAction):
         # Unlike read-only polling, offering must carry a unique rejected owner
         # into the next attempt. The same Ref.modify owns every queue mutation.
         var pending = Optional(self.value^)
+        var changed = self.state._changed.copy()
+        var cancel_token = Optional(context._token.copy()) if not context._masked else None
         while not context.canceled():
-            var outcome = _run_io(self.state.modify[Self.E, Optional[Self.T]](_TryOffer(pending.take(), self.capacity)), context)
+            var rev = changed.revision()
+            var outcome = self.state.modify[Self.E, Optional[Self.T]](_TryOffer(pending.take(), self.capacity))._run_ref(context, False)
             if not outcome:
+                changed.notify()
                 return None
             var result = outcome.take()
             if result.is_err():
+                changed.notify()
                 return Optional(Result[NoneType, EffectFailure[Self.E]](Err(result^._take_err())))
             pending = result^._take_ok()
             if not pending:
+                changed.notify()
                 var unit: NoneType = None
                 return _settle(Optional(Result[NoneType, EffectFailure[Self.E]](Ok(unit))), context)
-            sleep(0.001)
+            _park_on_signal(changed, rev, cancel_token)
         return None
 
 

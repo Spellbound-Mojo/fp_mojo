@@ -1,8 +1,10 @@
 """The plain-function overloads in fp.functions match their generator."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'scripts'))
+from fp_tools.codegen import sync_targets
 from fp_tools.runtime import ROOT
 import generate_partial as partial
 import generate_capture as capture
@@ -102,6 +104,24 @@ class GeneratedOverloadTests(unittest.TestCase):
         self.assertEqual(native.PROJECTION_OUTPUT.read_text(), native.projection_source())
         self.assertEqual(native.SCOPED_OUTPUT.read_text(), native.scoped_source())
         self.assertEqual(native.ALGEBRA_OUTPUT.read_text(), native.algebra_source())
+        self.assertEqual(native.PARALLEL_OUTPUT.read_text(), native.parallel_source())
+
+    def test_sync_targets_check_mode_does_not_modify_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / 'sample.mojo'
+            target.write_text('old\n')
+            code, stale = sync_targets([(target, 'new\n')], check=True, root=root)
+            self.assertEqual(code, 1)
+            self.assertEqual(stale, ['sample.mojo'])
+            self.assertEqual(target.read_text(), 'old\n')
+            code, stale = sync_targets([(target, 'new\n')], check=False, root=root)
+            self.assertEqual(code, 0)
+            self.assertEqual(stale, ['sample.mojo'])
+            self.assertEqual(target.read_text(), 'new\n')
+            code, stale = sync_targets([(target, 'new\n')], check=True, root=root)
+            self.assertEqual(code, 0)
+            self.assertEqual(stale, [])
 
     def test_sources_match_the_generator(self):
         folder = ROOT/'src/fp/functions'

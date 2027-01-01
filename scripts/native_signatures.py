@@ -662,28 +662,9 @@ def _call_arguments(shape, types, values, keyword, keyword_value, *, known_owned
     return args, passed
 
 
-def _register_cases(operands, result):
-    """Only unprojected positions need an explicit register witness.
-
-    The exact symbolic signature also covers the all-memory case. It must
-    remain usable in forwards that cannot prove negative conformance.
-    """
-    slots = [(i, op) for i, op in enumerate(operands) if op.register_bound]
-    for *flags, register_result in product((False, True), repeat=len(slots) + 1):
-        registers = {i for (i, _), flag in zip(slots, flags) if flag}
-        if not registers and not register_result:
-            continue
-        guards, declarations = [], []
-        for i, op in slots:
-            test = f"conforms_to({op.type}, {op.register_bound})"
-            guards.append(test if i in registers else "not " + test)
-            if i in registers:
-                declarations.append(f"comptime Arg{i} = downcast[{op.type}, {op.register_bound}]")
-        test = f"conforms_to({result}, RegisterPassable)"
-        guards.append(test if register_result else "not " + test)
-        if register_result:
-            declarations.append(f"comptime Out = downcast[{result}, RegisterPassable & Deinitable]")
-        yield guards, declarations, registers, "Out" if register_result else result
+def _dispatch_read_slots(operands):
+    """Only borrowed (`r`) operands change thin ABI on Mojo 1.3; `var` operands never need a register split."""
+    return [(i, op) for i, op in enumerate(operands) if op.convention == "r"]
 
 
 def native_dispatch(
@@ -703,16 +684,18 @@ def native_dispatch(
 ):
     """Recover native witnesses before calling the borrowed function once.
 
-    Concrete register and symbolic thin signatures test pointer equality.
-    After admission, raises E includes explicit Never. Thin pointers retain
-    their exact type with -> R even for type_of(None). Closures still need
-    a literal no-value witness, distinct from an explicit NoneType result.
+    On Mojo 1.3, consumed (`var`) parameters keep one thin ABI regardless of
+    RegisterPassable conformance, so only borrowed (`r`) parameters and the
+    return type `R` need register witnesses in nested `comptime if` branches.
+    An unprojected all-memory thin check always follows as the symbolic
+    generic-forward fallback. Closures still need a literal no-value witness,
+    distinct from an explicit NoneType result.
     """
     operands = [Operand(t, m, known_owned) for t, m in zip(types, shape, strict=True)]
     effects = ((error, raising), (None, f"not {raising}"))
     out = [f"{indent}comptime assert {raising} or {error} == Never\n"]
 
-    def emit(*, thin, registers=(), output=result):
+    def emit(*, thin, registers=(), output=result, prefix=indent):
         register_closure = not thin and bool(registers)
         # A no-value closure may take a trivial register by value even at
         # a consuming unary boundary. Its witness spells a read parameter.
@@ -721,7 +704,6 @@ def native_dispatch(
             known_owned=thin and known_owned, registers=registers,
         )
         concrete = bool(registers) or output != result
-        prefix = indent + ("    " if concrete else "")
         first = True
         returns = (False,) if thin else (True,) if register_closure else (True, False)
         for void in returns:
@@ -752,17 +734,32 @@ def native_dispatch(
                     call = f"rebind_var[{result}]({call})"
                 out.append(f"{prefix}    return {call}\n")
 
-    for guards, declarations, registers, output in _register_cases(operands, result):
-        out.append(indent + "comptime if " + " and ".join(guards) + ":\n")
-        out.extend(indent + "    " + line + "\n" for line in declarations)
-        emit(thin=True, registers=registers, output=output)
-    # A generic pointer has no closure witness. Test its signature first.
-    emit(thin=True)
+    read_slots = _dispatch_read_slots(operands)
+
+    def emit_nested(slot_idx, registers, cur_indent):
+        if slot_idx == len(read_slots):
+            out.append(f"{cur_indent}comptime if conforms_to({result}, RegisterPassable):\n")
+            out.append(f"{cur_indent}    comptime Out = downcast[{result}, RegisterPassable & Deinitable]\n")
+            emit(thin=True, registers=registers, output="Out", prefix=cur_indent + "    ")
+            if registers:
+                out.append(f"{cur_indent}else:\n")
+                emit(thin=True, registers=registers, output=result, prefix=cur_indent + "    ")
+            return
+        i, op = read_slots[slot_idx]
+        out.append(f"{cur_indent}comptime if conforms_to({op.type}, {op.register_bound}):\n")
+        out.append(f"{cur_indent}    comptime Arg{i} = downcast[{op.type}, {op.register_bound}]\n")
+        emit_nested(slot_idx + 1, registers | {i}, cur_indent + "    ")
+        out.append(f"{cur_indent}else:\n")
+        emit_nested(slot_idx + 1, registers, cur_indent + "    ")
+
+    emit_nested(0, frozenset(), indent)
+    # A generic pointer has no closure witness. Always keep the all-memory fallback.
+    emit(thin=True, prefix=indent)
     if len(shape) == 1 and shape[0] in ("o", "r") and keyword is None:
         out.append(f"{indent}comptime if {result} == type_of(None) and conforms_to({types[0]}, TrivialRegisterPassable):\n")
         out.append(f"{indent}    comptime Arg0 = downcast[{types[0]}, TrivialRegisterPassable]\n")
-        emit(thin=False, registers={0})
-    emit(thin=False)
+        emit(thin=False, registers={0}, prefix=indent + "    ")
+    emit(thin=False, prefix=indent)
     return "".join(out)
 
 

@@ -44524,7 +44524,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Blocking",
    "summary": "Run blocking functions without blocking other work, as Cats Effect's blocking and interruptible.",
    "traits": []
@@ -44815,7 +44815,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Cancel",
    "summary": "Cancellation, masking and finalization, as Cats Effect's MonadCancel.",
    "traits": []
@@ -45298,7 +45298,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Concurrent(Spawn)",
    "summary": "Shared cells and single-assignment values, as Cats Effect's GenConcurrent.",
    "traits": [
@@ -45399,7 +45399,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Defer",
    "summary": "Build effects that run nothing until the program reaches them.",
    "traits": []
@@ -45764,7 +45764,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait EvalOn(Spawn)",
    "summary": "Run programs on another execution context, as Cats Effect's Async.evalOn family.",
    "traits": [
@@ -48426,7 +48426,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftBlocking[I: Monad & _Lifting, C: Blocking](Blocking, not Deinitable)",
    "summary": "Lift a selected Blocking capability through one transformer.",
    "traits": [
@@ -48734,7 +48734,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftCancel[I: Monad & _Lifting, C: Cancel](Cancel, not Deinitable)",
    "summary": "Lift a selected Cancel capability through OptionalT or ResultT.",
    "traits": [
@@ -49020,7 +49020,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](_LiftCells, not Deinitable)",
    "summary": "Lift a selected Concurrent capability through OptionalT or ResultT.",
    "traits": [
@@ -49139,7 +49139,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftDefer[I: Monad & _Lifting, C: Defer](Defer, not Deinitable)",
    "summary": "Lift a selected Defer capability through one transformer.",
    "traits": [
@@ -49411,7 +49411,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, _ForwardSpawn, not Deinitable)",
    "summary": "Lift a selected EvalOn capability through OptionalT or ResultT.",
    "traits": [
@@ -49766,7 +49766,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftRaise[I: Monad & _Lifting, C: Raise](Raise, not Deinitable)",
    "summary": "Lift a selected Raise capability through one transformer.",
    "traits": [
@@ -50274,7 +50274,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftSpawn[I: Monad & _Lifting, C: Spawn](Spawn, not Deinitable)",
    "summary": "Lift a selected Spawn capability through OptionalT or ResultT.",
    "traits": [
@@ -50964,7 +50964,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _LiftCells, not Deinitable)",
    "summary": "Lift a selected Temporal capability through OptionalT or ResultT.",
    "traits": [
@@ -51085,7 +51085,7 @@
      "variadic": false
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "signature": "struct LiftTiming[I: Monad & _Lifting, C: Timing](Timing, not Deinitable)",
    "summary": "Lift a selected Timing capability through one transformer.",
    "traits": [
@@ -51630,7 +51630,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Raise",
    "summary": "Fail with one ordinary domain error.",
    "traits": []
@@ -54053,7 +54053,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Spawn(Cancel)",
    "summary": "Fibers, as Cats Effect's GenSpawn, without public fiber identity.",
    "traits": [
@@ -55907,7 +55907,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Temporal(Concurrent, Timing)",
    "summary": "Sleeping and timeouts, as Cats Effect's GenTemporal.",
    "traits": [
@@ -56022,7 +56022,7 @@
     ]
    },
    "parameters": [],
-   "provider": "effects/protocols",
+   "provider": "effects/async_protocols",
    "signature": "trait Timing",
    "summary": "Read monotonic and wall-clock time, as Cats Effect's Clock.",
    "traits": []
@@ -57040,7 +57040,7 @@
      "summary": "Run the program, then sleep, keeping its value, in any family with Temporal."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.ask": {
@@ -66078,7 +66078,7 @@
      "summary": "Run a program as a fiber while a resource is in use, in any family with Spawn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.background_on": {
@@ -66130,7 +66130,7 @@
      "summary": "Run a program on another execution context as a fiber while a resource is in use, in any family with EvalOn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.blocking": {
@@ -66256,7 +66256,7 @@
      "summary": "Run a raising plain native blocking function, in any family with Blocking."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.cancel": {
@@ -66301,7 +66301,7 @@
      "summary": "Cancel a fiber and wait for it to finish, without its outcome."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.canceled": {
@@ -66421,7 +66421,7 @@
      "summary": "Yield to other runnable work once, in any family with Spawn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.censor": {
@@ -66669,7 +66669,7 @@
      "summary": "Assign a deferred value once, in any family with Concurrent."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.defer": {
@@ -66714,7 +66714,7 @@
      "summary": "Build an effect when the program reaches it, in any family with Defer."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.delay": {
@@ -66947,7 +66947,7 @@
      "summary": "Sleep, then run the program, in any family with Temporal."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.eval_on": {
@@ -66999,7 +66999,7 @@
      "summary": "Run a program on another execution context, then resume on the caller's, in any family with EvalOn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.eval_resource": {
@@ -67067,7 +67067,7 @@
      "summary": "The execution context running the current program, in any family with EvalOn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.fold_outcome": {
@@ -68082,7 +68082,7 @@
      "summary": "Wait for a deferred value, unless canceled, in any family with Concurrent."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.get_ref": {
@@ -68127,7 +68127,7 @@
      "summary": "Copy a cell's state, in any family with Concurrent."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.guarantee": {
@@ -69163,7 +69163,7 @@
      "summary": "Run a raising plain native function borrowing an Interruption, in any family with Blocking."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.join": {
@@ -69208,7 +69208,7 @@
      "summary": "Wait for a fiber and its cleanup, then take its outcome."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.lift": {
@@ -69569,7 +69569,7 @@
      "summary": "Create an empty single-assignment value when the program reaches it."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.make_ref": {
@@ -69614,7 +69614,7 @@
      "summary": "Create a shared cell when the program reaches it, in any family with Concurrent."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.modify": {
@@ -69885,7 +69885,7 @@
      "summary": "Modify a cell's state with a plain function; spell modify_ref[I, A]. Closures are rejected."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.monotonic": {
@@ -69915,7 +69915,7 @@
      "summary": "Read the inherited clock when the program reaches it, in any family with Timing."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.never": {
@@ -69952,7 +69952,7 @@
      "summary": "Wait until canceled, in any family with Spawn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.on_cancel": {
@@ -70183,7 +70183,7 @@
      "summary": "Fail with one ordinary error, in any family with Raise."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.real_time": {
@@ -70213,7 +70213,7 @@
      "summary": "Read the inherited wall clock when the program reaches it, in any family with Timing."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.resource": {
@@ -73540,7 +73540,7 @@
      "summary": "Replace a cell's state, in any family with Concurrent."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.sleep": {
@@ -73578,7 +73578,7 @@
      "summary": "Wait for a duration on the inherited clock, in any family with Temporal."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.sleep_io": {
@@ -73661,7 +73661,7 @@
      "summary": "Start a program as a fiber owned by the running fiber, in any family with Spawn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.start_on": {
@@ -73713,7 +73713,7 @@
      "summary": "Start a program as a fiber whose work runs on another execution context, in any family with EvalOn."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.tell": {
@@ -73840,7 +73840,7 @@
      "summary": "Run a program and measure it on the inherited clock, in any family with Timing."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.timeout": {
@@ -73899,7 +73899,7 @@
      "summary": "Fail with an error after a duration, preferring the program's drained result."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.timeout_after": {
@@ -73958,7 +73958,7 @@
      "summary": "Fall back after a duration by first terminal outcome."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.timeout_to": {
@@ -74017,7 +74017,7 @@
      "summary": "Fall back after a duration, preferring the program's drained result."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.uncancelable": {
@@ -74387,7 +74387,7 @@
      "summary": "Transform a cell's state with a plain function; closures are rejected."
     }
    ],
-   "provider": "effects/capabilities",
+   "provider": "effects/async_capabilities",
    "summary": ""
   },
   "effects.use_resource": {

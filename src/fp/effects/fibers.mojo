@@ -1,9 +1,10 @@
 """Typed, owned OS-thread fibers for Linux; cancellation remains cooperative."""
 from std.atomic import Atomic
 from std.memory import ArcPointer
-from std.time import sleep
 from fp._internal.os import OSThread, threads_supported
+from fp._internal.waking import Signal as _Signal
 from .io import IO, IOContext, IOContract, CancellationToken, _run_io, _settle
+from ._io_core import _park_on_signal
 from .outcomes import Outcome
 from .protocols import ReaderAction
 
@@ -22,6 +23,7 @@ struct _FiberState[P: ReaderAction](Movable):
     var program: Optional[Self.P]
     var result: Optional[IOContract[Self.P].Out]
     var done: Atomic[UInt8]
+    var done_signal: _Signal
     var context: IOContext[IOContract[Self.P].Error]
 
 
@@ -32,6 +34,7 @@ def _worker[P: ReaderAction](state: Pointer[_FiberState[P], MutAnyOrigin]) abi("
     var result = _run_io(program^, context)
     state[].result = Optional(result^)
     state[].done.store(1)
+    state[].done_signal.notify()
     return None
 
 
@@ -66,6 +69,9 @@ struct Fiber[P: ReaderAction](Movable):
             True when the worker has published its final outcome.
         """
         return self._thread.state()[].done.load() != 0
+
+    def _done_signal(self) -> _Signal:
+        return self._thread.state()[].done_signal.copy()
 
     def join(deinit self) -> IOContract[Self.P].Out:
         """Wait synchronously and consume the worker's exact outcome.
@@ -106,10 +112,18 @@ struct _JoinFiber[P: ReaderAction](ReaderAction):
     comptime Value = Self.P.Value
     comptime Out[o: ImmOrigin] = Outcome[Self.Value, Self.E]
     def run[o: ImmOrigin](deinit self, ref[o] env: Self.Env) -> Self.Out[o]:
+        var done_signal = self.fiber._done_signal()
+        var cancel_token = Optional(env._token.copy()) if not env._masked else None
         while not self.fiber.done():
+            var rev = done_signal.revision()
+            if self.fiber.done():
+                break
             if env.canceled():
                 self.fiber.request_cancel()
-            sleep(0.001)
+                # Cancellation forwarded: wait only for completion without spinning on env._token.
+                _park_on_signal(done_signal, rev)
+                continue
+            _park_on_signal(done_signal, rev, cancel_token)
         return _settle(self.fiber^.join(), env)
 
 
@@ -136,7 +150,7 @@ def unsafe_start[P: ReaderAction](var program: P) raises -> Fiber[P] where IOCon
     """
     comptime if threads_supported:
         var token = CancellationToken()
-        var state = ArcPointer(_FiberState[P](Optional(program^), Optional[IOContract[P].Out](), Atomic(UInt8(0)), IOContext[IOContract[P].Error](token.copy(), False)))
+        var state = ArcPointer(_FiberState[P](Optional(program^), Optional[IOContract[P].Out](), Atomic(UInt8(0)), _Signal(), IOContext[IOContract[P].Error](token.copy(), False)))
         # Only the worker touches program/result before join; done and
         # cancellation are atomic. The thread owner keeps the state until join.
         try:

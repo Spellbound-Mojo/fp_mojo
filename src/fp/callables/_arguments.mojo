@@ -36,25 +36,26 @@ struct _ArgumentsRK[A: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], **options^))
-            elif not raising and F == def(Self.A, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), **options^))
-            elif not raising and F == def(Arg0, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), **options^))
-            elif not raising and F == def(Arg0, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), **options^))
+                elif not raising and F == def(Arg0, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), **options^))
+            else:
+                comptime if raising and F == def(Arg0, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), **options^))
+                elif not raising and F == def(Arg0, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], **options^))
+                elif not raising and F == def(Self.A, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], **options^))
         comptime if raising and F == def(Self.A, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], **options^)
         elif not raising and F == def(Self.A, /, var **kwargs: Self.K) thin -> R:
@@ -132,53 +133,54 @@ struct _ArgumentsRR[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrig
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B) raises E thin -> Out](function)(a_value[], b_value[]))
-            elif not raising and F == def(Self.A, Self.B) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B) thin -> Out](function)(a_value[], b_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
-            elif not raising and F == def(Self.A, Arg1) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1) thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
-            elif not raising and F == def(Self.A, Arg1) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1) thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
-            elif not raising and F == def(Arg0, Self.B) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B) thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
-            elif not raising and F == def(Arg0, Self.B) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
-            elif not raising and F == def(Arg0, Arg1) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
-            elif not raising and F == def(Arg0, Arg1) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Arg1) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
+                    elif not raising and F == def(Arg0, Arg1) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
+                else:
+                    comptime if raising and F == def(Arg0, Arg1) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
+                    elif not raising and F == def(Arg0, Arg1) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Self.B) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
+                    elif not raising and F == def(Arg0, Self.B) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
+                else:
+                    comptime if raising and F == def(Arg0, Self.B) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
+                    elif not raising and F == def(Arg0, Self.B) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B) thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Arg1) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
+                    elif not raising and F == def(Self.A, Arg1) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1) thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
+                else:
+                    comptime if raising and F == def(Self.A, Arg1) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
+                    elif not raising and F == def(Self.A, Arg1) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1) thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Self.B) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B) raises E thin -> Out](function)(a_value[], b_value[]))
+                    elif not raising and F == def(Self.A, Self.B) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B) thin -> Out](function)(a_value[], b_value[]))
         comptime if raising and F == def(Self.A, Self.B) raises E thin -> R:
             return rebind[def(Self.A, Self.B) raises E thin -> R](function)(a_value[], b_value[])
         elif not raising and F == def(Self.A, Self.B) thin -> R:
@@ -204,53 +206,54 @@ struct _ArgumentsRRK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOri
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], **options^))
-            elif not raising and F == def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-            elif not raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-            elif not raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
+                    elif not raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
+                else:
+                    comptime if raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
+                    elif not raising and F == def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+                    elif not raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+                else:
+                    comptime if raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+                    elif not raising and F == def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+                    elif not raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+                else:
+                    comptime if raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+                    elif not raising and F == def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], **options^))
+                    elif not raising and F == def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], **options^))
         comptime if raising and F == def(Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], **options^)
         elif not raising and F == def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> R:
@@ -276,25 +279,26 @@ struct _ArgumentsRM[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrig
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B) raises E thin -> Out](function)(a_value[], b_value[]))
-            elif not raising and F == def(Self.A, mut Self.B) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B) thin -> Out](function)(a_value[], b_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
-            elif not raising and F == def(Arg0, mut Self.B) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B) thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
-            elif not raising and F == def(Arg0, mut Self.B) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, mut Self.B) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
+                elif not raising and F == def(Arg0, mut Self.B) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[]))
+            else:
+                comptime if raising and F == def(Arg0, mut Self.B) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
+                elif not raising and F == def(Arg0, mut Self.B) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B) thin -> R](function)(rebind[Arg0](a_value[]), b_value[]))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, mut Self.B) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B) raises E thin -> Out](function)(a_value[], b_value[]))
+                elif not raising and F == def(Self.A, mut Self.B) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B) thin -> Out](function)(a_value[], b_value[]))
         comptime if raising and F == def(Self.A, mut Self.B) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B) raises E thin -> R](function)(a_value[], b_value[])
         elif not raising and F == def(Self.A, mut Self.B) thin -> R:
@@ -320,25 +324,26 @@ struct _ArgumentsRMK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOri
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], **options^))
-            elif not raising and F == def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-            elif not raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
-            elif not raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+                elif not raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+            else:
+                comptime if raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+                elif not raising and F == def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], **options^))
+                elif not raising and F == def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], **options^))
         comptime if raising and F == def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], **options^)
         elif not raising and F == def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> R:
@@ -364,25 +369,26 @@ struct _ArgumentsRO[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrig
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B]) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B]) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B]) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
+            else:
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B]) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B]) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B]) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
+                elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B]) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B]) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^)))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B]) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B]) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^))
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B]) thin -> R:
@@ -408,25 +414,26 @@ struct _ArgumentsROK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOri
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
+            else:
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
+                elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), **options^)
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R:
@@ -452,25 +459,26 @@ struct _ArgumentsMR[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrig
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B) raises E thin -> Out](function)(a_value[], b_value[]))
-            elif not raising and F == def(mut Self.A, Self.B) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B) thin -> Out](function)(a_value[], b_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
-            elif not raising and F == def(mut Self.A, Arg1) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1) thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
-            elif not raising and F == def(mut Self.A, Arg1) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1) thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Arg1) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
+                elif not raising and F == def(mut Self.A, Arg1) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1) thin -> Out](function)(a_value[], rebind[Arg1](b_value[])))
+            else:
+                comptime if raising and F == def(mut Self.A, Arg1) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
+                elif not raising and F == def(mut Self.A, Arg1) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1) thin -> R](function)(a_value[], rebind[Arg1](b_value[])))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Self.B) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B) raises E thin -> Out](function)(a_value[], b_value[]))
+                elif not raising and F == def(mut Self.A, Self.B) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B) thin -> Out](function)(a_value[], b_value[]))
         comptime if raising and F == def(mut Self.A, Self.B) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B) raises E thin -> R](function)(a_value[], b_value[])
         elif not raising and F == def(mut Self.A, Self.B) thin -> R:
@@ -496,25 +504,26 @@ struct _ArgumentsMRK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOri
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], **options^))
-            elif not raising and F == def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+                elif not raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+            else:
+                comptime if raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+                elif not raising and F == def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], **options^))
+                elif not raising and F == def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], **options^))
         comptime if raising and F == def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], **options^)
         elif not raising and F == def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> R:
@@ -616,25 +625,26 @@ struct _ArgumentsOR[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrig
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[])))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[]))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[]))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[])
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B) thin -> R:
@@ -660,25 +670,26 @@ struct _ArgumentsORK[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOri
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], **options^))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], **options^)
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> R:
@@ -804,113 +815,110 @@ struct _ArgumentsRRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(Self.A, Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Self.A, Arg1, Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Self.A, Arg1, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, Arg1, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, Arg1, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, Self.B, Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Arg0, Arg1, Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Arg0, Arg1, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, Arg1, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, Arg1, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Arg1, Arg2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Arg0, Arg1, Arg2) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                    else:
+                        comptime if raising and F == def(Arg0, Arg1, Arg2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Arg0, Arg1, Arg2) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Arg1, Self.A2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+                        elif not raising and F == def(Arg0, Arg1, Self.A2) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+                    else:
+                        comptime if raising and F == def(Arg0, Arg1, Self.A2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+                        elif not raising and F == def(Arg0, Arg1, Self.A2) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+            else:
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Self.B, Arg2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Arg0, Self.B, Arg2) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                    else:
+                        comptime if raising and F == def(Arg0, Self.B, Arg2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Arg0, Self.B, Arg2) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Self.B, Self.A2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                        elif not raising and F == def(Arg0, Self.B, Self.A2) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                    else:
+                        comptime if raising and F == def(Arg0, Self.B, Self.A2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                        elif not raising and F == def(Arg0, Self.B, Self.A2) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Arg1, Arg2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Self.A, Arg1, Arg2) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                    else:
+                        comptime if raising and F == def(Self.A, Arg1, Arg2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Self.A, Arg1, Arg2) thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Arg1, Self.A2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                        elif not raising and F == def(Self.A, Arg1, Self.A2) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                    else:
+                        comptime if raising and F == def(Self.A, Arg1, Self.A2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                        elif not raising and F == def(Self.A, Arg1, Self.A2) thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+            else:
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Self.B, Arg2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Self.A, Self.B, Arg2) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                    else:
+                        comptime if raising and F == def(Self.A, Self.B, Arg2) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                        elif not raising and F == def(Self.A, Self.B, Arg2) thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Self.B, Self.A2) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                        elif not raising and F == def(Self.A, Self.B, Self.A2) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(Self.A, Self.B, Self.A2) raises E thin -> R:
             return rebind[def(Self.A, Self.B, Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(Self.A, Self.B, Self.A2) thin -> R:
@@ -936,113 +944,110 @@ struct _ArgumentsRRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                    else:
+                        comptime if raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+                        elif not raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+                    else:
+                        comptime if raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+                        elif not raising and F == def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+            else:
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                    else:
+                        comptime if raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                        elif not raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                    else:
+                        comptime if raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                        elif not raising and F == def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Arg0, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                    else:
+                        comptime if raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                        elif not raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                    else:
+                        comptime if raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                        elif not raising and F == def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+            else:
+                comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                    comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                    else:
+                        comptime if raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                        elif not raising and F == def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if conforms_to(R, RegisterPassable):
+                        comptime Out = downcast[R, RegisterPassable & Deinitable]
+                        comptime if raising and F == def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                        elif not raising and F == def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                            return rebind_var[R](rebind[def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -1068,53 +1073,54 @@ struct _ArgumentsRRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(Self.A, Self.B, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Self.A, Arg1, mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Self.A, Arg1, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, Self.B, mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, Self.B, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Arg0, Arg1, mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(Arg0, Arg1, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Arg1, mut Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(Arg0, Arg1, mut Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+                else:
+                    comptime if raising and F == def(Arg0, Arg1, mut Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(Arg0, Arg1, mut Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[]))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Self.B, mut Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                    elif not raising and F == def(Arg0, Self.B, mut Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                else:
+                    comptime if raising and F == def(Arg0, Self.B, mut Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                    elif not raising and F == def(Arg0, Self.B, mut Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Arg1, mut Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(Self.A, Arg1, mut Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                else:
+                    comptime if raising and F == def(Self.A, Arg1, mut Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(Self.A, Arg1, mut Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Self.B, mut Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                    elif not raising and F == def(Self.A, Self.B, mut Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(Self.A, Self.B, mut Self.A2) raises E thin -> R:
             return rebind[def(Self.A, Self.B, mut Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(Self.A, Self.B, mut Self.A2) thin -> R:
@@ -1140,53 +1146,54 @@ struct _ArgumentsRRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), a2_value[], **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                    elif not raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                    elif not raising and F == def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                    elif not raising and F == def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -1212,53 +1219,54 @@ struct _ArgumentsRRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                else:
+                    comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                else:
+                    comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                else:
+                    comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                    elif not raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
         comptime if raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
             return rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^))
         elif not raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
@@ -1284,53 +1292,54 @@ struct _ArgumentsRROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                else:
+                    comptime if raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                else:
+                    comptime if raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+        else:
+            comptime if conforms_to(Self.B, TrivialRegisterPassable):
+                comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                else:
+                    comptime if raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                    elif not raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
         comptime if raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^)
         elif not raising and F == def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
@@ -1356,53 +1365,54 @@ struct _ArgumentsRMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(Self.A, mut Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, mut Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, mut Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, mut Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, mut Self.B, Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, mut Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, mut Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, mut Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, mut Self.B, Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Arg0, mut Self.B, Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(Arg0, mut Self.B, Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Arg0, mut Self.B, Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, mut Self.B, Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                    elif not raising and F == def(Arg0, mut Self.B, Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                else:
+                    comptime if raising and F == def(Arg0, mut Self.B, Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                    elif not raising and F == def(Arg0, mut Self.B, Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, mut Self.B, Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Self.A, mut Self.B, Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(Self.A, mut Self.B, Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Self.A, mut Self.B, Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, mut Self.B, Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                    elif not raising and F == def(Self.A, mut Self.B, Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(Self.A, mut Self.B, Self.A2) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(Self.A, mut Self.B, Self.A2) thin -> R:
@@ -1428,53 +1438,54 @@ struct _ArgumentsRMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                    elif not raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                    elif not raising and F == def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                    elif not raising and F == def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -1500,25 +1511,26 @@ struct _ArgumentsRMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(Self.A, mut Self.B, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, mut Self.B, mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
-            elif not raising and F == def(Arg0, mut Self.B, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                elif not raising and F == def(Arg0, mut Self.B, mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+            else:
+                comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+                elif not raising and F == def(Arg0, mut Self.B, mut Self.A2) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[]))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, mut Self.B, mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                elif not raising and F == def(Self.A, mut Self.B, mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(Self.A, mut Self.B, mut Self.A2) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, mut Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(Self.A, mut Self.B, mut Self.A2) thin -> R:
@@ -1544,25 +1556,26 @@ struct _ArgumentsRMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
-            elif not raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                elif not raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+            else:
+                comptime if raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+                elif not raising and F == def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], a2_value[], **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                elif not raising and F == def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -1588,25 +1601,26 @@ struct _ArgumentsRMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            else:
+                comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
         comptime if raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^))
         elif not raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
@@ -1632,25 +1646,26 @@ struct _ArgumentsRMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            else:
+                comptime if raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
         comptime if raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^)
         elif not raising and F == def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
@@ -1676,53 +1691,54 @@ struct _ArgumentsROR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                else:
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                    elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[])
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> R:
@@ -1748,53 +1764,54 @@ struct _ArgumentsRORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                    elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                    elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^)
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -1820,25 +1837,26 @@ struct _ArgumentsROM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+            else:
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[])
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R:
@@ -1864,25 +1882,26 @@ struct _ArgumentsROMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+            else:
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^)
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -1908,25 +1927,26 @@ struct _ArgumentsROO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            else:
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^))
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R:
@@ -1952,25 +1972,26 @@ struct _ArgumentsROOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A, TrivialRegisterPassable):
             comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.A, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg0 = downcast[Self.A, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            else:
+                comptime if raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(Arg0, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind[Arg0](a_value[]), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
         comptime if raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^)
         elif not raising and F == def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
@@ -1996,53 +2017,54 @@ struct _ArgumentsMRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(mut Self.A, Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(mut Self.A, Arg1, Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(mut Self.A, Arg1, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, Arg1, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, Arg1, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Arg1, Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(mut Self.A, Arg1, Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(mut Self.A, Arg1, Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(mut Self.A, Arg1, Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Arg1, Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(mut Self.A, Arg1, Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                else:
+                    comptime if raising and F == def(mut Self.A, Arg1, Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(mut Self.A, Arg1, Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Self.B, Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(mut Self.A, Self.B, Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(mut Self.A, Self.B, Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(mut Self.A, Self.B, Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Self.B, Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                    elif not raising and F == def(mut Self.A, Self.B, Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(mut Self.A, Self.B, Self.A2) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(mut Self.A, Self.B, Self.A2) thin -> R:
@@ -2068,53 +2090,54 @@ struct _ArgumentsMRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                    elif not raising and F == def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -2140,25 +2163,26 @@ struct _ArgumentsMRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(mut Self.A, Self.B, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(mut Self.A, Arg1, mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(mut Self.A, Arg1, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                elif not raising and F == def(mut Self.A, Arg1, mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+            else:
+                comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+                elif not raising and F == def(mut Self.A, Arg1, mut Self.A2) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[]))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Self.B, mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                elif not raising and F == def(mut Self.A, Self.B, mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(mut Self.A, Self.B, mut Self.A2) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, mut Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(mut Self.A, Self.B, mut Self.A2) thin -> R:
@@ -2184,25 +2208,26 @@ struct _ArgumentsMRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                elif not raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+            else:
+                comptime if raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+                elif not raising and F == def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), a2_value[], **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                elif not raising and F == def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -2228,25 +2253,26 @@ struct _ArgumentsMRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            else:
+                comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
         comptime if raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^))
         elif not raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
@@ -2272,25 +2298,26 @@ struct _ArgumentsMROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            else:
+                comptime if raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
         comptime if raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^)
         elif not raising and F == def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
@@ -2316,25 +2343,26 @@ struct _ArgumentsMMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, mut Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
-            elif not raising and F == def(mut Self.A, mut Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, mut Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, mut Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, mut Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, mut Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, mut Self.B, Arg2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                elif not raising and F == def(mut Self.A, mut Self.B, Arg2) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+            else:
+                comptime if raising and F == def(mut Self.A, mut Self.B, Arg2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+                elif not raising and F == def(mut Self.A, mut Self.B, Arg2) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[])))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, mut Self.B, Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2) raises E thin -> Out](function)(a_value[], b_value[], a2_value[]))
+                elif not raising and F == def(mut Self.A, mut Self.B, Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2) thin -> Out](function)(a_value[], b_value[], a2_value[]))
         comptime if raising and F == def(mut Self.A, mut Self.B, Self.A2) raises E thin -> R:
             return rebind[def(mut Self.A, mut Self.B, Self.A2) raises E thin -> R](function)(a_value[], b_value[], a2_value[])
         elif not raising and F == def(mut Self.A, mut Self.B, Self.A2) thin -> R:
@@ -2360,25 +2388,26 @@ struct _ArgumentsMMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], b_value[], rebind[Arg2](a2_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
+                elif not raising and F == def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], b_value[], a2_value[], **options^))
         comptime if raising and F == def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], b_value[], a2_value[], **options^)
         elif not raising and F == def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -2528,25 +2557,26 @@ struct _ArgumentsMOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            else:
+                comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
         comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R:
             return rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[])
         elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> R:
@@ -2572,25 +2602,26 @@ struct _ArgumentsMORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
         comptime if raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(a_value[], rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^)
         elif not raising and F == def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -2740,53 +2771,54 @@ struct _ArgumentsORR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+                else:
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+                else:
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[])
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> R:
@@ -2812,53 +2844,54 @@ struct _ArgumentsORRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+                else:
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+        else:
+            comptime if conforms_to(Self.A2, TrivialRegisterPassable):
+                comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+                else:
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if conforms_to(R, RegisterPassable):
+                    comptime Out = downcast[R, RegisterPassable & Deinitable]
+                    comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
+                    elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                        return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^)
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -2884,25 +2917,26 @@ struct _ArgumentsORM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[]))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[])
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> R:
@@ -2928,25 +2962,26 @@ struct _ArgumentsORMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, mut Self.A2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), a2_value[], **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^)
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -2972,25 +3007,26 @@ struct _ArgumentsORO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2]) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^)))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^))
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> R:
@@ -3016,25 +3052,26 @@ struct _ArgumentsOROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.B, TrivialRegisterPassable):
             comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-        comptime if conforms_to(Self.B, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg1 = downcast[Self.B, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Arg1, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind[Arg1](b_value[]), rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind_var[_NativeOwnedArg[Self.A2]](a2_value^), **options^)
         elif not raising and F == def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R:
@@ -3060,25 +3097,26 @@ struct _ArgumentsOMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[])))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[]))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[])
         elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> R:
@@ -3104,25 +3142,26 @@ struct _ArgumentsOMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], rebind[Arg2](a2_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), b_value[], a2_value[], **options^)
         elif not raising and F == def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R:
@@ -3272,25 +3311,26 @@ struct _ArgumentsOOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movab
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[])))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[]))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[])
         elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> R:
@@ -3316,25 +3356,26 @@ struct _ArgumentsOORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Mova
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:
         var (a_value, b_value, a2_value, options) = arguments^
         comptime assert raising or E == Never
-        comptime if not conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
+        comptime if conforms_to(Self.A2, TrivialRegisterPassable):
             comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-        comptime if conforms_to(Self.A2, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
-            comptime Arg2 = downcast[Self.A2, TrivialRegisterPassable]
-            comptime Out = downcast[R, RegisterPassable & Deinitable]
-            comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
-            elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
-                return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+            else:
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Arg2, /, var **kwargs: Self.K) thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), rebind[Arg2](a2_value[]), **options^))
+        else:
+            comptime if conforms_to(R, RegisterPassable):
+                comptime Out = downcast[R, RegisterPassable & Deinitable]
+                comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
+                elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out:
+                    return rebind_var[R](rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> Out](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^))
         comptime if raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R:
             return rebind[def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises E thin -> R](function)(rebind_var[_NativeOwnedArg[Self.A]](a_value^), rebind_var[_NativeOwnedArg[Self.B]](b_value^), a2_value[], **options^)
         elif not raising and F == def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R:

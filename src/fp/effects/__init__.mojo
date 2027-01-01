@@ -60,9 +60,11 @@ cancellation. Ref, Deferred, Semaphore and Queue construct IO recipes over
 shared state. The optional Fiber backend requires explicit unsafe_start and
 its documented thread-safety obligations.
 """
-from .protocols import Project, Ask, Local, Stateful, Tell, Listen, Censor, Defer, Raise, Cancel, Spawn, Concurrent, Timing, Temporal, Blocking, EvalOn, ReaderAction, StateAction, ReaderFamily, StateFamily, WriterFamily
+from .protocols import Project, Ask, Local, Stateful, Tell, Listen, Censor, ReaderAction, StateAction, ReaderFamily, StateFamily, WriterFamily
+from .async_protocols import Defer, Raise, Cancel, Spawn, Concurrent, Timing, Temporal, Blocking, EvalOn
 from .reader import ReaderT, Reader
-from .capabilities import LiftAsk, LiftLocal, LiftStateful, LiftTell, LiftListen, LiftCensor, LiftDefer, LiftRaise, LiftCancel, LiftSpawn, LiftConcurrent, LiftTiming, LiftTemporal, LiftBlocking, LiftEvalOn, TellContract, ask, local, get, put, modify, tell, listen, censor, defer, raise_error, start, join, cancel, never, cede, make_ref, make_deferred, get_ref, set_ref, update_ref, modify_ref, complete_deferred, get_deferred, monotonic, real_time, timed, sleep, timeout_to, timeout_after, timeout, delay_by, and_wait, blocking, interruptible, eval_on, start_on, execution_context, background, background_on
+from .capabilities import LiftAsk, LiftLocal, LiftStateful, LiftTell, LiftListen, LiftCensor, TellContract, ask, local, get, put, modify, tell, listen, censor
+from .async_capabilities import LiftDefer, LiftRaise, LiftCancel, LiftSpawn, LiftConcurrent, LiftTiming, LiftTemporal, LiftBlocking, LiftEvalOn, defer, raise_error, start, join, cancel, never, cede, make_ref, make_deferred, get_ref, set_ref, update_ref, modify_ref, complete_deferred, get_deferred, monotonic, real_time, timed, sleep, timeout_to, timeout_after, timeout, delay_by, and_wait, blocking, interruptible, eval_on, start_on, execution_context, background, background_on
 from ._interruption import Interruption
 from .state import StateT, State
 from .writer import WriterT, Writer, WriterValue, writer

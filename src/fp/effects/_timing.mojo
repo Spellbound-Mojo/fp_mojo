@@ -19,7 +19,7 @@ from fp.callables.protocols import OnceUnary
 from fp.callables._transforms import _Fill
 from fp._internal.errors import _ErrorCompatible
 from fp._internal.time import Duration, Instant
-from .protocols import Timing, Temporal
+from .async_protocols import Timing, Temporal
 from ._adapt import _lift_as
 
 

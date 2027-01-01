@@ -5239,7 +5239,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.Cancel": {
    "declarations": [
@@ -5284,7 +5284,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.CancellationToken": {
    "declarations": [
@@ -5377,7 +5377,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.Defer": {
    "declarations": [
@@ -5398,7 +5398,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.Deferred": {
    "declarations": [
@@ -5480,7 +5480,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.ExitCase": {
    "declarations": [
@@ -5902,7 +5902,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftCancel": {
    "declarations": [
@@ -5947,7 +5947,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftCensor": {
    "declarations": [
@@ -5969,7 +5969,7 @@
     "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](_LiftCells, not Deinitable):"
    ],
    "kind": "type or alias",
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftDefer": {
    "declarations": [
@@ -5990,7 +5990,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftEvalOn": {
    "declarations": [
@@ -6023,7 +6023,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftListen": {
    "declarations": [
@@ -6081,7 +6081,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftSpawn": {
    "declarations": [
@@ -6162,7 +6162,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftStateful": {
    "declarations": [
@@ -6261,7 +6261,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.LiftTiming": {
    "declarations": [
@@ -6288,7 +6288,7 @@
      }
     ]
    },
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.Listen": {
    "declarations": [
@@ -6423,7 +6423,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.Reader": {
    "declarations": [
@@ -6792,7 +6792,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.State": {
    "declarations": [
@@ -7083,7 +7083,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.ThreadTransferable": {
    "declarations": [
@@ -7117,7 +7117,7 @@
      }
     ]
    },
-   "provider": "effects/protocols"
+   "provider": "effects/async_protocols"
   },
   "effects.Writer": {
    "declarations": [
@@ -7269,7 +7269,7 @@
      "signature": "def and_wait[V: Movable & Deinitable, //, I: Temporal](var program: V, duration: Duration) -> I.Waited[V] where I.TemporalCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.ask": {
    "kind": "function",
@@ -9105,7 +9105,7 @@
      "signature": "def background[V: Movable & Deinitable, //, I: Spawn](var program: V) -> I.Backgrounded[V] where I.StartCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.background_on": {
    "kind": "function",
@@ -9115,7 +9115,7 @@
      "signature": "def background_on[V: Movable & Deinitable, //, I: EvalOn](var program: V, target: I.Context) -> I.BackgroundedOn[V] where I.EvalOnCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.blocking": {
    "kind": "function",
@@ -9133,7 +9133,7 @@
      "signature": "def blocking[R: Movable & Deinitable, X: Movable & Deinitable, //, I: Blocking](function: def() raises X thin -> R) -> I.Blocked[_NativeThunk[R, X, def() raises X thin -> R, True]] where I.BlockingCompatible[_NativeThunk[R, X, def() raises X thin -> R, True]]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.cancel": {
    "kind": "function",
@@ -9143,7 +9143,7 @@
      "signature": "def cancel[I: Spawn, T: Movable & Deinitable](fiber: I.Handle[T]) -> I.Stopped:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.canceled": {
    "kind": "function",
@@ -9177,7 +9177,7 @@
      "signature": "def cede[I: Spawn]() -> I.Ceded:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.censor": {
    "kind": "function",
@@ -9205,7 +9205,7 @@
      "signature": "def complete_deferred[T: Copyable & Deinitable, //, I: Concurrent](deferred: I.DeferredHandle[T], var value: T) -> I.DeferredCompleted:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.defer": {
    "kind": "function",
@@ -9215,7 +9215,7 @@
      "signature": "def defer[F: ThunkContract & Movable & Deinitable, //, I: Defer](var factory: F) -> I.Deferred[F] where I.DeferCompatible[F]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.delay": {
    "kind": "function",
@@ -9247,7 +9247,7 @@
      "signature": "def delay_by[V: Movable & Deinitable, //, I: Temporal](var program: V, duration: Duration) -> I.DelayedBy[V] where I.TemporalCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.eval_on": {
    "kind": "function",
@@ -9257,7 +9257,7 @@
      "signature": "def eval_on[V: Movable & Deinitable, //, I: EvalOn](var program: V, target: I.Context) -> I.EvaluatedOn[V] where I.EvalOnCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.eval_resource": {
    "kind": "function",
@@ -9277,7 +9277,7 @@
      "signature": "def execution_context[I: EvalOn]() -> I.CurrentContext:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.fold_outcome": {
    "kind": "function",
@@ -9339,7 +9339,7 @@
      "signature": "def get_deferred[I: Concurrent, T: Copyable & Deinitable](deferred: I.DeferredHandle[T]) -> I.DeferredRead[T]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.get_ref": {
    "kind": "function",
@@ -9349,7 +9349,7 @@
      "signature": "def get_ref[I: Concurrent, T: Copyable & Deinitable](cell: I.RefHandle[T]) -> I.RefRead[T]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.guarantee": {
    "kind": "function",
@@ -9461,7 +9461,7 @@
      "signature": "def interruptible[P: AnyType, R: Movable & Deinitable, X: Movable & Deinitable, //, I: Blocking](function: def(P) raises X thin -> R) -> I.Interrupted[_NativeBorrow[P, R, X, def(P) raises X thin -> R, True]] where I.InterruptibleCompatible[_NativeBorrow[P, R, X, def(P) raises X thin -> R, True]]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.join": {
    "kind": "function",
@@ -9471,7 +9471,7 @@
      "signature": "def join[I: Spawn, T: Movable & Deinitable](var fiber: I.Handle[T]) -> I.Joined[T]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.lift": {
    "kind": "function",
@@ -9529,7 +9529,7 @@
      "signature": "def make_deferred[I: Concurrent, T: Copyable & Deinitable]() -> I.DeferredMade[T]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.make_ref": {
    "kind": "function",
@@ -9539,7 +9539,7 @@
      "signature": "def make_ref[T: Movable & Deinitable, //, I: Concurrent](var value: T) -> I.RefMade[T]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.modify": {
    "kind": "function",
@@ -9571,7 +9571,7 @@
      "signature": "def modify_ref[T: Movable & Deinitable, //, I: Concurrent, A: Movable & Deinitable](cell: I.RefHandle[T], function: def(var _NativeOwnedArg[T]) thin -> Tuple[T, A] ) -> I.RefModified[T, A, NativeUnary[T, Tuple[T, A], Never, def(var _NativeOwnedArg[T]) thin -> Tuple[T, A], False]] where I.ModifyCompatible[T, A, NativeUnary[T, Tuple[T, A], Never, def(var _NativeOwnedArg[T]) thin -> Tuple[T, A], False]]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.monotonic": {
    "kind": "function",
@@ -9581,7 +9581,7 @@
      "signature": "def monotonic[I: Timing]() -> I.Monotonic:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.never": {
    "kind": "function",
@@ -9591,7 +9591,7 @@
      "signature": "def never[I: Spawn, A: Movable & Deinitable]() -> I.Forever[A]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.on_cancel": {
    "kind": "function",
@@ -9635,7 +9635,7 @@
      "signature": "def raise_error[I: Raise, A: Movable & Deinitable](var error: I.Error) -> I.Raised[A]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.real_time": {
    "kind": "function",
@@ -9645,7 +9645,7 @@
      "signature": "def real_time[I: Timing]() -> I.RealTime:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.resource": {
    "kind": "function",
@@ -9943,7 +9943,7 @@
      "signature": "def set_ref[T: Movable & Deinitable, //, I: Concurrent](cell: I.RefHandle[T], var value: T) -> I.RefWritten:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.sleep": {
    "kind": "function",
@@ -9953,7 +9953,7 @@
      "signature": "def sleep[I: Temporal](duration: Duration) -> I.Slept:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.sleep_io": {
    "kind": "function",
@@ -9973,7 +9973,7 @@
      "signature": "def start[V: Movable & Deinitable, //, I: Spawn](var program: V) -> I.Started[V] where I.StartCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.start_on": {
    "kind": "function",
@@ -9983,7 +9983,7 @@
      "signature": "def start_on[V: Movable & Deinitable, //, I: EvalOn](var program: V, target: I.Context) -> I.StartedOn[V] where I.EvalOnCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.tell": {
    "kind": "function",
@@ -10007,7 +10007,7 @@
      "signature": "def timed[V: Movable & Deinitable, //, I: Timing](var program: V) -> I.Timed[V] where I.TimedCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.timeout": {
    "kind": "function",
@@ -10017,7 +10017,7 @@
      "signature": "def timeout[V: Movable & Deinitable, //, I: Temporal](var program: V, duration: Duration, var error: I.Error) -> I.TimedOut[V] where I.TemporalCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.timeout_after": {
    "kind": "function",
@@ -10027,7 +10027,7 @@
      "signature": "def timeout_after[V: Movable & Deinitable, //, I: Temporal](var program: V, duration: Duration, var fallback: V) -> I.TimedOut[V] where I.TemporalCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.timeout_to": {
    "kind": "function",
@@ -10037,7 +10037,7 @@
      "signature": "def timeout_to[V: Movable & Deinitable, //, I: Temporal](var program: V, duration: Duration, var fallback: V) -> I.TimedOut[V] where I.TemporalCompatible[V]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.uncancelable": {
    "kind": "function",
@@ -10093,7 +10093,7 @@
      "signature": "def update_ref[T: Movable & Deinitable, //, I: Concurrent](cell: I.RefHandle[T], function: def(var _NativeOwnedArg[T]) thin -> T ) -> I.RefUpdated[T, NativeUnary[T, T, Never, def(var _NativeOwnedArg[T]) thin -> T, False]] where I.UpdateCompatible[T, NativeUnary[T, T, Never, def(var _NativeOwnedArg[T]) thin -> T, False]]:"
     }
    ],
-   "provider": "effects/capabilities"
+   "provider": "effects/async_capabilities"
   },
   "effects.use_resource": {
    "kind": "function",

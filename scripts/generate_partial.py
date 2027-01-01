@@ -6,8 +6,9 @@ fixed-arity callable signatures and keep their existing inference parameters.
 """
 
 from pathlib import Path
+import sys
 
-from generate_plain_overloads import splice_source
+from fp_tools.codegen import run_generator_cli, splice_source
 from native_signatures import MD, argument
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,6 +183,9 @@ def source():
     return text
 
 
+def targets():
+    return ((OUTPUT, source()),)
+
+
 if __name__ == "__main__":
-    OUTPUT.write_text(source())
-    print(f"wrote {OUTPUT.relative_to(ROOT)}")
+    sys.exit(run_generator_cli(__doc__, targets, script_name="scripts/generate_partial.py"))

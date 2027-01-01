@@ -7,7 +7,8 @@ from fp.callables._binding import _OwnedUnary
 from fp.callables.native import NativeUnary, _Unary, _RaisingUnary
 from fp._internal.errors import _ErrorCompatible
 from fp.data import Result, Err
-from .protocols import ReaderAction, Defer, Raise, Cancel, Timing, Blocking
+from .protocols import ReaderAction
+from .async_protocols import Defer, Raise, Cancel, Timing, Blocking
 from fp.callables.protocols import BorrowCallContract
 from fp.callables._receiver import _OnceBorrowAvailable
 from ._interruption import Interruption, _LendInterruption

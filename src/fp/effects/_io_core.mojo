@@ -13,7 +13,8 @@ from fp.callables._binding import _OwnedThunk
 from fp.callables.native import _NativeThunk, _Thunk, _RaisingThunk, _NativeBorrow, _Borrowing, _RaisingBorrowing
 from fp.data import Result, Ok, Err
 from fp._internal.errors import _ErrorCompatible
-from .protocols import ReaderAction, Defer, Cancel
+from .protocols import ReaderAction
+from .async_protocols import Defer, Cancel
 from .reader import ReaderT, _LocalIndependent
 from .layers import ResultT
 from .outcomes import EffectFailure, Outcome, _capture, _finish
@@ -150,6 +151,34 @@ def _park_interruptibly(token: CancellationToken, poller: Optional[Pointer[_Poll
     if failure:
         raise failure.take()
     return ready
+
+
+def _park_on_signal(signal: _Signal, revision: UInt64, token: Optional[CancellationToken] = None):
+    """Block until `signal` advances past `revision` or `token` is canceled.
+
+    Subscribes a `_Poller` wake hook under each signal's lock so wakes arrive
+    immediately without 1 ms polling. Falls back to a short sleep if the OS
+    cannot allocate a poller (for example, under EMFILE).
+    """
+    if signal.revision() != revision:
+        return
+    if token and token.value().requested():
+        return
+    try:
+        var poller = _Poller()
+        var hook = poller.wake_hook()
+        var on_signal = signal._subscribe_hook(revision, hook)
+        var on_cancel = Optional[_Subscription]()
+        if token:
+            on_cancel = Optional(token.value()._wake_on_cancel(hook))
+        if signal.revision() == revision and not (token and token.value().requested()):
+            _ = poller.poll(None)
+        # Unsubscribe before dropping the poller so hooks never fire afterward.
+        _ = on_cancel^
+        _ = on_signal^
+        _ = poller^
+    except:
+        sleep(0.001)
 
 
 trait _IOContextType:

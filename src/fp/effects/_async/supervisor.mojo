@@ -24,7 +24,8 @@ from fp.callables.native import NativeUnary, _NativeOwnedArg
 from fp.effects import IOContext, CancellationToken
 from .kernel import Machine, Step, Wait
 from .fibers import _FiberRecord, _Scope as _FiberScope, _unit, _CLOSE_KEEP
-from .engine import IO, Fiber, _Program, _Head, _DEFER, _Binds, _loop_at, _RunLoop
+from .trampoline import _Program, _Head, _DEFER, _loop_at, _RunLoop
+from .engine import IO, Fiber, _Binds
 from fp._internal.thread_safety import ThreadTransferable, _RootBound
 
 

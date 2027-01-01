@@ -15,6 +15,11 @@ per-stage check, which names the stage and both types.
 import argparse
 import sys
 
+from fp_tools.codegen import (
+    splice_source as _splice_source,
+    spliced as _spliced,
+    sync_targets,
+)
 from fp_tools.runtime import ROOT
 import generate_combinator_syntax as combinator_syntax
 import generate_iterator_syntax as iterator_syntax
@@ -415,13 +420,11 @@ def match_overloads():
 
 
 def spliced(path, text, start_marker=START, end_marker=END, header=HEADER):
-    return splice_source(path.read_text(), text, start_marker, end_marker, header)
+    return _spliced(path, text, start_marker, end_marker, header)
 
 
 def splice_source(source, text, start_marker=START, end_marker=END, header=HEADER):
-    start = source.index(start_marker)
-    end = source.index(end_marker, start) + len(end_marker)
-    return source[:start] + start_marker + header + text + end_marker + source[end:]
+    return _splice_source(source, text, start_marker, end_marker, header)
 
 
 def pipeline_source(path):
@@ -626,12 +629,9 @@ def products_source(path):
     return source
 
 
-def main():
+def targets():
     import generate_sequencing_syntax as sequencing_syntax
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true', help='Fail if the sources differ from the generator')
-    args = parser.parse_args()
-    stale = []
+    out = []
     for name, expected_of in (
         ('functions/pipeline.mojo', pipeline_source),
         ('callables/_nary.mojo', lambda path: nary_syntax.native()),
@@ -671,15 +671,32 @@ def main():
             indent = '' if effect_mode in ('free', 'conditional') else '    '
             expected = splice_source(expected, effect_syntax.methods(effect_mode), indent+effect_syntax.START, indent+effect_syntax.END, indent+effect_syntax.HEADER)
         expected = value_first.rewrite_defs(expected)[0]
-        if path.read_text() != expected:
-            stale.append(str(path.relative_to(ROOT)))
-            if not args.check:
-                path.write_text(expected)
-    if args.check and stale:
-        print('Out of date with scripts/generate_plain_overloads.py:', ', '.join(stale))
-        return 1
-    print('checked' if args.check else 'updated' if stale else 'unchanged', ', '.join(stale))
-    return 0
+        out.append((path, expected))
+    return out
+
+
+def all_targets():
+    import generate_capture
+    import generate_context
+    import generate_native_conventions
+    import generate_partial
+    return (
+        *targets(),
+        *generate_native_conventions.targets(),
+        *generate_capture.targets(),
+        *generate_partial.targets(),
+        *generate_context.targets(),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='Fail if the sources differ from the generator')
+    parser.add_argument('--all', action='store_true', help='Also check or regenerate native conventions, capture, partial and context')
+    args = parser.parse_args()
+    planned = all_targets() if args.all else targets()
+    code, _ = sync_targets(planned, check=args.check, script_name='scripts/generate_plain_overloads.py')
+    return code
 
 
 if __name__ == '__main__':

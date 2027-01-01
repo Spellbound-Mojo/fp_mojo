@@ -8,6 +8,9 @@ The generator enumerates those shapes; it never generates Result handling.
 from itertools import product
 from pathlib import Path
 import re
+import sys
+
+from fp_tools.codegen import run_generator_cli
 
 from generate_nary_syntax import MAX as MAX_OWNED
 from native_signatures import (
@@ -480,7 +483,12 @@ def document(text):
     return before + root + "struct _Stateful[" + tail
 
 
+def targets():
+    return (
+        (OUTPUT, source()),
+        (ARGUMENT_OUTPUT, arguments_source()),
+    )
+
+
 if __name__ == "__main__":
-    OUTPUT.write_text(source())
-    ARGUMENT_OUTPUT.write_text(arguments_source())
-    print(f"wrote {OUTPUT.relative_to(ROOT)} and {ARGUMENT_OUTPUT.relative_to(ROOT)}")
+    sys.exit(run_generator_cli(__doc__, targets, script_name="scripts/generate_capture.py"))

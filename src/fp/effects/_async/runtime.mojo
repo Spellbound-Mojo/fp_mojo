@@ -47,13 +47,13 @@ from std.atomic import Atomic
 from std.memory import ArcPointer
 from std.builtin.rebind import rebind_var
 from std.os import abort
-from std.time import sleep
 from fp._internal.cells import _Cell, _lock_metadata
 from fp._internal.erased import _Erased
 from fp._internal.os import OSError
 from fp._internal.thread_safety import ThreadTransferable
-from fp._internal.waking import _Clock, _Scheduler
+from fp._internal.waking import Signal, _Clock, _Scheduler
 from fp.effects import CancellationToken, Outcome
+from fp.effects._io_core import _park_on_signal
 from .fibers import FiberInfo, _append_fiber_infos
 from .profile import Profile
 from .kernel import IORuntimeConfig, Machine, Driver as _Driver, _drive
@@ -89,6 +89,7 @@ struct _RuntimeCore(Movable):
     var profile: Profile
     var pool: Optional[ArcPointer[_Pool]]
     var roots: ArcPointer[_Cell[_Roots]]
+    var drained: Signal
     # A current-thread runtime's threads for `eval_on` regions: the configured
     # blocking pool, or a private one, which starts no thread until a region.
     var regions: Optional[BlockingPool]
@@ -96,6 +97,7 @@ struct _RuntimeCore(Movable):
     def __init__(out self, config: IORuntimeConfig) raises OSError:
         self.config = config.copy()
         self.roots = ArcPointer(_Cell(Atomic(UInt8(0)), Optional(_Roots())))
+        self.drained = Signal()
         self.pool = None
         self.regions = None
         # Resolved once: the default reads the processor count (`Profile._concrete`).
@@ -140,12 +142,13 @@ struct _RuntimeCore(Movable):
         for root in self.live():
             root.token.cancel()
         while True:
+            var rev = self.drained.revision()
             var `guard` = _lock_metadata(self.roots)
             var remaining = len(`guard`.cell[].slot.value().live)
             _ = `guard`^
             if remaining == 0:
                 return
-            sleep(0.001)
+            _park_on_signal(self.drained, rev)
 
     def register(self, scheduler: ArcPointer[_Scheduler], token: CancellationToken) -> Int:
         """Add a live root; returns its number."""
@@ -160,13 +163,17 @@ struct _RuntimeCore(Movable):
     def unregister(self, number: Int):
         """Remove a root that completed; its entry is dropped outside the lock."""
         var removed: Optional[_LiveRoot] = None
+        var empty = False
         var `guard` = _lock_metadata(self.roots)
         ref live = `guard`.cell[].slot.value().live
         for i in range(len(live)):
             if live[i].number == number:
                 removed = Optional(live.pop(i))
+                empty = len(live) == 0
                 break
         _ = `guard`^
+        if empty:
+            self.drained.notify()
         _ = removed^
 
     def live(self) -> List[_LiveRoot]:

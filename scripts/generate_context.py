@@ -1,13 +1,14 @@
 """Generate selected-context admission; operation owners retain execution."""
 
 from pathlib import Path
+import sys
 from itertools import product
+from fp_tools.codegen import run_generator_cli, splice_source
 from native_signatures import admissions, callback as described_callback
 from native_signatures import MD, canonical_monoid, canonical_effect_monoid, defaulted, callable_metadata, Operand, variants, argument as native_argument, callable_protocol, native_adapter
 import re
 from api_docs import parse_signature
 from operation_specs import RESULT_OPERATIONS, RESULT_TERMINALS, ERROR_OPERATIONS, error_operations
-from generate_plain_overloads import splice_source
 from generate_nary_syntax import MAX
 from operation_specs import TERMINALS, TRAVERSALS, SEQUENCING, EFFECT_REDUCTIONS, EffectChoice
 
@@ -1571,6 +1572,9 @@ def source(path=OUTPUT):
     return documented(value)
 
 
+def targets():
+    return ((OUTPUT, source()),)
+
+
 if __name__ == "__main__":
-    OUTPUT.write_text(source())
-    print(f"wrote {OUTPUT.relative_to(ROOT)}")
+    sys.exit(run_generator_cli(__doc__, targets, script_name="scripts/generate_context.py"))

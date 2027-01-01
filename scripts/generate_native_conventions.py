@@ -1,6 +1,9 @@
 """Generate native signature boundaries; existing owners retain storage and effects."""
 
 from pathlib import Path
+import sys
+
+from fp_tools.codegen import run_generator_cli, splice_source
 
 from native_signatures import (
     admissions,
@@ -420,71 +423,59 @@ def bounded_overloads():
 
 def parallel_source(text=None):
     text = PARALLEL_OUTPUT.read_text() if text is None else text
-    before, remaining = text.split(PARALLEL_START, 1)
-    _, after = remaining.split(PARALLEL_END, 1)
-    return before + PARALLEL_START + algebra_overloads(PARALLEL_OPERATIONS, PARALLEL_TARGETS) + bounded_overloads() + PARALLEL_END + after
+    return splice_source(
+        text,
+        algebra_overloads(PARALLEL_OPERATIONS, PARALLEL_TARGETS) + bounded_overloads(),
+        PARALLEL_START,
+        PARALLEL_END,
+    )
 
 
 def algebra_source(text=None):
     text = ALGEBRA_OUTPUT.read_text() if text is None else text
-    before, remaining = text.split(ALGEBRA_START, 1)
-    _, after = remaining.split(ALGEBRA_END, 1)
-    return before + ALGEBRA_START + algebra_overloads() + ALGEBRA_END + after
+    return splice_source(text, algebra_overloads(), ALGEBRA_START, ALGEBRA_END)
 
 
 def projection_source(text=None):
     text = PROJECTION_OUTPUT.read_text() if text is None else text
-    before, remaining = text.split(PROJECTION_START, 1)
-    _, after = remaining.split(PROJECTION_END, 1)
-    return before + PROJECTION_START + projection_pointers() + PROJECTION_END + after
+    return splice_source(text, projection_pointers(), PROJECTION_START, PROJECTION_END)
 
 
 def scoped_source(text=None):
     text = SCOPED_OUTPUT.read_text() if text is None else text
-    before, remaining = text.split(SCOPED_START, 1)
-    _, after = remaining.split(SCOPED_END, 1)
-    return before + SCOPED_START + scoped_pointers() + SCOPED_END + after
+    return splice_source(text, scoped_pointers(), SCOPED_START, SCOPED_END)
 
 
 def resource_source(text=None):
     text = RESOURCE_OUTPUT.read_text() if text is None else text
-    before, remaining = text.split(RESOURCE_START, 1)
-    _, after = remaining.split(RESOURCE_END, 1)
-    return before + RESOURCE_START + resource_callbacks() + RESOURCE_END + after
+    return splice_source(text, resource_callbacks(), RESOURCE_START, RESOURCE_END)
 
 
 def source(text=None):
     text = OUTPUT.read_text() if text is None else text
     for name in NATIVE_INVOCATIONS:
         start, end = markers(name)
-        before, remaining = text.split(start, 1)
-        _, after = remaining.split(end, 1)
-        text = before + start + body(name) + end + after
-    before, remaining = text.split(ADAPTER_START, 1)
-    _, after = remaining.split(ADAPTER_END, 1)
-    text = before + ADAPTER_START + unary_factories() + ADAPTER_END + after
-    before, remaining = text.split(BINARY_START, 1)
-    _, after = remaining.split(BINARY_END, 1)
-    text = before + BINARY_START + pointer_factories("binary", ["A", "B"], "as_binary", owner="NativeBinary") + BINARY_END + after
-    before, remaining = text.split(CAPTURE_START, 1)
-    _, after = remaining.split(CAPTURE_END, 1)
-    text = before + CAPTURE_START + capture_methods('binary') + CAPTURE_END + after
-    before, remaining = text.split(BORROW_CAPTURE_START, 1)
-    _, after = remaining.split(BORROW_CAPTURE_END, 1)
-    text = before + BORROW_CAPTURE_START + capture_methods('borrow') + borrow_capture_pointers() + BORROW_CAPTURE_END + after
+        text = splice_source(text, body(name), start, end)
+    for start, end, rendered in (
+        (ADAPTER_START, ADAPTER_END, unary_factories()),
+        (BINARY_START, BINARY_END, pointer_factories("binary", ["A", "B"], "as_binary", owner="NativeBinary")),
+        (CAPTURE_START, CAPTURE_END, capture_methods('binary')),
+        (BORROW_CAPTURE_START, BORROW_CAPTURE_END, capture_methods('borrow') + borrow_capture_pointers()),
+    ):
+        text = splice_source(text, rendered, start, end)
     return text.rstrip() + "\n"
 
 
+def targets():
+    return (
+        (OUTPUT, source()),
+        (RESOURCE_OUTPUT, resource_source()),
+        (PROJECTION_OUTPUT, projection_source()),
+        (SCOPED_OUTPUT, scoped_source()),
+        (ALGEBRA_OUTPUT, algebra_source()),
+        (PARALLEL_OUTPUT, parallel_source()),
+    )
+
+
 if __name__ == "__main__":
-    OUTPUT.write_text(source())
-    print(f"wrote {OUTPUT.relative_to(ROOT)}")
-    RESOURCE_OUTPUT.write_text(resource_source())
-    print(f"wrote {RESOURCE_OUTPUT.relative_to(ROOT)}")
-    PROJECTION_OUTPUT.write_text(projection_source())
-    print(f"wrote {PROJECTION_OUTPUT.relative_to(ROOT)}")
-    SCOPED_OUTPUT.write_text(scoped_source())
-    print(f"wrote {SCOPED_OUTPUT.relative_to(ROOT)}")
-    ALGEBRA_OUTPUT.write_text(algebra_source())
-    print(f"wrote {ALGEBRA_OUTPUT.relative_to(ROOT)}")
-    PARALLEL_OUTPUT.write_text(parallel_source())
-    print(f"wrote {PARALLEL_OUTPUT.relative_to(ROOT)}")
+    sys.exit(run_generator_cli(__doc__, targets, script_name="scripts/generate_native_conventions.py"))
