@@ -63,6 +63,8 @@ struct _RetainOptional[T: Movable & Deinitable, stop_on_present: Bool](_Accumula
         return not Self.stop_on_present or not acc
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
+        if not Self.live(acc):
+            return acc^
         return item^
 
 
