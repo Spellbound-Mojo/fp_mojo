@@ -27,7 +27,7 @@ def checked() raises Fault -> List[Int]:
     except error: code = error.code
     out.append(code)
     # Terminal folds accept a thin raising step directly.
-    out.append(pipeline(List[Int]([1, 2, 3])).fold_left(total, 0).get())
+    out.append(pipeline(List[Int]([1, 2, 3])).fold_left(0, total).get())
     # A selected error still governs: the same error joins.
     out.append(pipeline(String("ab")).raising[Fault]().then(parse).get())
     return out^
@@ -38,7 +38,7 @@ def main() raises:
     except error: code = error.code
     assert_equal(code, 33)
     code = 0
-    try: _ = pipeline(List[Int]([1, -4])).fold_left(total, 0).get()
+    try: _ = pipeline(List[Int]([1, -4])).fold_left(0, total).get()
     except error: code = error.code
     assert_equal(code, 4)
     var results: List[Int]

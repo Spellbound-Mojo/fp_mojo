@@ -7,4 +7,4 @@ struct Callback(OnceBinary):
     comptime Out = Int
     def __init__(out self): pass
     def call_once(deinit self, var first: Int, var second: Int) -> Int: return first
-def main(): _ = iterated(range(2)).scan_left(Callback(), 0)
+def main(): _ = iterated(range(2)).scan_left(0, Callback())

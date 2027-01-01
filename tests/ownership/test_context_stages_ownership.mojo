@@ -29,7 +29,7 @@ def cleanup(drops: ArcPointer[Int]):
         acc.value += item.value
         return acc^
     try:
-        _ = pipeline(items^).raising[ContextStagesCleanupFailure]().fold_left(fail, ContextStagesToken(0, drops)).get()
+        _ = pipeline(items^).raising[ContextStagesCleanupFailure]().fold_left(ContextStagesToken(0, drops), fail).get()
     except _: pass
 
 def captured(drops: ArcPointer[Int]) raises:
@@ -37,7 +37,7 @@ def captured(drops: ArcPointer[Int]) raises:
     def step(var acc: Int, var x: Int) {var state^} -> Int:
         state.value += 1
         return acc + state.value * x
-    var result = pipeline(List[Int]([1, 1, 1])).fold_left(step, 0).get()
+    var result = pipeline(List[Int]([1, 1, 1])).fold_left(0, step).get()
     assert_equal(result, 6)
     assert_equal(step(0, 1), 4)
     assert_equal(drops[], 0)
@@ -50,7 +50,7 @@ def origins(owner: List[Int]) raises:
     var result = pipeline(1).then(select).get()
     assert_equal(Pointer(to=result[0]) == Pointer(to=owner[0]), True)
     def keep(var acc: View, var x: Int) -> View: return acc
-    var folded = pipeline(List[Int]([1, 2])).fold_left(keep, view).get()
+    var folded = pipeline(List[Int]([1, 2])).fold_left(view, keep).get()
     assert_equal(Pointer(to=folded[1]) == Pointer(to=owner[1]), True)
     def wrap(var x: Int) {view} -> Result[View, String]: return Ok(view)
     var traversed = pipeline(List[Int]([1, 2])).traverse[ResultFamily[String]](wrap).get()

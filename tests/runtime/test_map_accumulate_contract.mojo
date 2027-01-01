@@ -56,7 +56,7 @@ def main() raises:
     assert_equal(calls[],3)
     pulls[]=0
     var stopped=False
-    try: _=iterated(Source(0,4,pulls)).map_accumulate(stop,0)
+    try: _=iterated(Source(0,4,pulls)).map_accumulate(0,stop)
     except error:
         comptime assert type_of(error)==StopIteration
         stopped=True

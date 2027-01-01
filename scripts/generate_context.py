@@ -427,7 +427,7 @@ def methods():
                     }
                 else:
                     cb["params"] += ["//", f"B: {MD}"]
-            args = cb["argument"] + (", var initial: A" if initial else "")
+            args = ("var initial: A, " if initial else "") + cb["argument"]
             params = ([f"A: {MD}"] if initial else []) + cb["params"]
             build = cb["build"]
             entry = f"_context_{name}" + ("[B=B]" if name == "fold_until" else "")
@@ -472,7 +472,7 @@ def methods():
                 if name == "fold_until": params += [f"B: {MD}"]
                 params += cb["params"]
                 entry = "_context_" + name + ("[B=B]" if name == "fold_until" else "")
-                emit(name, cb, params, cb["argument"] + ", var initial: A", result, cb["error"],
+                emit(name, cb, params, "var initial: A, " + cb["argument"], result, cb["error"],
                      f"_NativeFamily[{result}]", cb["conditions"],
                      f"{entry}({FOLD.value}, initial^, {cb['build']})",
                      "Consume the source in order through the canonical terminal fold.")

@@ -107,7 +107,7 @@ def snapshots[path: Route, shift: Int = 0](n: Int, seed: Int) -> Int:
             total += state
         return total
     else:
-        return consume[path](iterated(range(n)).map(mix).scan_left(advance[shift], seed))
+        return consume[path](iterated(range(n)).map(mix).scan_left(seed, advance[shift]))
 
 
 @no_inline
@@ -133,9 +133,9 @@ def outputs[path: Route, shift: Int = 0, selection: Selection = .dense](n: Int, 
                     add_output[shift](state, total, i)
         return total
     elif selection == .all:
-        return consume[path](iterated(range(n)).map(mix).scan_map(project[shift], seed))
+        return consume[path](iterated(range(n)).map(mix).scan_map(seed, project[shift]))
     else:
-        var scan = iterated(range(n)).filter(accept).map(mix).scan_map(project[shift], seed)
+        var scan = iterated(range(n)).filter(accept).map(mix).scan_map(seed, project[shift])
         return consume[path](scan^)
 
 
@@ -149,7 +149,7 @@ def window[library: Bool](n: Int, seed: Int) -> Int:
         return i < stop
     comptime if library:
         var items = iterated(range(n)).drop_while(early).take_while(inside)
-        return items^.map(mix).scan_map(project[0], seed).sum()
+        return items^.map(mix).scan_map(seed, project[0]).sum()
     else:
         var total = 0
         var state = seed

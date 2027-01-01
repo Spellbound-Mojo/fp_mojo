@@ -105108,16 +105108,16 @@
       "args": [
        {
         "convention": "var",
-        "description": "The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.",
-        "name": "step",
-        "type": "C",
+        "description": "The initial accumulator, consumed.",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "The initial accumulator, consumed.",
-        "name": "initial",
-        "type": "A",
+        "description": "The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -105145,23 +105145,23 @@
        "doc": "The pipeline containing the operation result, retaining its selected native error.",
        "type": "Pipeline[_NativeFamily[A], A, Self.E]"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable](deinit self, var step: C, var initial: A) raises C.Error -> Pipeline[_NativeFamily[A], A, Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == A",
+      "signature": "def fold_left[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: C) raises C.Error -> Pipeline[_NativeFamily[A], A, Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == A",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "C",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -105203,23 +105203,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, Self.E]"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where R == A",
+      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where R == A",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "C",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -105261,23 +105261,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, Self.E]"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> R](deinit self, ref[o] step: C, var initial: A) raises Self.E -> Pipeline[_NativeFamily[A], A, Self.E] where R == A",
+      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> R](deinit self, var initial: A, ref[o] step: C) raises Self.E -> Pipeline[_NativeFamily[A], A, Self.E] where R == A",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "C",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -105319,23 +105319,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, Self.E]"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> R](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where Self.E != Never and R == A",
+      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> R](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where Self.E != Never and R == A",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A",
         "variadic": false
        }
       ],
@@ -105356,23 +105356,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, Self.E]"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where not conforms_to(A, RegisterPassable)",
+      "signature": "def fold_left[A: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where not conforms_to(A, RegisterPassable)",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A",
         "variadic": false
        }
       ],
@@ -105393,23 +105393,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, Self.E]"
       },
-      "signature": "def fold_left[A: RegisterPassable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E]",
+      "signature": "def fold_left[A: RegisterPassable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E]",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A",
         "variadic": false
        }
       ],
@@ -105437,23 +105437,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]]"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, var initial: A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable)",
+      "signature": "def fold_left[A: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable)",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A",
         "variadic": false
        }
       ],
@@ -105481,7 +105481,7 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]]"
       },
-      "signature": "def fold_left[A: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, var initial: A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]",
+      "signature": "def fold_left[A: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]",
       "summary": "Consume the source in order through the canonical terminal fold."
      }
     ],
@@ -109968,16 +109968,16 @@
       "args": [
        {
         "convention": "var",
-        "description": "The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.",
-        "name": "step",
-        "type": "C",
+        "description": "The initial accumulator, consumed.",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "The initial accumulator, consumed.",
-        "name": "initial",
-        "type": "A",
+        "description": "The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -110012,23 +110012,23 @@
        "doc": "The pipeline containing the operation result, retaining its selected native error.",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable, //, B: Movable & Deinitable](deinit self, var step: C, var initial: A) raises C.Error -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == ControlFlow[B, A]",
+      "signature": "def fold_until[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable, //, B: Movable & Deinitable](deinit self, var initial: A, var step: C) raises C.Error -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == ControlFlow[B, A]",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "C",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -110070,23 +110070,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "C",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -110128,23 +110128,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Self.E -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Self.E -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "C",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "C",
         "variadic": false
        }
       ],
@@ -110186,23 +110186,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where Self.E != Never and ControlFlow[B, A] == ControlFlow[B, A]",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where Self.E != Never and ControlFlow[B, A] == ControlFlow[B, A]",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]",
         "variadic": false
        }
       ],
@@ -110230,23 +110230,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where not conforms_to(A, RegisterPassable)",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where not conforms_to(A, RegisterPassable)",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]",
         "variadic": false
        }
       ],
@@ -110274,23 +110274,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]"
       },
-      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]",
+      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]",
         "variadic": false
        }
       ],
@@ -110325,23 +110325,23 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], var initial: A) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable)",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable)",
       "summary": "Consume the source in order through the canonical terminal fold."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]",
         "variadic": false
        }
       ],
@@ -110376,7 +110376,7 @@
        "doc": "",
        "type": "Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]]"
       },
-      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], var initial: A) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]",
+      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]",
       "summary": "Consume the source in order through the canonical terminal fold."
      }
     ],
@@ -224816,22 +224816,29 @@
       "args": [
        {
         "convention": "var",
-        "description": "The callback, consumed; calls follow the operation's evaluation order.",
-        "name": "function",
-        "type": "F",
+        "description": "The initial accumulator, consumed.",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "The initial accumulator, consumed.",
-        "name": "initial",
-        "type": "F.First",
+        "description": "The callback, consumed; calls follow the operation's evaluation order.",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
       "description": "",
       "error": "_EntryError[Z, FoldContract[G, Self.I, F].Error]",
       "parameters": [
+       {
+        "description": "The callback input type, including its native origins.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
        {
         "description": "The callback type, retaining its receiver, captures and error contract.",
         "inferred": true,
@@ -224860,23 +224867,23 @@
        "doc": "The target effect containing the final accumulator; empty input lifts the initial value.",
        "type": "FoldContract[G, Self.I, F].Out"
       },
-      "signature": "def fold_effect[F: BinaryContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[F.Out] if conforms_to(_SourceFamily[F.Out], Monad) else _UnrecognizedCarrier, Monad], Z: AnyType = _InferError](deinit self, var function: F, var initial: F.First) raises _EntryError[Z, FoldContract[G, Self.I, F].Error] -> FoldContract[G, Self.I, F].Out where FoldContract[G, Self.I, F].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, F].Error], FoldContract[G, Self.I, F].Error]",
+      "signature": "def fold_effect[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[F.Out] if conforms_to(_SourceFamily[F.Out], Monad) else _UnrecognizedCarrier, Monad], Z: AnyType = _InferError](deinit self, var initial: A, var function: F) raises _EntryError[Z, FoldContract[G, Self.I, F].Error] -> FoldContract[G, Self.I, F].Out where F.First == A and FoldContract[G, Self.I, F].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, F].Error], FoldContract[G, Self.I, F].Error]",
       "summary": "Fold in order with an effectful accumulator step; empty input returns the initial value in the effect."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -224939,23 +224946,23 @@
        "doc": "",
        "type": "FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out"
       },
-      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], F: def(var A, var B) -> R = def(var A, var B) -> R, Z: AnyType = _InferError](deinit self, ref[o] function: F, var initial: A) raises _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]",
+      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], F: def(var A, var B) -> R = def(var A, var B) -> R, Z: AnyType = _InferError](deinit self, var initial: A, ref[o] function: F) raises _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]",
       "summary": "Fold in order with an effectful accumulator step; empty input returns the initial value in the effect."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225025,7 +225032,7 @@
        "doc": "",
        "type": "FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out"
       },
-      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], X: Movable & Deinitable = Never, F: def(var A, var B) raises X -> R = def(var A, var B) raises X -> R, Z: AnyType = _InferError](deinit self, ref[o] function: F, var initial: A) raises _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error]",
+      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], X: Movable & Deinitable = Never, F: def(var A, var B) raises X -> R = def(var A, var B) raises X -> R, Z: AnyType = _InferError](deinit self, var initial: A, ref[o] function: F) raises _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error]",
       "summary": "Fold in order with an effectful accumulator step; empty input returns the initial value in the effect."
      }
     ],
@@ -225035,15 +225042,15 @@
        {
         "convention": "var",
         "description": "",
-        "name": "step",
-        "type": "F",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
         "description": "",
-        "name": "initial",
-        "type": "A",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225071,23 +225078,23 @@
        "doc": "",
        "type": "A"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]",
+      "signature": "def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]",
       "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "The step, borrowed for the duration of the fold.",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "The initial accumulator, consumed.",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The step, borrowed for the duration of the fold.",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225122,23 +225129,23 @@
        "doc": "The final accumulator, moved out.",
        "type": "A"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A](deinit self, step: F, var initial: A) -> A where Self.I.Element == T",
+      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A](deinit self, var initial: A, step: F) -> A where Self.I.Element == T",
       "summary": "Consume elements in order into an accumulator."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225180,23 +225187,23 @@
        "doc": "",
        "type": "A"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, E: AnyType, //, F: def(var A, var T) raises E -> A](deinit self, step: F, var initial: A) raises E -> A where Self.I.Element == T",
+      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, E: AnyType, //, F: def(var A, var T) raises E -> A](deinit self, var initial: A, step: F) raises E -> A where Self.I.Element == T",
       "summary": "Fold with a raising step, propagating its exact error type."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "A non-raising step consuming the accumulator and the next element.",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "The starting accumulator, returned unchanged for empty input.",
         "name": "initial",
         "type": "Self.Element",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "A non-raising step consuming the accumulator and the next element.",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225217,23 +225224,23 @@
        "doc": "The final accumulator.",
        "type": "Self.Element"
       },
-      "signature": "def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element](deinit self, step: F, var initial: Self.Element) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable)",
+      "signature": "def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element](deinit self, var initial: Self.Element, step: F) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable)",
       "summary": "Infer both step inputs and the result from the element type."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225261,7 +225268,7 @@
        "doc": "",
        "type": "A"
       },
-      "signature": "def fold_left[A: Movable & Deinitable, F: Binary](deinit self, step: F, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A",
+      "signature": "def fold_left[A: Movable & Deinitable, F: Binary](deinit self, var initial: A, step: F) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A",
       "summary": "Fold with a library `Binary` step."
      }
     ],
@@ -225681,15 +225688,15 @@
        {
         "convention": "var",
         "description": "",
-        "name": "step",
-        "type": "F",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
         "description": "",
-        "name": "initial",
-        "type": "A",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225724,23 +225731,23 @@
        "doc": "",
        "type": "ControlFlow[B, A]"
       },
-      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]",
+      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]",
       "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "The step returning `ControlFlow[B, A]`, borrowed.",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "The initial accumulator, consumed.",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The step returning `ControlFlow[B, A]`, borrowed.",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225789,23 +225796,23 @@
        "doc": "The first `Break`, or `Continue` with the final accumulator.",
        "type": "ControlFlow[B, A]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> ControlFlow[Q, A], B: Movable & Deinitable = Q](deinit self, step: F, var initial: A) -> ControlFlow[B, A] where Self.I.Element == T and Q == B",
+      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> ControlFlow[Q, A], B: Movable & Deinitable = Q](deinit self, var initial: A, step: F) -> ControlFlow[B, A] where Self.I.Element == T and Q == B",
       "summary": "Fold until `Break`, or return `Continue` with the final accumulator."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225861,23 +225868,23 @@
        "doc": "",
        "type": "ControlFlow[B, A]"
       },
-      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> ControlFlow[Q, A], B: Movable & Deinitable = Q](deinit self, step: F, var initial: A) raises E -> ControlFlow[B, A] where Self.I.Element == T and Q == B",
+      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> ControlFlow[Q, A], B: Movable & Deinitable = Q](deinit self, var initial: A, step: F) raises E -> ControlFlow[B, A] where Self.I.Element == T and Q == B",
       "summary": "Fold until `Break` with a raising step, preserving its error."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -225912,7 +225919,7 @@
        "doc": "",
        "type": "ControlFlow[B, A]"
       },
-      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: Binary](deinit self, step: F, var initial: A) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A]",
+      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: Binary](deinit self, var initial: A, step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A]",
       "summary": "Fold until `Break` with a library `Binary` step."
      }
     ],
@@ -226417,16 +226424,16 @@
       "args": [
        {
         "convention": "var",
-        "description": "The callback, borrowed or owned according to the selected overload; captures retain their native origins.",
-        "name": "function",
-        "type": "F",
+        "description": "The initial carry, consumed.",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "The initial carry, consumed.",
-        "name": "initial",
-        "type": "A",
+        "description": "The callback, borrowed or owned according to the selected overload; captures retain their native origins.",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -226468,23 +226475,23 @@
        "doc": "A lazy `Tuple` with the ownership, timing and empty-input behavior described above.",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var function: F) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -226533,23 +226540,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] function: F) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "ref[q]",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[q]",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226605,23 +226612,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, ref[q] function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, var initial: A, ref[q] function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226670,23 +226677,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226735,23 +226742,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226800,23 +226807,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226865,23 +226872,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226930,23 +226937,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -226995,23 +227002,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) thin -> R",
         "variadic": false
        }
       ],
@@ -227060,23 +227067,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "initial",
+        "type": "A",
+        "variadic": false
+       },
        {
         "convention": "ref[q]",
         "description": "",
         "name": "function",
         "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "",
-        "name": "initial",
-        "type": "A",
         "variadic": false
        }
       ],
@@ -227139,23 +227146,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, ref[q] function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, var initial: A, ref[q] function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227211,23 +227218,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227283,23 +227290,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227355,23 +227362,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227427,23 +227434,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227499,23 +227506,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227571,23 +227578,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "def(var P, var Q) raises E thin -> R",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "def(var P, var Q) raises E thin -> R",
         "variadic": false
        }
       ],
@@ -227643,23 +227650,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "initial",
+        "type": "A",
+        "variadic": false
+       },
        {
         "convention": "",
         "description": "",
         "name": "function",
         "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "",
-        "name": "initial",
-        "type": "A",
         "variadic": false
        }
       ],
@@ -227708,23 +227715,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y]](deinit self, function: F, var initial: A) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R)",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y]](deinit self, var initial: A, function: F) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R)",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -227773,23 +227780,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable]](deinit self, function: F, var initial: A) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R)",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable]](deinit self, var initial: A, function: F) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R)",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -227845,23 +227852,23 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y], E: Movable & Deinitable = Never](deinit self, function: F, var initial: A) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R)",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y], E: Movable & Deinitable = Never](deinit self, var initial: A, function: F) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R)",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      },
      {
       "args": [
        {
-        "convention": "",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -227917,7 +227924,7 @@
        "doc": "",
        "type": "Tuple[A, List[Y]]"
       },
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable], E: Movable & Deinitable = Never](deinit self, function: F, var initial: A) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R)",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable], E: Movable & Deinitable = Never](deinit self, var initial: A, function: F) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R)",
       "summary": "Thread a carry through the remaining source, returning the final carry and collected outputs."
      }
     ],
@@ -229852,17 +229859,17 @@
      {
       "args": [
        {
-        "convention": "",
-        "description": "The non-raising step, stored.",
-        "name": "step",
-        "type": "def(var A, var T) thin -> A",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "The initial accumulator, consumed.",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The non-raising step, stored.",
+        "name": "step",
+        "type": "def(var A, var T) thin -> A",
         "variadic": false
        }
       ],
@@ -229890,7 +229897,7 @@
        "doc": "An `Iter` over the accumulator snapshots.",
        "type": "Iter[ScanIterator[A, T, Self.I]]"
       },
-      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable](deinit self, step: def(var A, var T) thin -> A, var initial: A) -> Iter[ScanIterator[A, T, Self.I]] where Self.I.Element == T",
+      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable](deinit self, var initial: A, step: def(var A, var T) thin -> A) -> Iter[ScanIterator[A, T, Self.I]] where Self.I.Element == T",
       "summary": "Lazily yield the initial accumulator and a copy after each step."
      },
      {
@@ -229898,15 +229905,15 @@
        {
         "convention": "var",
         "description": "",
-        "name": "step",
-        "type": "F",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
         "description": "",
-        "name": "initial",
-        "type": "A",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -229941,7 +229948,7 @@
        "doc": "",
        "type": "Iter[ScanIterator[A, T, Self.I, F]]"
       },
-      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A](deinit self, var step: F, var initial: A) -> Iter[ScanIterator[A, T, Self.I, F]] where Self.I.Element == T",
+      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A](deinit self, var initial: A, var step: F) -> Iter[ScanIterator[A, T, Self.I, F]] where Self.I.Element == T",
       "summary": "Lazily yield accumulator snapshots with a stored closure."
      },
      {
@@ -229949,15 +229956,15 @@
        {
         "convention": "var",
         "description": "",
-        "name": "step",
-        "type": "F",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
         "description": "",
-        "name": "initial",
-        "type": "A",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -229985,23 +229992,23 @@
        "doc": "",
        "type": "Iter[ScanIterator[A, F.Second, Self.I, F]]"
       },
-      "signature": "def scan_left[A: Copyable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) -> Iter[ScanIterator[A, F.Second, Self.I, F]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never and RepeatableBinary[F]",
+      "signature": "def scan_left[A: Copyable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) -> Iter[ScanIterator[A, F.Second, Self.I, F]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never and RepeatableBinary[F]",
       "summary": "Lazily yield accumulator snapshots with a shared or mutable library binary step."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "step",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -230036,7 +230043,7 @@
        "doc": "",
        "type": "Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]]"
       },
-      "signature": "def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] step: F, var initial: A) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never",
+      "signature": "def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] step: F) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never",
       "summary": "Retain a shared step while yielding the same native accumulator snapshots."
      }
     ],
@@ -230045,16 +230052,16 @@
       "args": [
        {
         "convention": "var",
-        "description": "The callback, borrowed or owned according to the selected overload; captures retain their native origins.",
-        "name": "function",
-        "type": "def(var A, var T) thin -> R",
+        "description": "The initial carry, consumed.",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "The initial carry, consumed.",
-        "name": "initial",
-        "type": "A",
+        "description": "The callback, borrowed or owned according to the selected overload; captures retain their native origins.",
+        "name": "function",
+        "type": "def(var A, var T) thin -> R",
         "variadic": false
        }
       ],
@@ -230096,7 +230103,7 @@
        "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]]"
       },
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var function: def(var A, var T) thin -> R, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var initial: A, var function: def(var A, var T) thin -> R) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]",
       "summary": "Lazily consume (carry, input) into (new carry, output), yielding one output per input."
      },
      {
@@ -230104,15 +230111,15 @@
        {
         "convention": "var",
         "description": "",
-        "name": "function",
-        "type": "F",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
         "description": "",
-        "name": "initial",
-        "type": "A",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -230161,7 +230168,7 @@
        "doc": "",
        "type": "Iter[ScanMapIterator[A, T, Y, Self.I, F]]"
       },
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable, //, F: def(var A, var T) -> R](deinit self, var function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and R == Tuple[A, Y]",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable, //, F: def(var A, var T) -> R](deinit self, var initial: A, var function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and R == Tuple[A, Y]",
       "summary": "Lazily consume (carry, input) into (new carry, output), yielding one output per input."
      },
      {
@@ -230169,15 +230176,15 @@
        {
         "convention": "var",
         "description": "",
-        "name": "function",
-        "type": "F",
+        "name": "initial",
+        "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
         "description": "",
-        "name": "initial",
-        "type": "A",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -230219,23 +230226,23 @@
        "doc": "",
        "type": "Iter[ScanMapIterator[A, T, Y, Self.I, F]]"
       },
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and F.Error == Never and RepeatableBinary[F]",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and F.Error == Never and RepeatableBinary[F]",
       "summary": "Lazily consume (carry, input) into (new carry, output), yielding one output per input."
      },
      {
       "args": [
        {
-        "convention": "ref[o]",
-        "description": "",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       },
-       {
         "convention": "var",
         "description": "",
         "name": "initial",
         "type": "A",
+        "variadic": false
+       },
+       {
+        "convention": "ref[o]",
+        "description": "",
+        "name": "function",
+        "type": "F",
         "variadic": false
        }
       ],
@@ -230284,7 +230291,7 @@
        "doc": "",
        "type": "Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]]"
       },
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]] where Self.I.Element == T and _SharedBinaryRef[F, o].First == A and _SharedBinaryRef[F, o].Second == T and _SharedBinaryRef[F, o].Out == Tuple[A, Y] and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]] where Self.I.Element == T and _SharedBinaryRef[F, o].First == A and _SharedBinaryRef[F, o].Second == T and _SharedBinaryRef[F, o].Out == Tuple[A, Y] and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]",
       "summary": "Lazily consume (carry, input) into (new carry, output), yielding one output per input."
      }
     ],

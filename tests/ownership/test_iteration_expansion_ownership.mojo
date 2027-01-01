@@ -123,7 +123,7 @@ def scan_failure[free: Bool]() raises:
         raise StopIteration()
 
     var items = iterated(tokens(5, inputs)).drop_while(reject)
-    var scan = items^.scan_map(step, I12OwnedToken(10, carries))
+    var scan = items^.scan_map(I12OwnedToken(10, carries), step)
     var kept = next(scan)
     assert_equal(kept.value, 11)
     var failed = False

@@ -5,4 +5,4 @@ from fp.iteration import fold_effect, iterated
 from fp.functions import pipeline
 
 def main():
-    _ = pipeline(List[Int]([1, 2])).fold_effect[OptionalFamily](Once[OptionalFamily](), 0)
+    _ = pipeline(List[Int]([1, 2])).fold_effect[OptionalFamily](0, Once[OptionalFamily]())

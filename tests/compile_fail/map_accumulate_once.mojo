@@ -7,4 +7,4 @@ struct Step(OnceBinary):
     comptime Out = Tuple[Int,Int]
     def __init__(out self): pass
     def call_once(deinit self, var a: Int,var b: Int) -> Self.Out: return (a,b)
-def main(): _ = iterated([1]).map_accumulate(Step(),0)
+def main(): _ = iterated([1]).map_accumulate(0,Step())

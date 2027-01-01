@@ -373,7 +373,7 @@ existing terminal. The source conversion, callback dispatch, iteration loops,
 error handling and cleanup therefore have the same owners as free-function
 calls. `to_list()` and the free `collect_list(source)` share one consuming loop.
 
-For a chain such as `items = iterated(xs).map(f).scan_left(add, 0)`,
+For a chain such as `items = iterated(xs).map(f).scan_left(0, add)`,
 `sum(items^)` and `items^.sum()` can use the same scan loop. Both
 start at the current position. If you already pulled the initial
 snapshot, neither sum includes it again.
@@ -760,7 +760,7 @@ and [filtered zip comparisons](performance.md#filtered-zip-boundaries).
 
 ### Resuming prefixes and scans
 
-Consider `iterated(xs).drop_while(early).take_while(inside).scan_left(add, 0)`.
+Consider `iterated(xs).drop_while(early).take_while(inside).scan_left(0, add)`.
 The first `next` returns zero without reading `xs`. The next call skips
 items while `early` holds. The first item it rejects goes straight to
 `inside`, and later pulls never call `early` again. If you now call

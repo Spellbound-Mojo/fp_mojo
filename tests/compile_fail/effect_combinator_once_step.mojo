@@ -8,4 +8,4 @@ struct EFOnceStep(OnceBinary):
     comptime Second = Int
     comptime Out = Optional[Int]
     def call_once(deinit self,var a: Int,var b: Int) -> Self.Out: return Optional(a+b)
-def main(): _ = iterated(range(2)).fold_effect[OptionalFamily](EFOnceStep(),0)
+def main(): _ = iterated(range(2)).fold_effect[OptionalFamily](0,EFOnceStep())

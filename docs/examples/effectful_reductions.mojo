@@ -36,7 +36,7 @@ def main() raises:
     )
     var positive = iterated(values^).all_effect[ResultFamily[String]](is_positive).raise_on_err()
     var invalid: List[Int] = [3, -1, 8]
-    var failed = iterated(invalid^).fold_effect[ResultFamily[String]](checked_add, 0)
+    var failed = iterated(invalid^).fold_effect[ResultFamily[String]](0, checked_add)
     assert_equal(total, 16)
     assert_equal(message, "large value found")
     assert_true(positive)

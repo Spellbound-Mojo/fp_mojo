@@ -12,7 +12,7 @@ def escape(first: List[Int]) -> type_of(Span(first)):
     comptime B = type_of(b)
     def step(var acc: A, var item: Int) {b} -> ControlFlow[B, A]:
         return ControlFlow[B, A](Break(b))
-    var result = iterated(range(1)).fold_until[A=A, B=A](step, a)
+    var result = iterated(range(1)).fold_until[A=A, B=A](a, step)
     return result^.unwrap[Break[A]]().into_payload()
 
 def main():

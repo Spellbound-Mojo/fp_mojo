@@ -14,7 +14,7 @@ def folded[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator,
            E: AnyType, //, F: def(var A, var T) raises E -> A](
     step: F, var initial: A, var source: I
 ) raises E -> A where I.Element == T:
-    return iterated(source^).fold_left[E=E](step, initial^)
+    return iterated(source^).fold_left[E=E](initial^, step)
 
 def reduced[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //,
             F: def(var T, var T) raises E -> T](step: F, var source: I
@@ -72,7 +72,7 @@ def main() raises:
             elif mode == 1:
                 _ = iterated(range(0, 5)).reduce_optional(step)
             elif mode == 2:
-                _ = iterated(range(1, 5)).fold_until(control, 0)
+                _ = iterated(range(1, 5)).fold_until(0, control)
             elif mode == 3:
                 _ = iterated(range(1, 5)).find(predicate)
             elif mode == 4:
@@ -111,11 +111,11 @@ def main() raises:
         var caught = False
         try:
             if mode == 0:
-                _ = iterated(range(1, 5)).fold_left(IteratedRaisingStep(), 0)
+                _ = iterated(range(1, 5)).fold_left(0, IteratedRaisingStep())
             elif mode == 1:
                 _ = iterated(range(0, 5)).reduce_optional(IteratedRaisingStep())
             elif mode == 2:
-                _ = iterated(range(1, 5)).fold_until(IteratedRaisingControl(), 0)
+                _ = iterated(range(1, 5)).fold_until(0, IteratedRaisingControl())
             elif mode == 3:
                 _ = iterated(range(1, 5)).find(IteratedRaisingPredicate())
             elif mode == 4:
@@ -133,7 +133,7 @@ def main() raises:
         raise StopIteration()
     var propagated = False
     try:
-        _ = iterated(range(3)).fold_left(stopped, 0)
+        _ = iterated(range(3)).fold_left(0, stopped)
     except error:
         comptime assert type_of(error) == StopIteration
         propagated = True

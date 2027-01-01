@@ -134,9 +134,9 @@ def core(x: Int) -> Output:
     result[24] = Int64(fori_loop(0, count, add, x))
     result[25] = Int64(while_loop(negative, increment, x))
     result[26] = Int64(iterated(range(count)).map(twice).sum())
-    result[27] = Int64(iterated(range(count)).filter(lambda i: i % 2 == 0).fold_left(step, x))
+    result[27] = Int64(iterated(range(count)).filter(lambda i: i % 2 == 0).fold_left(x, step))
     result[28] = Int64(iterated(range(count)).zip_with(range(1, 4), add).sum())
-    result[29] = Int64(iterated(range(count)).scan_left(add, x).sum())
+    result[29] = Int64(iterated(range(count)).scan_left(x, add).sum())
     result[30] = Int64(iterated(range(x, x + 4)).filter_map(positive).sum())
     result[31] = Int64(iterated(range(count)).map(lambda (i) -> Int: i + x).sum())
     return result

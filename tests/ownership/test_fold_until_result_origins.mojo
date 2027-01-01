@@ -30,10 +30,10 @@ def exercise(first: List[Int], second: List[Int]) raises:
     payload = raised^.unwrap[Break[B]]().into_payload()
     assert_equal(Pointer(to=payload[0]) == Pointer(to=second[0]), True)
 
-    var fluent = iterated(range(3)).fold_until[type_of(pure), B=B](pure, initial)
+    var fluent = iterated(range(3)).fold_until[type_of(pure), B=B](initial, pure)
     payload = fluent^.unwrap[Break[B]]().into_payload()
     assert_equal(Pointer(to=payload[0]) == Pointer(to=second[0]), True)
-    var fluent_raising = iterated(range(3)).fold_until[type_of(raising), B=B](raising, initial)
+    var fluent_raising = iterated(range(3)).fold_until[type_of(raising), B=B](initial, raising)
     payload = fluent_raising^.unwrap[Break[B]]().into_payload()
     assert_equal(Pointer(to=payload[0]) == Pointer(to=second[0]), True)
 

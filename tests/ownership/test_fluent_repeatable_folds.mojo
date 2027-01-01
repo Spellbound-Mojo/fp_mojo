@@ -17,13 +17,13 @@ def exercise[mode: Int](length: Int, fail: Bool) raises:
     var observed = 0
     try:
         comptime if mode == 0:
-            result = Optional(pipeline(source^).fold_left(step^,Token(0,state)).get())
+            result = Optional(pipeline(source^).fold_left(Token(0,state),step^).get())
         elif mode == 1:
-            result = Optional(pipeline(source^).fold_left(step^,Token(0,state)).get())
+            result = Optional(pipeline(source^).fold_left(Token(0,state),step^).get())
         elif mode == 2:
             result = pipeline(source^).reduce_optional(step^).get()
         else:
-            var stopped = pipeline(source^).fold_until(Until(step^),Token(0,state)).get()
+            var stopped = pipeline(source^).fold_until(Token(0,state),Until(step^)).get()
             if stopped.isa[Break[Token]]():
                 result = Optional(stopped^.unwrap[Break[Token]]().into_payload())
             else:
@@ -58,7 +58,7 @@ def retained() raises:
     var step = Step(Token(6,state),True)
     var observed = 0
     try:
-        _ = pipeline(Source(values^,Token(5,state))).fold_left(mut_ref(step),Token(0,state)).get()
+        _ = pipeline(Source(values^,Token(5,state))).fold_left(Token(0,state),mut_ref(step)).get()
     except error:
         observed = error.id
     assert_equal(observed,7)
@@ -73,7 +73,7 @@ def retained() raises:
 
 
 def external(owner: List[Int]) -> type_of(Span(owner)):
-    return pipeline[List[Int]]([1]).fold_left(Tail[type_of(Span(owner)).origin](),Span(owner)).get()
+    return pipeline[List[Int]]([1]).fold_left(Span(owner),Tail[type_of(Span(owner)).origin]()).get()
 
 
 def main() raises:

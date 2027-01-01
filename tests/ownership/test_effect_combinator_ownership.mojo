@@ -50,14 +50,14 @@ def main() raises:
     var drops = ArcPointer(0)
     var values = List[EFOwner]()
     values.append(EFOwner("a", drops)); values.append(EFOwner("b", drops))
-    var total = iterated(values^).fold_effect[ResultFamily[String]](EFOwnedStep(EFOwner("!",drops)),EFOwner("start",drops)).raise_on_err()
+    var total = iterated(values^).fold_effect[ResultFamily[String]](EFOwner("start",drops),EFOwnedStep(EFOwner("!",drops))).raise_on_err()
     assert_equal(total.text,"starta!b!")
     assert_equal(drops[],3)
     _ = total^
     assert_equal(drops[],4)
     var failed = pipeline(ef_owned_items(drops,True)).fold_effect[ResultFamily[String]](EFOwner("start",drops)).run(EFOwnedStep(EFOwner("!",drops))).get()
     assert_true(failed.is_err()); assert_equal(drops[],9)
-    var empty = iterated(List[EFOwner]()).fold_effect[ResultFamily[String]](EFOwnedStep(EFOwner("unused",drops)),EFOwner("initial",drops)).raise_on_err()
+    var empty = iterated(List[EFOwner]()).fold_effect[ResultFamily[String]](EFOwner("initial",drops),EFOwnedStep(EFOwner("unused",drops))).raise_on_err()
     assert_equal(empty.text,"initial"); assert_equal(drops[],10)
     _ = empty^
     assert_equal(drops[],11)
@@ -73,7 +73,7 @@ def main() raises:
     assert_true(accepted.take()); assert_equal(drops[],17)
     var message = String()
     try:
-        _ = iterated(ef_owned_items(drops,False)).fold_effect[ResultFamily[String]](ef_owned_raise,EFOwner("acc",drops))
+        _ = iterated(ef_owned_items(drops,False)).fold_effect[ResultFamily[String]](EFOwner("acc",drops),ef_owned_raise)
     except error:
         message = error^.into_text()
     assert_equal(message,"native failure"); assert_equal(drops[],21)

@@ -57,11 +57,11 @@ See [`fp.functions`](../reference/functions.md).
 | Compute one answer per key | `iterated(xs^).fold(group_by(key, make_consumer))` |
 | Compute an Int sum and count together | `iterated(xs^).fold(sum() & count())` |
 | [Transform a consumer](../tutorial/iteration.md#get-several-answers-from-one-stream) | `(sum() & count()).contramap(amount).filter(is_paid).map(summarize)` |
-| Fold with early stop (`Continue` / `Break`) | `iterated(xs^).fold_until(step, init)` |
+| Fold with early stop (`Continue` / `Break`) | `iterated(xs^).fold_until(init, step)` |
 | First match or first mapped `Optional` | `iterated(xs^).find(pred)` / `.find_map(parse)` |
 | Slice a prefix lazily | `iterated(xs^).drop_while(pred).take(5)` |
 | Split into two lazy branches with bounded buffer | `iterated(xs^).partition(pred, buffer=BoundedFail(64))` |
-| Keep carry and outputs separately | `iterated(xs^).map_accumulate(step, init)` |
+| Keep carry and outputs separately | `iterated(xs^).map_accumulate(init, step)` |
 | Traverse a sequence into `Result` / `Optional` / `IO` | `iterated(xs^).traverse(check)` |
 
 A non-raising fold can omit the types when the accumulator and elements

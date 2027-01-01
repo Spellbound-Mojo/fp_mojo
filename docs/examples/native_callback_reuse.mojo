@@ -36,7 +36,7 @@ def main():
     print("again:", pipeline(3).then(formatter).get())
     print("moved:", pipeline(4).then(formatter^).get())
     var combine = as_binary(add)
-    print("running:", iterated(range(1, 4)).scan_left(combine, 0).to_list())
+    print("running:", iterated(range(1, 4)).scan_left(0, combine).to_list())
     print("zipped:", iterated(range(2)).zip_with(range(3, 5), combine).to_list())
     var sum_prefix = String("sum=")
     def format_sum(var first: Int, var second: Int) {var sum_prefix^} -> String:

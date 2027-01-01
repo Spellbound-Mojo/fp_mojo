@@ -15,13 +15,16 @@ def variants(mode, operation, elements, *, error):
     every callback form from the shared catalog, keeping the public parameter
     names (F for native callbacks, C for borrowing library callbacks, A or P
     for inputs, B for a fold element)."""
-    if mode != 'free':
-        return [(kind, None) for kind in ('library', 'pure', 'raising')]
     borrowing = operation.mode == 'borrow'
     names = {'X': error, 'C': 'F', 'L': 'C' if borrowing else 'F'}
     names.update({'in0': 'A0', 'in1': 'B'} if operation.mode == 'binary' else {'in0': 'P' if borrowing else 'A'})
-    return [('catalog', form) for form in admissions(
-        operation.mode, elements, view=False, repeatable=borrowing, names=names)]
+    forms = admissions(operation.mode, elements, view=False, repeatable=borrowing, names=names)
+    if mode == 'free':
+        return [('catalog', form) for form in forms]
+    # Infer the seed before the callback, using the same library admission
+    # as the free function. Iter retains its native closure signatures.
+    return [('catalog', form) for form in forms if form.kind == 'library'] + [
+        ('pure', None), ('raising', None)]
 
 
 def _probe_contract(kind, factory, form, mode, callback, contract, raised, condition):
@@ -61,7 +64,7 @@ def folds(mode):
                 effect = factory.result
                 if factory.kind == 'library':
                     metadata = callable_metadata(operation.mode, cb)
-            elif native:
+            else:
                 # Iter closures come from the shared catalog.
                 form = closure(operation.mode, kind == 'raising', names=(
                     {'C': 'F', 'X': 'X', 'in0': 'A', 'in1': 'B'} if fold else {'C': 'F', 'X': 'E', 'in0': 'P'}))
@@ -70,14 +73,7 @@ def folds(mode):
                 elem = 'B' if fold else f'downcast[P, {MD}]'
                 cb, build, arg = form.type, form.build, form.argument
                 effect = 'R'
-            else:
-                params = [f'F: {callable_protocol("binary")} & {MD}' if fold else f'C: {callable_protocol("borrow", repeatable=True)}']
-                cb = 'F' if fold else 'C'
-                metadata = callable_metadata(operation.mode, cb)
-                elem = metadata.inputs[1] if fold else f'downcast[{metadata.inputs[0]}, {MD}]'
-                build, arg = 'function^', f'var function: {cb}'
-                effect = metadata.result
-            acc = ('A' if kind != 'library' else metadata.inputs[0]) if fold else 'Bool'
+            acc = 'A' if fold else 'Bool'
             initial = 'initial^'
             if kind == 'catalog' and fold:
                 # initial is typed A; the callback's first input is related to it in where.
@@ -108,10 +104,10 @@ def folds(mode):
             result = f'{contract}.Out'
             assertion, raised, condition = _probe_contract(kind, factory, form if native else None, operation.mode, cb, contract, raised, condition)
             call = plan.invoke(raised, value)
-            if mode == 'free':
-                args = ['var source: V'] + (['var initial: A'] if fold else []) + [arg]
-            else:
-                args = ['deinit self', arg] + ([f'var initial: {acc}'] if fold else [])
+            args = ['var source: V' if mode == 'free' else 'deinit self']
+            if fold:
+                args.append('var initial: A')
+            args.append(arg)
             indent = '' if mode == 'free' else '    '
             doc = ('Fold in order with an effectful accumulator step; empty input returns the initial value in the effect.' if fold else
                    'Test elements with an effectful borrowing predicate, stopping each branch at its decisive Bool result.')

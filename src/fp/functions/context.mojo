@@ -1021,7 +1021,7 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[J, R, _CommonError[Self.E, X]](call_once(NativeUnary[Self.V, R, X, type_of(function), True](function), rebind_var[NativeUnary[Self.V, R, X, type_of(function), True].Arg](self.value^)))
 
     @always_inline
-    def fold_left[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable](deinit self, var step: C, var initial: A) raises C.Error -> Pipeline[_NativeFamily[A], A, Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == A:
+    def fold_left[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: C) raises C.Error -> Pipeline[_NativeFamily[A], A, Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == A:
         """Consume the source in order through the canonical terminal fold.
 
         Parameters:
@@ -1029,8 +1029,8 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
             C: The first library callback type, retaining its receiver and origins.
 
         Args:
-            step: The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.
             initial: The initial accumulator, consumed.
+            step: The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.
 
         Returns:
             The pipeline containing the operation result, retaining its selected native error.
@@ -1041,17 +1041,17 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[_NativeFamily[A], A, Self.E](_context_fold_left(_fold_source[Self.I](self.value^), initial^, step^))
 
     @always_inline
-    def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:
+    def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, Self.E](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinaryRef[A, _FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o](Pointer(to=step))))
 
     @always_inline
-    def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> R](deinit self, ref[o] step: C, var initial: A) raises Self.E -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:
+    def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> R](deinit self, var initial: A, ref[o] step: C) raises Self.E -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, Self.E](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinaryRef[A, _FoldElement[_FoldSource[Self.I, Self.V]], R, Self.E, C, True, o](Pointer(to=step))))
 
     @always_inline
-    def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> R](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where Self.E != Never and R == A:
+    def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> R](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where Self.E != Never and R == A:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, Self.E](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinaryRef[A, _FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, True, o](Pointer(to=step))))
 
@@ -1089,7 +1089,7 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[_NativeFamily[Optional[R]], Optional[R], Self.E](_context_reduce_optional(_fold_source[Self.I](self.value^), _NativeBinaryRef[_FoldElement[_FoldSource[Self.I, Self.V]], _FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, True, o](Pointer(to=step))))
 
     @always_inline
-    def fold_until[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable, //, B: Movable & Deinitable](deinit self, var step: C, var initial: A) raises C.Error -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == ControlFlow[B, A]:
+    def fold_until[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable, //, B: Movable & Deinitable](deinit self, var initial: A, var step: C) raises C.Error -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == ControlFlow[B, A]:
         """Consume the source in order through the canonical terminal fold.
 
         Parameters:
@@ -1098,8 +1098,8 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
             B: The early termination payload, including its origins.
 
         Args:
-            step: The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.
             initial: The initial accumulator, consumed.
+            step: The fold step; closures are borrowed, thin pointers owned, repeatable library steps consumed.
 
         Returns:
             The pipeline containing the operation result, retaining its selected native error.
@@ -1110,17 +1110,17 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, step^))
 
     @always_inline
-    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:
+    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinaryRef[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], Never, C, False, o](Pointer(to=step))))
 
     @always_inline
-    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Self.E -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:
+    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Self.E -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinaryRef[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], Self.E, C, True, o](Pointer(to=step))))
 
     @always_inline
-    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where Self.E != Never and ControlFlow[B, A] == ControlFlow[B, A]:
+    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where Self.E != Never and ControlFlow[B, A] == ControlFlow[B, A]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinaryRef[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], Never, C, True, o](Pointer(to=step))))
 
@@ -1140,42 +1140,42 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[_NativeFamily[Optional[R]], Optional[R], _CommonError[Self.E, X]](_context_reduce_optional(_fold_source[Self.I](self.value^), _NativeBinary[_FoldElement[_FoldSource[Self.I, Self.V]], _FoldElement[_FoldSource[Self.I, Self.V]], R, X, type_of(step), True](step)))
 
     @always_inline
-    def fold_left[A: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where not conforms_to(A, RegisterPassable):
+    def fold_left[A: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where not conforms_to(A, RegisterPassable):
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, Self.E](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], A, Never, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, False](step)))
 
     @always_inline
-    def fold_left[A: RegisterPassable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E]:
+    def fold_left[A: RegisterPassable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, Self.E](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], A, Never, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, False](step)))
 
     @always_inline
-    def fold_left[A: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, var initial: A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):
+    def fold_left[A: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], A, X, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, True](step)))
 
     @always_inline
-    def fold_left[A: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, var initial: A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:
+    def fold_left[A: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]](_context_fold_left(_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], A, X, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, True](step)))
 
     @always_inline
-    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where not conforms_to(A, RegisterPassable):
+    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where not conforms_to(A, RegisterPassable):
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], Never, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], False](step)))
 
     @always_inline
-    def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]:
+    def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], Never, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], False](step)))
 
     @always_inline
-    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], var initial: A) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):
+    def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], X, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], True](step)))
 
     @always_inline
-    def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], var initial: A) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:
+    def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:
         """Consume the source in order through the canonical terminal fold."""
         return Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]](_context_fold_until[B=B](_fold_source[Self.I](self.value^), initial^, _NativeBinary[A, _FoldElement[_FoldSource[Self.I, Self.V]], ControlFlow[B, A], X, def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], True](step)))
 

@@ -18,7 +18,7 @@ struct Running(MutableBinary):
 comptime Named = def(var Int, var Int) thin -> Tuple[Int,String]
 
 def main() raises:
-    var chained = iterated([5,6]).map_accumulate(labeled, 0)
+    var chained = iterated([5,6]).map_accumulate(0, labeled)
     assert_equal(chained[0], 2)
     assert_equal(chained[1], ["0:5", "1:6"])
     var direct = map_accumulate([5], 0, labeled)
@@ -38,7 +38,7 @@ def main() raises:
     var mapped = map_accumulate(range(2), 0, selected)
     assert_equal(mapped[0], 2)
     assert_equal(mapped[1], ["row 0", "row 1"])
-    var shared = iterated([4]).map_accumulate(selected, 0)
+    var shared = iterated([4]).map_accumulate(0, selected)
     assert_equal(shared[1], ["row 4"])
     var again = map_accumulate([8], 5, selected^)
     assert_equal(again[0], 6)

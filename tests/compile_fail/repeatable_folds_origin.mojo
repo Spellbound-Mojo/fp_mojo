@@ -13,7 +13,7 @@ struct Keep[o: ImmOrigin](MutableBinary):
         return carry
 def scanned(owner: List[Int]) -> type_of(Span(owner)):
     var view = Span(owner)
-    return iterated(range(2)).fold_left(Keep[type_of(Span(owner)).origin](0), view)
+    return iterated(range(2)).fold_left(view, Keep[type_of(Span(owner)).origin](0))
 def wrong[o: ImmOrigin](ref[o] owner: List[Int]) -> Span[Int, o]:
     var local: List[Int] = [1]
     return scanned(local)

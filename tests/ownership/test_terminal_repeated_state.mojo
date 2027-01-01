@@ -40,8 +40,8 @@ def folds(destroyed: ArcPointer[Int]) raises:
         state.calls += 1
         return acc + item * state.calls
 
-    assert_equal(iterated(range(1, 3)).fold_left(advance, 0), 5)
-    assert_equal(iterated(range(1, 3)).fold_left(advance, 0), 11)
+    assert_equal(iterated(range(1, 3)).fold_left(0, advance), 5)
+    assert_equal(iterated(range(1, 3)).fold_left(0, advance), 11)
     assert_equal(advance(0, 1), 5)
 
 

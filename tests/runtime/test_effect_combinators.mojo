@@ -101,13 +101,13 @@ def ef_basics() raises:
     assert_equal(pipeline(linked^).fold_effect[ResultFamily[String]](0).run(ef_add).get().raise_on_err(),8)
     var cursor = CombinatorRestarting(1)
     _ = cursor.__next__()
-    assert_equal(iterated(cursor^).fold_effect[ResultFamily[String]](ef_add,0).raise_on_err(),5)
+    assert_equal(iterated(cursor^).fold_effect[ResultFamily[String]](0,ef_add).raise_on_err(),5)
     var pair: List[Int] = [1,2]
     assert_equal(fold_effect[ListFamily](pair.copy(),0,ef_branch),[3,-1,1,-3])
     assert_equal(fold_effect[CellFamily](pair.copy(),0,ef_cell).value,3)
     assert_equal(run[Writer[StringMonoid]](fold_effect[Writer[StringMonoid]](pair.copy(),0,ef_logged)), (String("12"),3))
     assert_equal(run[Reader[Int]](pipeline(pair.copy()).fold_effect[Reader[Int]](0).run(EFReaderStep()).get(),5),13)
-    assert_equal(run[State[Int]](iterated(pair^).fold_effect[State[Int]](EFStateStep(),0),10),(24,12))
+    assert_equal(run[State[Int]](iterated(pair^).fold_effect[State[Int]](0,EFStateStep()),10),(24,12))
 
 
 def ef_stops() raises:
@@ -117,7 +117,7 @@ def ef_stops() raises:
         calls[] += 1
         if b == 3: return Err(String("stop"))
         return Ok(a+b)
-    var failed = iterated(Counted(Pointer(to=pulls),0,6)).fold_effect[ResultFamily[String]](checked,0)
+    var failed = iterated(Counted(Pointer(to=pulls),0,6)).fold_effect[ResultFamily[String]](0,checked)
     assert_true(failed.is_err())
     assert_equal(calls[],3); assert_equal(pulls,3)
     calls[] = 0; pulls = 0

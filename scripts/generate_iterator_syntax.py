@@ -331,13 +331,14 @@ def scans(mode):
         # crashes Mojo 1.2 on mismatched callbacks.
         own = mode=='free' and kind=='native'
         if own:params.insert(0,f'A0: {MD}');condition='A0 == A and '+condition
-        args=[shared.argument if shared else 'var function: '+cb,'var initial: '+('A0' if own else 'A')]+(['var source: V'] if mode=='free' else [])
+        args = ['var source: V' if mode == 'free' else 'deinit self',
+                'var initial: ' + ('A0' if own else 'A'), shared.argument if shared else 'var function: ' + cb]
         result=f'ScanMapIterator[A, T, Y, {it}, {cb}]'
         val=shared.build if shared else 'function'+('' if kind=='thin' else '^')
         initial='rebind_var[A](initial^)' if own else 'initial^'
         if mode=='free':body=f'return {result}({val}, {initial}, _source({src}), False, False)'
         else:
-            args.insert(0,'deinit self');result=f'Iter[{result}]'
+            result=f'Iter[{result}]'
             body=f'return Iter(_scan_map[A=A, T=T, Y=Y]({src}, initial^, {val}))'
         out+=emit('scan_map',params,args,result,condition,body,'Lazily consume (carry, input) into (new carry, output), yielding one output per input.','Construction pulls nothing and there is no initial output. The carry need not be Copyable.\nEach non-raising step moves both arguments; output and carry may have different types.\nExhaustion is fused. Abandonment releases carry, callback and source; final carry is not exposed.',indent=ind,docs=kind=='thin')
     return out + map_accumulate(mode)
@@ -361,9 +362,7 @@ def map_accumulate(mode):
     def boundary(params, argument, element, adapter, value, condition, error, docs=False):
         if free:
             params = [*params[:3], f'V: {MD}', *params[3:]]
-        args = [argument, 'var initial: A'] + (['var source: V'] if free else [])
-        if not free:
-            args.insert(0, 'deinit self')
+        args = ['var source: V' if free else 'deinit self', 'var initial: A', argument]
         body = f'return _map_accumulate_owned[A, {element}, Y, {adapter}, {source_type}]({value}, initial^, {source})'
         return emit('map_accumulate', params, args, 'Tuple[A, List[Y]]', condition,
                     body, summary, details, error=error, indent=ind, docs=docs)
@@ -422,11 +421,10 @@ def folds(mode):
         error = '_ReductionFailure[F.Error]' if name == 'reduce' else 'F.Error'
         condition = (f'F.First == {a} and F.Second == {it}.Element and F.Out == {result}' if initialized
                      else f'F.First == F.Out and F.Second == F.Out and {it}.Element == F.Out') + ' and RepeatableBinary[F]'
-        args = ([] if free else ['deinit self']) + ['var step: F']
+        args = ['var iterator: I' if free else 'deinit self']
         if initialized:
-            args += ['var initial: A']
-        if free:
-            args += ['var iterator: I']
+            args.append('var initial: A')
+        args.append('var step: F')
         if not free:
             explicit = (['B=B'] if control else []) + (['A=A'] if initialized else []) + ['F=F']
             values = [source] + (['initial^'] if initialized else []) + ['step^']

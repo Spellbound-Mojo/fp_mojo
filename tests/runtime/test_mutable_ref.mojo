@@ -57,7 +57,7 @@ def shapes() raises:
     assert_equal(pipeline[List[Int]]([0,1]).map(mut_ref(unary)).get(),[4,6])
     assert_equal(unary.calls,5)
     var binary=Binary(0)
-    assert_equal(iterated(range(3)).fold_left(mut_ref(binary),0),9)
+    assert_equal(iterated(range(3)).fold_left(0,mut_ref(binary)),9)
     assert_equal(binary.calls,3)
     var thunk=Thunk(0)
     assert_equal(call_once(mut_ref(thunk)),1)

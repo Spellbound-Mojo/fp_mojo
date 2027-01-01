@@ -13,7 +13,7 @@ def fail(var total: Int, var value: Int) raises IteratedActualFault -> Int:
     raise IteratedActualFault(value)
 
 def invalid() raises IteratedExpectedFault -> Int:
-    return iterated(range(3)).fold_left(fail, 0)
+    return iterated(range(3)).fold_left(0, fail)
 
 def main() raises:
     _ = invalid()

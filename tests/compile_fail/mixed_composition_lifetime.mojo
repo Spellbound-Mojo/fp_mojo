@@ -5,7 +5,7 @@ def native(var first: Int, var second: Int) -> Int: return first + second
 def plus(bias: Int, value: Int) -> Int: return bias + value
 def main():
     var chain = flow(native, partial(plus, 1))
-    var pending = iterated(range(3)).scan_left(chain, 0)
+    var pending = iterated(range(3)).scan_left(0, chain)
     var moved = chain^
     _ = moved(0, 0)
     _ = pending^.to_list()

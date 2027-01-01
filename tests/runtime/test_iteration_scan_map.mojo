@@ -67,7 +67,7 @@ def i5_done[I:Iterator](mut value:I) raises where conforms_to(I.Element,Deinitab
 def demand() raises:
     var pulls=ArcPointer(List[Int]())
     var drops=ArcPointer(0)
-    var values=iterated(I5Source(1,4,pulls)).scan_map(i5_step,I5Carry(10,drops))
+    var values=iterated(I5Source(1,4,pulls)).scan_map(I5Carry(10,drops),i5_step)
     assert_equal(len(pulls[]),0)
     assert_equal(next(values),"11")
     assert_equal(next(values),"13")
@@ -86,7 +86,7 @@ def demand() raises:
     _=abandoned^
     assert_equal(drops[],3)
     assert_equal(pulls[],[0])
-    assert_equal(iterated(count()).scan_map(i5_scalar,0).take(4).to_list(),[0,1,3,6])
+    assert_equal(iterated(count()).scan_map(0,i5_scalar).take(4).to_list(),[0,1,3,6])
 
 
 def ownership() raises:
@@ -98,7 +98,7 @@ def ownership() raises:
         var calls=ArcPointer(0)
         var source=List[I5Input]()
         for i in range(3): source.append(I5Input(i,inputs))
-        var values=iterated(source^).scan_map(I5Step(calls,outputs,captures),I5Carry(0,carries))
+        var values=iterated(source^).scan_map(I5Carry(0,carries),I5Step(calls,outputs,captures))
         assert_equal(_remaining_count(values), Optional(3))
         assert_equal(calls[],0)
         assert_equal(inputs[],0)
@@ -136,7 +136,7 @@ def native_and_origins() raises:
     assert_equal(drops[],1)
     i5_borrow(7)
     var source:List[Int]=[1,2]
-    assert_equal(iterated(iter(source)).scan_map(i5_scalar,0).to_list(),[1,3])
+    assert_equal(iterated(iter(source)).scan_map(0,i5_scalar).to_list(),[1,3])
 
 
 @fieldwise_init
@@ -156,7 +156,7 @@ def main() raises:
 
 def i5_borrow[o:ImmOrigin](ref[o] anchor: Int) raises:
     var address=Pointer(to=anchor)
-    var borrowed=iterated(range(2)).scan_map[A=Pointer[Int,o],T=Int,Y=Pointer[Int,o]](I5PointerStep[o](),address)
+    var borrowed=iterated(range(2)).scan_map[A=Pointer[Int,o],T=Int,Y=Pointer[Int,o]](address,I5PointerStep[o]())
     assert_equal(next(borrowed)[],7)
     assert_equal(next(borrowed)[],7)
     i5_done(borrowed)

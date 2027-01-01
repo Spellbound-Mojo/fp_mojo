@@ -15,4 +15,4 @@ struct Step(Binary):
         return carry^
 def main():
     var callback = flip(Step())
-    _ = iterated(range(2)).scan_left(callback, Carry(0))
+    _ = iterated(range(2)).scan_left(Carry(0), callback)

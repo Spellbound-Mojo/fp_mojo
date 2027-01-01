@@ -114,7 +114,7 @@ def consume_tail(fail: Bool) raises:
     if fail:
         var failed = False
         try:
-            _ = chain^.fold_left(stop, IterationFilteringCapturedToken(0, drops))
+            _ = chain^.fold_left(IterationFilteringCapturedToken(0, drops), stop)
         except error:
             comptime assert type_of(error) == StopIteration
             failed = True

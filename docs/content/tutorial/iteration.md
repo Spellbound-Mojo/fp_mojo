@@ -62,7 +62,7 @@ them with `project^`. A present Result error is an ordinary output, not a
 failure of iteration.
 
 The method names and callback arguments match the free functions, with the
-source coming from the receiver. Use `stream^.fold_left(step, initial)` when you have a seed.
+source coming from the receiver. Use `stream^.fold_left(initial, step)` when you have a seed.
 `scan_left` still yields the initial snapshot before reading the source.
 Use `stream^.to_list()` to collect a chain or `collect_list(source)` to
 collect a source directly. Both consume the remaining elements in order.
@@ -70,7 +70,7 @@ collect a source directly. Both consume the remaining elements in order.
 Plain functions, closures, and library callables keep their existing
 constraints. Move a closure with owned state into a lazy method with
 `callback^`. Generic raising terminal wrappers pass the error explicitly,
-as in `stream^.fold_left[E=E](step, initial^)`.
+as in `stream^.fold_left[E=E](initial^, step)`.
 
 Named unary partials can also be passed directly to `.count_where(predicate)`,
 `.for_each(sink)` and `.collect_fold[M=Monoid](project)`. These terminals finish
@@ -131,7 +131,7 @@ reduce SIMD lanes for you. `reduce_optional(range(0), add)` returns an empty
 `Optional`.
 
 A stateful library callback can be passed directly: the example's
-`.fold_left(IncreasingWeight(1), 0)` returns `14` without a separate callback
+`.fold_left(0, IncreasingWeight(1))` returns `14` without a separate callback
 adapter. A moved or temporary step is owned by the fold and uses its mutable
 receiver when available. Named shared callbacks remain borrowed and reusable.
 The same ownership choice works with `reduce_optional`, `reduce`, and

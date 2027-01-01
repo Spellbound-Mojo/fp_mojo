@@ -8,4 +8,4 @@ struct Step(OnceBinary):
     comptime Out=Int
     def __init__(out self):pass
     def call_once(deinit self,var a:Int,var b:Int)->Self.Out: return a
-def main() raises: _=iterated([1]).fold_left(Step(),0)
+def main() raises: _=iterated([1]).fold_left(0,Step())

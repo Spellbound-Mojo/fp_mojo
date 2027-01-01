@@ -52,7 +52,7 @@ def combinator_folded[A: Movable & Deinitable, T: Movable & Deinitable, I: Itera
                       E: AnyType, //, F: def(var A, var T) raises E -> A](
     step: F, var initial: A, var source: I
 ) raises E -> A where I.Element == T:
-    return iterated(source^).fold_left(step, initial^)
+    return iterated(source^).fold_left(initial^, step)
 
 
 @fieldwise_init

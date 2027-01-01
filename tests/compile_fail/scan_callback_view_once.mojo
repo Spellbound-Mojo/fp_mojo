@@ -10,4 +10,4 @@ struct Once(OnceBinary):
     def call_once(deinit self, var first: Int, var second: Int) -> Self.Out: return (first, second)
 def main():
     var callback = flip(Once())
-    _ = iterated(range(2)).scan_map(callback^, 0)
+    _ = iterated(range(2)).scan_map(0, callback^)

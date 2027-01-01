@@ -34,6 +34,6 @@ def main() raises:
     assert_equal(forward[ListFamily](Add[ListFamily](), 10, List[Int]([1, 2])), List[Int]([13]))
     assert_equal(forward[ResultFamily[String]](Add[ResultFamily[String]](), 10, List[Int]())._ok().value, 10)
     assert_equal(forward[BoxMonad](Add[BoxMonad](), 10, List[Int]([1, 2])).value, 13)
-    assert_equal(iterated(List[Int]([1, 2])).fold_effect[OptionalFamily](Add[OptionalFamily](), 10).value(), 13)
+    assert_equal(iterated(List[Int]([1, 2])).fold_effect[OptionalFamily](10, Add[OptionalFamily]()).value(), 13)
     var error = 71
     origins(error)

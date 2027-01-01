@@ -70,17 +70,17 @@ def combinator_examples() raises:
     var a: List[Int] = [3, -1, 4, -1, 5]
     var b = a.copy()
     var c = a.copy()
-    var eager = pipeline(a^).filter(combinator_positive).map(combinator_square).fold_left(combinator_add, 0).then(combinator_report).get()
+    var eager = pipeline(a^).filter(combinator_positive).map(combinator_square).fold_left(0, combinator_add).then(combinator_report).get()
     var selected = filter(b^, combinator_positive)
     var squared = map(selected^, combinator_square)
     var direct = fold_left(squared^, 0, combinator_add)
-    var lazy = iterated(c^).filter(combinator_positive).map(combinator_square).fold_left(combinator_add, 0)
+    var lazy = iterated(c^).filter(combinator_positive).map(combinator_square).fold_left(0, combinator_add)
     assert_equal(eager, "sum of positive squares = 50")
     assert_equal(combinator_report(direct), eager)
     assert_equal(combinator_report(lazy), eager)
     assert_equal(pipeline(List[Int]([0, 1, 2])).map(combinator_text).get(), ["0", "1", "2"])
-    assert_equal(pipeline(range(0)).fold_left(combinator_add, 7).get(), 7)
-    assert_equal(pipeline(range(1, 4)).fold_left(combinator_subtract, 10).get(), 4)
+    assert_equal(pipeline(range(0)).fold_left(7, combinator_add).get(), 7)
+    assert_equal(pipeline(range(1, 4)).fold_left(10, combinator_subtract).get(), 4)
 
 def combinator_captures_and_laziness() raises:
     var calls = ArcPointer(0)
@@ -100,7 +100,7 @@ def combinator_captures_and_laziness() raises:
     assert_equal(pipeline(List[Int]([0, 1, 2])).map(combinator_changing).get(), [1, 3, 5])
     assert_equal(bias, 3)
     calls[] = 0
-    var folded = pipeline(List[Int]([0, 1, 2])).map(combinator_counted).fold_left(combinator_add, 0)
+    var folded = pipeline(List[Int]([0, 1, 2])).map(combinator_counted).fold_left(0, combinator_add)
     assert_equal(calls[], 3)  # The fold ran before get.
     assert_equal(folded^.get(), 6)
     assert_equal(calls[], 3)
@@ -109,14 +109,14 @@ def combinator_captures_and_laziness() raises:
     assert_equal(pipeline(List[Int]([0, 1, 2, 3])).filter(combinator_select).get(), [2, 3])
     def combinator_shifted(var total: Int, var value: Int) {limit} -> Int:
         return total + value + limit
-    assert_equal(pipeline(range(3)).fold_left(combinator_shifted, 0).get(), 6)
-    assert_equal(pipeline(List[Int]([0, 1, 2, 3])).filter(CombinatorPositive()).map(as_unary(combinator_square)).fold_left(CombinatorAdd(), 0).get(), 14)
-    assert_equal(iterated(range(4)).filter(CombinatorPositive()).map(as_unary(combinator_square)).fold_left(CombinatorAdd(), 0), 14)
+    assert_equal(pipeline(range(3)).fold_left(0, combinator_shifted).get(), 6)
+    assert_equal(pipeline(List[Int]([0, 1, 2, 3])).filter(CombinatorPositive()).map(as_unary(combinator_square)).fold_left(0, CombinatorAdd()).get(), 14)
+    assert_equal(iterated(range(4)).filter(CombinatorPositive()).map(as_unary(combinator_square)).fold_left(0, CombinatorAdd()), 14)
 
 def combinator_ownership() raises:
     var drops = ArcPointer(0)
     var values: List[CombinatorItem] = [CombinatorItem(1, drops), CombinatorItem(-1, drops), CombinatorItem(3, drops)]
-    var total = pipeline(values^).filter(combinator_keep).map(combinator_bump).fold_left(combinator_accumulate, CombinatorItem(0, drops)).get()
+    var total = pipeline(values^).filter(combinator_keep).map(combinator_bump).fold_left(CombinatorItem(0, drops), combinator_accumulate).get()
     assert_equal(total.value, 6)
     assert_equal(drops[], 3)
     _ = total^
@@ -158,7 +158,7 @@ def combinator_errors() raises:
         return total + value
     var caught = False
     try:
-        _ = pipeline(range(5)).raising[CombinatorFailure]().fold_left(combinator_check, 0).get()
+        _ = pipeline(range(5)).raising[CombinatorFailure]().fold_left(0, combinator_check).get()
     except error:
         comptime assert type_of(error) == CombinatorFailure
         assert_equal(error.at, 2)
@@ -168,7 +168,7 @@ def combinator_errors() raises:
     seen[] = 0
     caught = False
     try:
-        _ = iterated(range(5)).fold_left(combinator_check, 0)
+        _ = iterated(range(5)).fold_left(0, combinator_check)
     except error:
         comptime assert type_of(error) == CombinatorFailure
         assert_equal(error.at, 2)

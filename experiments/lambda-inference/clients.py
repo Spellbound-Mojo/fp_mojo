@@ -81,9 +81,9 @@ def clients():
     lazy = "from fp.iteration import iterated"
     yield from probe("lazy-flat_map", lazy, items + "print(iterated(xs^).flat_map({0}).to_list())",
                      "[3, 3, -1, -1, 4, 4]", Callback("x: Int", "List[Int]", "List[Int]([x, x])"))
-    yield from probe("fold", lazy, items + "print(iterated(xs^).fold_left({0}, 0))", 6, add)
+    yield from probe("fold", lazy, items + "print(iterated(xs^).fold_left(0, {0}))", 6, add)
     yield from probe("reduce", lazy, items + "print(iterated(xs^).reduce({0}))", 6, add)
-    chain = items + "print(iterated(xs^).filter({0}).map({1}).fold_left({2}, 0))"
+    chain = items + "print(iterated(xs^).filter({0}).map({1}).fold_left(0, {2}))"
     yield from probe("chain", lazy, chain, 25, positive, square, add)
     yield from probe("capture", lazy, "print(iterated(xs^).filter({0}).to_list())",
                      "[3, 4]", Callback("x: Int", "Bool", "x > k", "{imm k}"),

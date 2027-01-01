@@ -15,7 +15,7 @@ stable Mojo 1.3.0 (`421b1046`).
 Each row stands alone. Import `iterated` from `fp.iteration` and `pipeline`
 from `fp.functions`. Each call that uses `xs` consumes a `List[Int]`.
 When an empty input should give zero, use
-`iterated(xs^).fold_left(lambda a, b: a + b, 0)`.
+`iterated(xs^).fold_left(0, lambda a, b: a + b)`.
 Without a seed, `reduce` raises `EmptyReductionError` on empty input.
 
 ## How to choose the annotations
@@ -34,7 +34,7 @@ For a chain, choose annotations independently for each stage. With
     iterated(xs^)
     .filter(lambda x: x > 0)
     .map(lambda (x) -> Int: x * x)
-    .fold_left(lambda a, b: a + b, 0)
+    .fold_left(0, lambda a, b: a + b)
 )
 ```
 

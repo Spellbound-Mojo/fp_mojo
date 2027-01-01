@@ -50,7 +50,7 @@ def generic[A: Movable & Deinitable, B: Movable & Deinitable, F: Unary](
 def workflows() raises:
     var sum = untupled(total)
     assert_equal(sum(2, 3), 5)
-    assert_equal(iterated(range(1, 4)).scan_left(sum, 0).to_list(), [0, 1, 3, 6])
+    assert_equal(iterated(range(1, 4)).scan_left(0, sum).to_list(), [0, 1, 3, 6])
     assert_equal(iterated(range(1, 4)).zip_with(range(4, 7), sum).to_list(), [5, 7, 9])
     assert_equal(sum(4, 5), 9)
     assert_equal(generic(as_unary(report), 2, String("!")), "2!")
@@ -69,7 +69,7 @@ def workflows() raises:
     comptime assert conforms_to(type_of(mutable), MutableBinary)
     comptime assert not conforms_to(type_of(mutable), Binary)
     assert_equal(mutable.call_mut(2, 3), 6)
-    assert_equal(iterated(range(1, 4)).scan_left(mutable^, 0).to_list(), [0, 3, 8, 15])
+    assert_equal(iterated(range(1, 4)).scan_left(0, mutable^).to_list(), [0, 3, 8, 15])
     var once = untupled(Consume())
     comptime assert conforms_to(type_of(once), OnceBinary)
     comptime assert not conforms_to(type_of(once), MutableBinary)

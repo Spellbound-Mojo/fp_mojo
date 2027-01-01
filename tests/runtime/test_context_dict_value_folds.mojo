@@ -23,7 +23,7 @@ def main() raises:
     assert_equal(pipeline(prices.copy()).values().sum_by(twice).get(), 70)
     assert_equal(pipeline(prices.copy()).values().fold_map(show).get(), "10205")
     assert_equal(pipeline(prices.copy()).values().fold_map[IntSumMonoid](twice).get(), 70)
-    assert_equal(pipeline(prices.copy()).values().fold_left(add, 1).get(), 36)
+    assert_equal(pipeline(prices.copy()).values().fold_left(1, add).get(), 36)
     assert_equal(pipeline(prices.copy()).values().max_by(key).get().value(), 20)
     assert_equal(pipeline(prices.copy()).values().fold_effect(0).run(checked).get().value(), 35)
     # Transformations still keep the dictionary and its keys.

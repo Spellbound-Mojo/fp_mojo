@@ -7,4 +7,4 @@ struct Step(OnceBinary):
     comptime Second = Int
     comptime Out = Int
     def call_once(deinit self, var a: Int, var b: Int) -> Int: return a + b
-def main(): _ = pipeline(List[Int]([1, 2])).fold_left(Step(), 0).get()
+def main(): _ = pipeline(List[Int]([1, 2])).fold_left(0, Step()).get()

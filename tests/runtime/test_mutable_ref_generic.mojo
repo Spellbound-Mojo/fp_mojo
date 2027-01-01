@@ -8,7 +8,7 @@ from std.testing import assert_equal
 def mapped[F:UnaryContract & Movable & Deinitable](mut callback:F,var values:List[F.Arg]) raises F.Error -> List[F.Out] where RepeatableUnary[F]:
     return pipeline(values^).map(mut_ref(callback)).get()
 def folded[F:BinaryContract & Movable & Deinitable](mut callback:F,var initial:F.First,var values:List[F.Second]) raises F.Error -> F.First where RepeatableBinary[F] and F.Out==F.First:
-    return iterated(values^).fold_left(mut_ref(callback),initial^)
+    return iterated(values^).fold_left(initial^,mut_ref(callback))
 def produced[F:ThunkContract & Movable & Deinitable](mut callback:F) raises F.Error -> F.Out where RepeatableThunk[F]:
     return call_once(mut_ref(callback))
 def observed[F:BorrowCallContract & Movable & Deinitable](mut callback:F,ref value:F.Payload) raises F.Failure -> F.Result where RepeatableBorrow[F]:

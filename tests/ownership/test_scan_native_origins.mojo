@@ -22,7 +22,7 @@ def exercise(first: List[Int], second: List[Int]) raises:
     except: raise Error("unexpected scan error")
     var lazy = scan_map[type_of(step)](range(2), initial, step)
     assert_equal(Pointer(to=next(lazy)[0]) == Pointer(to=second[0]), True)
-    var fluent = iterated(range(2)).scan_map[Y=Y](step, initial)
+    var fluent = iterated(range(2)).scan_map[Y=Y](initial, step)
     assert_equal(Pointer(to=next(fluent)[0]) == Pointer(to=second[0]), True)
     var caught = False
     try: _ = scan(checked, initial, range(-1, 0))

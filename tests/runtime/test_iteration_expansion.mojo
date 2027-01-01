@@ -203,7 +203,7 @@ def resume_prefix_scan() raises:
 
     var items = iterated(I12TraceSource(0, 10, 1, trace)).filter(odd)
     var window = items^.drop_while(skip).take_while(below_seven)
-    var sums = window^.scan_left(pair, 0)
+    var sums = window^.scan_left(0, pair)
     assert_equal(next(sums), 0)
     assert_equal(len(trace[]), 0)
     assert_equal(next(sums), 3)
@@ -215,7 +215,7 @@ def resume_prefix_scan() raises:
     assert_equal(trace[], [100, 101, 102, 103, 104, 105, 106, 107])
 
     trace[].clear()
-    var untouched = iterated(I12TraceSource(1, 5, 1, trace)).scan_left(pair, 9)
+    var untouched = iterated(I12TraceSource(1, 5, 1, trace)).scan_left(9, pair)
     assert_equal(untouched^.take_while(less).count(), 0)
     assert_equal(len(trace[]), 0)
 
@@ -263,7 +263,7 @@ def resume_stages[I: Iterator, F: def(var Int, var Int) -> Int](
         return value + calls
 
     var pairs = iterated(I12TraceSource(10, 15, 1, trace)).zip_with(right^, combine^)
-    var sums = pairs^.map(project).scan_left(pair, 0)
+    var sums = pairs^.map(project).scan_left(0, pair)
     assert_equal(next(sums), 0)
     assert_equal(len(trace[]), 0)
 
@@ -315,7 +315,7 @@ def wrapped_traversal() raises:
     assert_equal(trace[], [101, 102, 103, 104, 105])
 
     trace[].clear()
-    var scan = iterated(I12TraceSource(1, 5, 1, trace)).scan_left(pair, 10)
+    var scan = iterated(I12TraceSource(1, 5, 1, trace)).scan_left(10, pair)
     comptime assert conforms_to(type_of(scan), _Resumable)
     # A free adapter keeps the wrapper. Resume after a rejected snapshot,
     # then hand the remaining scan to a free terminal without restarting it.
@@ -326,7 +326,7 @@ def wrapped_traversal() raises:
     assert_equal(total_of(selected^), 13)
     assert_equal(trace[], [101, 102, 103, 104, 105])
 
-    var direct = iterated(range(1, 4)).scan_left(pair, 5)
+    var direct = iterated(range(1, 4)).scan_left(5, pair)
     assert_equal(next(direct), 5)
     assert_equal(total_of(direct^), 6 + 8 + 11)
 
@@ -516,7 +516,7 @@ def remaining() raises:
         def visit(var x: Int) {calls} -> Int:
             calls[] += 1
             return x
-        var scan = iterated(range(7, 7 + n)).map(visit).scan_left(pair, 10)
+        var scan = iterated(range(7, 7 + n)).map(visit).scan_left(10, pair)
         assert_equal(_remaining_count(scan), Optional(n + 1))
         assert_equal(next(scan), 10)
         for i in range(n):
@@ -548,7 +548,7 @@ def remaining() raises:
     assert_equal(next(wide), -1)
     assert_equal(_remaining_count(wide), Optional(Int.max))
     assert_equal(_output_list[Int, Int, Never](wide).capacity(), List[Int]().capacity())
-    var large = wide^.scan_left(pair, 7)
+    var large = wide^.scan_left(7, pair)
     assert_equal(_remaining_count(large), Optional[Int]())
     assert_equal(next(large), 7)
     assert_equal(_remaining_count(large), Optional(Int.max))

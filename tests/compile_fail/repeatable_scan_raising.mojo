@@ -8,4 +8,4 @@ struct Callback(MutableBinary):
     comptime Error = String
     def __init__(out self): pass
     def call_mut(mut self, var first: Int, var second: Int) raises String -> Int: return first
-def main(): _ = iterated(range(2)).scan_left(Callback(), 0)
+def main(): _ = iterated(range(2)).scan_left(0, Callback())

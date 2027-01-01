@@ -639,8 +639,8 @@ Migrate prototype calls as follows:
 |---|---|
 | `.then(map, function)` | `.map(function)` |
 | `.then(filter, predicate)` | `.filter(predicate)` |
-| `.then(fold_left, step, initial)` | `.fold_left(step, initial)` |
-| `.then[E=E](fold_left, step, initial)` | `.fold_left[E=E](step, initial)` |
+| `.then(fold_left, step, initial)` | `.fold_left(initial, step)` |
+| `.then[E=E](fold_left, step, initial)` | `.fold_left[E=E](initial, step)` |
 
 `MapOperation`, `FilterOperation` and `FoldLeftOperation` are removed. The names
 `map`, `filter` and `fold_left` in `fp.iteration` are ordinary

@@ -7,5 +7,5 @@ struct EFUsedAcc(Movable):
 def step(var a: EFUsedAcc,b: Int) -> Optional[EFUsedAcc]: return Optional(a^)
 def main():
     var acc = EFUsedAcc("start")
-    _ = iterated(range(2)).fold_effect[OptionalFamily](step,acc^)
+    _ = iterated(range(2)).fold_effect[OptionalFamily](acc^,step)
     print(acc.value)

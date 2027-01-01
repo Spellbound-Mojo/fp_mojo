@@ -30,7 +30,7 @@ def forward[V: Movable & Deinitable, F: OnceUnary](var value: V, var stage: F) r
     return pipeline[IdentityFamily](value^).then(stage^).get()
 
 def pure_chain() -> Int:
-    return pipeline(2).raising[ContextStagesFault]().then(values).map(never_inc).fold_left(sum_pair, 0).then(ContextStagesOnce(4)).get()
+    return pipeline(2).raising[ContextStagesFault]().then(values).map(never_inc).fold_left(0, sum_pair).then(ContextStagesOnce(4)).get()
 
 def main() raises:
     assert_equal(pure_chain(), 11)

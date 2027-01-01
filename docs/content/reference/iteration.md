@@ -55,7 +55,7 @@ for borrowing vs. moving callbacks.
 On Mojo 1.3, `iterated(xs^).filter(lambda x: x > 0)` infers the element
 type from `xs`. A mapper can change that type, so write its result, as in
 `.map(lambda (x) -> String: String(x))`. For a non-raising fold whose
-accumulator has the element type, `.fold_left(lambda a, b: a + b, 0)`
+accumulator has the element type, `.fold_left(0, lambda a, b: a + b)`
 works on integers and returns `0` for an empty iterator.
 
 See the [sum of squares example](../architecture/mojo-13.md#how-to-choose-the-annotations)

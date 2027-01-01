@@ -45,7 +45,7 @@ def main() raises:
                     if fail and item.id==2: raise Token(7,capture.trace)
                     return(carry^,item^)
                 var step=BinarySignature[Token,Token,Tuple[Token,Token],Token].capture(callback^)
-                saved=Optional(iterated(Source(1,state)).map_accumulate(step^,Token(0,state)))
+                saved=Optional(iterated(Source(1,state)).map_accumulate(Token(0,state),step^))
             else:
                 saved=Optional(map_accumulate(Source(1,state),Token(0,state),Step(Token(6,state),fail)))
         except error:

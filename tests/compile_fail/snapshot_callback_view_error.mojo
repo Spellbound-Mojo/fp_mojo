@@ -4,4 +4,4 @@ from fp.iteration import iterated
 def step(bias: Int, carry: Int, item: Int) raises Int -> Int: raise bias + carry + item
 def main():
     var callback = partial(step, 0)
-    _ = iterated(range(2)).scan_left(callback, 0)
+    _ = iterated(range(2)).scan_left(0, callback)

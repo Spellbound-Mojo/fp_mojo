@@ -11,5 +11,5 @@ def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
         _ = item
         return preferred
     var callback = partial(step, view)
-    return iterated(range(2)).scan_left(callback, view).to_list()
+    return iterated(range(2)).scan_left(view, callback).to_list()
 def main(): pass

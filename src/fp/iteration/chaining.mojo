@@ -836,7 +836,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """
         return Iter(_align_with[A=A, B=B](self._iterator^, other^, function._unary_view()))
 
-    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var function: def(var A, var T) thin -> R, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]:
+    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var initial: A, var function: def(var A, var T) thin -> R) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]:
         """Lazily consume (carry, input) into (new carry, output), yielding one output per input.
 
         Construction pulls nothing and there is no initial output. The carry need not be Copyable.
@@ -850,30 +850,30 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             R: The callback result type.
 
         Args:
-            function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
             initial: The initial carry, consumed.
+            function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
             A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_scan_map[A=A, T=T, Y=Y](self._iterator^, initial^, function))
 
-    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable, //, F: def(var A, var T) -> R](deinit self, var function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and R == Tuple[A, Y]:
+    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable, //, F: def(var A, var T) -> R](deinit self, var initial: A, var function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and R == Tuple[A, Y]:
         """Lazily consume (carry, input) into (new carry, output), yielding one output per input.
         """
         return Iter(_scan_map[A=A, T=T, Y=Y](self._iterator^, initial^, function^))
 
-    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and F.Error == Never and RepeatableBinary[F]:
+    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and F.Error == Never and RepeatableBinary[F]:
         """Lazily consume (carry, input) into (new carry, output), yielding one output per input.
         """
         return Iter(_scan_map[A=A, T=T, Y=Y](self._iterator^, initial^, function^))
 
-    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]] where Self.I.Element == T and _SharedBinaryRef[F, o].First == A and _SharedBinaryRef[F, o].Second == T and _SharedBinaryRef[F, o].Out == Tuple[A, Y] and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]:
+    def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]] where Self.I.Element == T and _SharedBinaryRef[F, o].First == A and _SharedBinaryRef[F, o].Second == T and _SharedBinaryRef[F, o].Out == Tuple[A, Y] and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]:
         """Lazily consume (carry, input) into (new carry, output), yielding one output per input.
         """
         return Iter(_scan_map[A=A, T=T, Y=Y](self._iterator^, initial^, _SharedBinaryRef[F, o](Pointer(to=function))))
 
-    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]:
+    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var function: F) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
 
         The step consumes (carry, element) and returns (next carry, output).
@@ -891,8 +891,8 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             F: The concrete callback type, preserving captures and receiver semantics.
 
         Args:
-            function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
             initial: The initial carry, consumed.
+            function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
             A lazy `Tuple` with the ownership, timing and empty-input behavior described above.
@@ -902,112 +902,112 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """
         return _map_accumulate_owned[A, T, Y, F, Self.I](function^, initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] function: F) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, T, Y, _SharedBinaryRef[F, o], Self.I](_SharedBinaryRef[F, o](Pointer(to=function)), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, ref[q] function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, var initial: A, ref[q] function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, Never, type_of(function), False], Self.I](NativeBinary[P, Q, R, Never, type_of(function), False](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, ref[q] function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, var initial: A, ref[q] function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
+    def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, Q, Y, NativeBinary[P, Q, R, E, type_of(function), True], Self.I](NativeBinary[P, Q, R, E, type_of(function), True](function), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y]](deinit self, function: F, var initial: A) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):
+    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y]](deinit self, var initial: A, function: F) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, T, Y, NativeBinary[A, T, R, Never, F, False], Self.I](NativeBinary[A, T, R, Never, F, False](function.copy()), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable]](deinit self, function: F, var initial: A) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):
+    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable]](deinit self, var initial: A, function: F) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, T, Y, NativeBinary[A, T, R, Never, F, False], Self.I](NativeBinary[A, T, R, Never, F, False](function.copy()), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y], E: Movable & Deinitable = Never](deinit self, function: F, var initial: A) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):
+    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y], E: Movable & Deinitable = Never](deinit self, var initial: A, function: F) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, T, Y, NativeBinary[A, T, R, E, F, True], Self.I](NativeBinary[A, T, R, E, F, True](function.copy()), initial^, self._iterator^)
 
-    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable], E: Movable & Deinitable = Never](deinit self, function: F, var initial: A) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):
+    def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable], E: Movable & Deinitable = Never](deinit self, var initial: A, function: F) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):
         """Thread a carry through the remaining source, returning the final carry and collected outputs.
         """
         return _map_accumulate_owned[A, T, Y, NativeBinary[A, T, R, E, F, True], Self.I](NativeBinary[A, T, R, E, F, True](function.copy()), initial^, self._iterator^)
 
-    def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:
+    def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:
         """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
         """
         return _fold_left[A=A, F=F](self._iterator^, initial^, step^)
@@ -1022,7 +1022,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """
         return _reduce[F=F](self._iterator^, step^)
 
-    def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]:
+    def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]:
         """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
         """
         return _fold_until[B=B, A=A, F=F](self._iterator^, initial^, step^)
@@ -1581,7 +1581,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         return Iter(_flatten[I=Self.I, S=S](self._iterator^))
 
     def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable](
-        deinit self, step: def(var A, var T) thin -> A, var initial: A
+        deinit self, var initial: A, step: def(var A, var T) thin -> A
     ) -> Iter[ScanIterator[A, T, Self.I]] where Self.I.Element == T:
         """Lazily yield the initial accumulator and a copy after each step.
 
@@ -1595,8 +1595,8 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             T: The source element type.
 
         Args:
-            step: The non-raising step, stored.
             initial: The initial accumulator, consumed.
+            step: The non-raising step, stored.
 
         Returns:
             An `Iter` over the accumulator snapshots.
@@ -1605,19 +1605,19 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
 
     def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable, //,
                   F: def(var A, var T) -> A](
-        deinit self, var step: F, var initial: A
+        deinit self, var initial: A, var step: F
     ) -> Iter[ScanIterator[A, T, Self.I, F]] where Self.I.Element == T:
         """Lazily yield accumulator snapshots with a stored closure."""
         return Iter(_scan_left(self._iterator^, initial^, step^))
 
     def scan_left[A: Copyable & Deinitable, F: BinaryContract & Movable & Deinitable](
-        deinit self, var step: F, var initial: A
+        deinit self, var initial: A, var step: F
     ) -> Iter[ScanIterator[A, F.Second, Self.I, F]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never and RepeatableBinary[F]:
         """Lazily yield accumulator snapshots with a shared or mutable library binary step."""
         return Iter(_scan_left(self._iterator^, initial^, step^))
 
     def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin](
-        deinit self, ref[o] step: F, var initial: A
+        deinit self, var initial: A, ref[o] step: F
     ) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never:
         """Retain a shared step while yielding the same native accumulator snapshots."""
         return Iter(_scan_left(self._iterator^, initial^, _SharedBinaryRef[F, o](Pointer(to=step))))
@@ -2012,17 +2012,18 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     # --- effect syntax (generated) ---
     # Generated by scripts/generate_effect_syntax.py; execution lives in algebra._effect_combinators.
 
-    def fold_effect[F: BinaryContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[F.Out] if conforms_to(_SourceFamily[F.Out], Monad) else _UnrecognizedCarrier, Monad], Z: AnyType = _InferError](deinit self, var function: F, var initial: F.First) raises _EntryError[Z, FoldContract[G, Self.I, F].Error] -> FoldContract[G, Self.I, F].Out where FoldContract[G, Self.I, F].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, F].Error], FoldContract[G, Self.I, F].Error]:
+    def fold_effect[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[F.Out] if conforms_to(_SourceFamily[F.Out], Monad) else _UnrecognizedCarrier, Monad], Z: AnyType = _InferError](deinit self, var initial: A, var function: F) raises _EntryError[Z, FoldContract[G, Self.I, F].Error] -> FoldContract[G, Self.I, F].Out where F.First == A and FoldContract[G, Self.I, F].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, F].Error], FoldContract[G, Self.I, F].Error]:
         """Fold in order with an effectful accumulator step; empty input returns the initial value in the effect.
 
         Parameters:
+            A: The callback input type, including its native origins.
             F: The callback type, retaining its receiver, captures and error contract.
             G: The target Monad family; it determines dependent sequencing and failure.
             Z: The exact construction error for generic fold forwarding; checked without converting errors.
 
         Args:
-            function: The callback, consumed; calls follow the operation's evaluation order.
             initial: The initial accumulator, consumed.
+            function: The callback, consumed; calls follow the operation's evaluation order.
 
         Returns:
             The target effect containing the final accumulator; empty input lifts the initial value.
@@ -2030,13 +2031,13 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         Raises:
             The exact callback, monoid or family error; Never for a non-raising operation.
         """
-        return _fold_effect[G, Self.I, F, _AllLive[F.First], _EntryError[Z, FoldContract[G, Self.I, F].Error]](function^, initial^, self._iterator^)
+        return _fold_effect[G, Self.I, F, _AllLive[F.First], _EntryError[Z, FoldContract[G, Self.I, F].Error]](function^, rebind_var[F.First](initial^), self._iterator^)
 
-    def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], F: def(var A, var B) -> R = def(var A, var B) -> R, Z: AnyType = _InferError](deinit self, ref[o] function: F, var initial: A) raises _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]:
+    def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], F: def(var A, var B) -> R = def(var A, var B) -> R, Z: AnyType = _InferError](deinit self, var initial: A, ref[o] function: F) raises _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]:
         """Fold in order with an effectful accumulator step; empty input returns the initial value in the effect."""
         return _fold_effect[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o], _AllLive[A], _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]](_NativeBinaryRef[A, B, R, Never, F, False, o](Pointer(to=function)), initial^, self._iterator^)
 
-    def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], X: Movable & Deinitable = Never, F: def(var A, var B) raises X -> R = def(var A, var B) raises X -> R, Z: AnyType = _InferError](deinit self, ref[o] function: F, var initial: A) raises _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error]:
+    def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], X: Movable & Deinitable = Never, F: def(var A, var B) raises X -> R = def(var A, var B) raises X -> R, Z: AnyType = _InferError](deinit self, var initial: A, ref[o] function: F) raises _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error]:
         """Fold in order with an effectful accumulator step; empty input returns the initial value in the effect."""
         comptime assert _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error] == _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error]
         return _fold_effect[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o], _AllLive[A], _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error]](_NativeBinaryRef[A, B, R, X, F, True, o](Pointer(to=function)), initial^, self._iterator^)
@@ -2398,7 +2399,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
 
     def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, //,
                   F: def(var A, var T) -> A](
-        deinit self, step: F, var initial: A
+        deinit self, var initial: A, step: F
     ) -> A where Self.I.Element == T:
         """Consume elements in order into an accumulator.
 
@@ -2413,8 +2414,8 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             F: The native step type.
 
         Args:
-            step: The step, borrowed for the duration of the fold.
             initial: The initial accumulator, consumed.
+            step: The step, borrowed for the duration of the fold.
 
         Returns:
             The final accumulator, moved out.
@@ -2425,7 +2426,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     # it again loses the caller's error equality in precompiled generic clients.
     def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, E: AnyType, //,
                   F: def(var A, var T) raises E -> A](
-        deinit self, step: F, var initial: A
+        deinit self, var initial: A, step: F
     ) raises E -> A where Self.I.Element == T:
         """Fold with a raising step, propagating its exact error type."""
         return _fold_left[E=E](self._iterator^, initial^, step)
@@ -2433,7 +2434,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     # Mojo checks the step before seeing the seed. Only a same-type fold
     # can supply all three types directly from the receiver.
     def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element](
-        deinit self, step: F, var initial: Self.Element
+        deinit self, var initial: Self.Element, step: F
     ) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable):
         """Infer both step inputs and the result from the element type.
 
@@ -2441,8 +2442,8 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             F: The native step type.
 
         Args:
-            step: A non-raising step consuming the accumulator and the next element.
             initial: The starting accumulator, returned unchanged for empty input.
+            step: A non-raising step consuming the accumulator and the next element.
 
         Returns:
             The final accumulator.
@@ -2450,7 +2451,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         return _fold_left(self._iterator^, initial^, step)
 
     def fold_left[A: Movable & Deinitable, F: Binary](
-        deinit self, step: F, var initial: A
+        deinit self, var initial: A, step: F
     ) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A:
         """Fold with a library `Binary` step."""
         return _fold_left(self._iterator^, initial^, step)
@@ -2458,7 +2459,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
                    T: Movable & Deinitable, //,
                    F: def(var A, var T) -> ControlFlow[Q, A], B: Movable & Deinitable = Q](
-        deinit self, step: F, var initial: A
+        deinit self, var initial: A, step: F
     ) -> ControlFlow[B, A] where Self.I.Element == T and Q == B:
         """Fold until `Break`, or return `Continue` with the final accumulator.
 
@@ -2474,8 +2475,8 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             B: The requested break payload type; defaults to `Q` and must match it.
 
         Args:
-            step: The step returning `ControlFlow[B, A]`, borrowed.
             initial: The initial accumulator, consumed.
+            step: The step returning `ControlFlow[B, A]`, borrowed.
 
         Returns:
             The first `Break`, or `Continue` with the final accumulator.
@@ -2485,13 +2486,13 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
                    T: Movable & Deinitable, E: Movable & Deinitable, //,
                    F: def(var A, var T) raises E -> ControlFlow[Q, A], B: Movable & Deinitable = Q](
-        deinit self, step: F, var initial: A
+        deinit self, var initial: A, step: F
     ) raises E -> ControlFlow[B, A] where Self.I.Element == T and Q == B:
         """Fold until `Break` with a raising step, preserving its error."""
         return _fold_until[E=E, B=B](self._iterator^, initial^, step)
 
     def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: Binary](
-        deinit self, step: F, var initial: A
+        deinit self, var initial: A, step: F
     ) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A]:
         """Fold until `Break` with a library `Binary` step."""
         return _fold_until[B=B](self._iterator^, initial^, step)

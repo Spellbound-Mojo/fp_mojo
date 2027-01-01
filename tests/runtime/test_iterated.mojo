@@ -63,17 +63,17 @@ def main() raises:
         iterated(xs^)
         .filter(lambda x: x > 0)
         .map(lambda (x) -> Int: x * x)
-        .fold_left(lambda a, b: a + b, 0)
+        .fold_left(0, lambda a, b: a + b)
     )
     assert_equal(squares, 25)
-    assert_equal(iterated(range(0)).fold_left(lambda a, b: a + b, 7), 7)
+    assert_equal(iterated(range(0)).fold_left(7, lambda a, b: a + b), 7)
 
     var threshold = 1
     var digits = (
         iterated(range(4))
         .filter(lambda (x) {imm threshold}: x > threshold)
         .map(lambda (x) {imm threshold} -> String: String(x + threshold))
-        .fold_left(lambda a, b: a + b, String("start"))
+        .fold_left(String("start"), lambda a, b: a + b)
     )
     assert_equal(digits, "start34")
 
@@ -84,7 +84,7 @@ def main() raises:
         .filter[Int](positive)
         .map[Int, Int](twice)
         .fold_left[A=String, T=Int](
-            lambda (s: String, x: Int) -> String: s + String(x), String("")
+            String(""), lambda (s: String, x: Int) -> String: s + String(x)
         )
     )
     assert_equal(label, "246")
@@ -102,14 +102,14 @@ def main() raises:
     def expand(var value: Int) {var offset} -> List[Int]:
         return [value, value + offset]
     assert_equal(iterated(range(2)).flat_map(expand).to_list(), [0, 10, 1, 11])
-    assert_equal(iterated(range(-2, 4)).filter(positive).map(twice).filter_map(even).scan_left(add, 0).to_list(), [0, 2, 6, 12])
+    assert_equal(iterated(range(-2, 4)).filter(positive).map(twice).filter_map(even).scan_left(0, add).to_list(), [0, 2, 6, 12])
     var nested: List[List[Int]] = [[], [1, 2], [], [3], []]
     assert_equal(iterated(nested^).flatten().to_list(), [1, 2, 3])
-    assert_equal(iterated(range(1, 4)).fold_left(subtract, 10), 4)
+    assert_equal(iterated(range(1, 4)).fold_left(10, subtract), 4)
     assert_equal(iterated(range(1, 4)).reduce(add), 6)
     assert_equal(iterated(range(1, 4)).reduce_optional(add).value(), 6)
     assert_equal(Bool(iterated(range(0)).reduce_optional(add)), False)
-    assert_equal(iterated(range(0)).fold_left(add, 10), 10)
+    assert_equal(iterated(range(0)).fold_left(10, add), 10)
     assert_equal(iterated(range(0)).to_list(), List[Int]())
     assert_equal(iterated(range(0)).to_list(), List[Int]())
     var empty_failed = False
@@ -125,10 +125,10 @@ def main() raises:
     assert_equal(iterated(range(0)).all(positive), True)
     assert_equal(iterated(range(-2, 4)).any(positive), True)
     assert_equal(iterated(range(-2, 4)).all(positive), False)
-    var broken = iterated(range(1, 8)).fold_until(stop, 0)
+    var broken = iterated(range(1, 8)).fold_until(0, stop)
     assert_equal(broken.isa[Break[Int]](), True)
     assert_equal(broken[Break[Int]].value, 3)
-    var continued = iterated(range(0)).fold_until(stop, 7)
+    var continued = iterated(range(0)).fold_until(7, stop)
     assert_equal(continued[Continue[Int]].value, 7)
 
     # Stored captures are evaluated only as the terminal pulls the chain.
@@ -142,7 +142,7 @@ def main() raises:
         return Optional(value + offset)
     def sum_step(var total: Int, var value: Int) {var offset} -> Int:
         return total + value + offset
-    var lazy = iterated(range(3)).map(counted).filter(selected).filter_map(present).scan_left(sum_step, 0)
+    var lazy = iterated(range(3)).map(counted).filter(selected).filter_map(present).scan_left(0, sum_step)
     assert_equal(calls, 0)
     assert_equal(next(lazy), 0)
     assert_equal(calls, 0)
@@ -157,11 +157,11 @@ def main() raises:
     var texts: List[String] = ["é", "", "水"]
     assert_equal(iterated(texts^).flat_map(as_unary(codepoints_of)).to_list(), List("é水".codepoints()))
     assert_equal(iterated(range(3)).filter(IteratedPositive()).to_list(), [1, 2])
-    assert_equal(iterated(range(3)).scan_left(IteratedAdd(), 0).to_list(), [0, 0, 1, 3])
-    assert_equal(iterated(range(3)).fold_left(IteratedAdd(), 1), 4)
+    assert_equal(iterated(range(3)).scan_left(0, IteratedAdd()).to_list(), [0, 0, 1, 3])
+    assert_equal(iterated(range(3)).fold_left(1, IteratedAdd()), 4)
     assert_equal(iterated(range(3)).reduce(IteratedAdd()), 3)
     assert_equal(iterated(range(3)).reduce_optional(IteratedAdd()).value(), 3)
-    assert_equal(iterated(range(1, 5)).fold_until(IteratedStop(), 0)[Break[Int]].value, 3)
+    assert_equal(iterated(range(1, 5)).fold_until(0, IteratedStop())[Break[Int]].value, 3)
     assert_equal(iterated(range(3)).find(IteratedPositive()).value(), 1)
     assert_equal(iterated(range(3)).any(IteratedPositive()), True)
     assert_equal(iterated(range(3)).all(IteratedPositive()), False)

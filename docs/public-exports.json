@@ -12732,36 +12732,36 @@
     ],
     "fold_left": [
      {
-      "sha256": "5e9f0b0cb6f0578c5d272b80041ed729fd25a318d88ef337f482028b4f11a271",
-      "signature": "def fold_left[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable](deinit self, var step: C, var initial: A) raises C.Error -> Pipeline[_NativeFamily[A], A, Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == A:"
+      "sha256": "66ad42c3df13642ad7f3be7e75903c68284cadfa9850f0fedb4506b49c683637",
+      "signature": "def fold_left[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: C) raises C.Error -> Pipeline[_NativeFamily[A], A, Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == A:"
      },
      {
-      "sha256": "7357a6cb8fc7a15b060b7785db6f00771ccecb6ffb8523cf98cf0d4cd361ea45",
-      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:"
+      "sha256": "9a0e72130c92e617db13fbcc2ccf4fba389483081869c42b851414cdb39805a7",
+      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:"
      },
      {
-      "sha256": "30817afd6554d3b12a75d4fade2e977eb068e48b63e166d53ee00c0a867b2e4c",
-      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> R](deinit self, ref[o] step: C, var initial: A) raises Self.E -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:"
+      "sha256": "f7710cc3e5b323535e8b690359f4274146546583c416db146d655a7f3bb93f93",
+      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> R](deinit self, var initial: A, ref[o] step: C) raises Self.E -> Pipeline[_NativeFamily[A], A, Self.E] where R == A:"
      },
      {
-      "sha256": "22a7ef6c3d0c2770679b61ff7da8b8e313d1c6283e5ca7fee5c521cc3f11c8cd",
-      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> R](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where Self.E != Never and R == A:"
+      "sha256": "73267b361dac38f4ec34f61ff7c5334dc7b1ad1e752a1c3ae00c256a9c3ffbd5",
+      "signature": "def fold_left[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> R](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where Self.E != Never and R == A:"
      },
      {
-      "sha256": "7d3cf82170959c1c7b92b76f8c57af8b54c10e57afe053805922969290644490",
-      "signature": "def fold_left[A: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where not conforms_to(A, RegisterPassable):"
+      "sha256": "3c247fa2b26dae8b5a1c5b73fbbe1e65a4c778e40092ae8a93b6b981cdcbe7ed",
+      "signature": "def fold_left[A: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E] where not conforms_to(A, RegisterPassable):"
      },
      {
-      "sha256": "19a16f8efd8c7f06468f261e44c14ebaeaf86a8db240b1fb84dfd2a38d83379a",
-      "signature": "def fold_left[A: RegisterPassable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A, var initial: A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E]:"
+      "sha256": "ab7c846482bb74cb018f8a80eada3c9dbd66eea8e3ecf4306fc2bb554f2951ac",
+      "signature": "def fold_left[A: RegisterPassable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> A) raises Never -> Pipeline[_NativeFamily[A], A, Self.E]:"
      },
      {
-      "sha256": "12c119b4755a1cab6e0719e403b57b48eeded31679db301e1fff23d03615fc17",
-      "signature": "def fold_left[A: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, var initial: A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):"
+      "sha256": "487fc844640f62500495c9c99192ef8bfb190aa00326ce66b42db0cf11fede71",
+      "signature": "def fold_left[A: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):"
      },
      {
-      "sha256": "fe0dc3bb6a37818d2b0fd9ddf29e1c7816eb199a3cc715973b17f7f72ea58995",
-      "signature": "def fold_left[A: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A, var initial: A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:"
+      "sha256": "ca0efbd37906bc7925db8a7d9cdad9cb03d8d65a1c4abf2bf9b57cdb982f3c97",
+      "signature": "def fold_left[A: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> A) raises X -> Pipeline[_NativeFamily[A], A, _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:"
      }
     ],
     "fold_map": [
@@ -13092,36 +13092,36 @@
     ],
     "fold_until": [
      {
-      "sha256": "3e6e5137d217560b63d93e1cba17935a349cd88ae70d9e6b5a00d694edddd161",
-      "signature": "def fold_until[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable, //, B: Movable & Deinitable](deinit self, var step: C, var initial: A) raises C.Error -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == ControlFlow[B, A]:"
+      "sha256": "160a49700bd074e37a4b0cb29604b5b7ef52065069b8b76c466dc9a569ae5bfb",
+      "signature": "def fold_until[A: Movable & Deinitable, C: BinaryContract & Movable & Deinitable, //, B: Movable & Deinitable](deinit self, var initial: A, var step: C) raises C.Error -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where C.First == A and C.Second == _FoldElement[_FoldSource[Self.I, Self.V]] and RepeatableBinary[C] and C.Out == ControlFlow[B, A]:"
      },
      {
-      "sha256": "0f5821e59b5cd504ed8f120ec89e34f258023ce518752d2934f2f9635be2d4dd",
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:"
+      "sha256": "7b73876b29515994bcb67e762f630a58d56ab47bebc755c20fe58de57eb9051f",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:"
      },
      {
-      "sha256": "b6e0c6d667de3859cfe7b1a0c7705df92c2ba5b9cda01e0b6578c1446628db95",
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Self.E -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:"
+      "sha256": "1f76bb6a939059d41f615589452ef88c08b02aae43e3ae9df658a0a48177d261",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Self.E -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Self.E -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where ControlFlow[B, A] == ControlFlow[B, A]:"
      },
      {
-      "sha256": "5636f148d53335c387d4d1acb67785a13bb925910ffb7fdff90444530a2e0c7a",
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> ControlFlow[B, A]](deinit self, ref[o] step: C, var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where Self.E != Never and ControlFlow[B, A] == ControlFlow[B, A]:"
+      "sha256": "90745b3c4b77e98ae75e1729b5989f595b392500e3154090a8954ca645315f0e",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, o: ImmOrigin, //, C: def(var A, var _FoldElement[_FoldSource[Self.I, Self.V]]) raises Never -> ControlFlow[B, A]](deinit self, var initial: A, ref[o] step: C) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where Self.E != Never and ControlFlow[B, A] == ControlFlow[B, A]:"
      },
      {
-      "sha256": "9f41132f6d7450315b2010e744aa421e7839ae9017ba5b6f968e381ee07c58ee",
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where not conforms_to(A, RegisterPassable):"
+      "sha256": "2b7417ed817c4f0370e7521d652aaed996581de29ece9c7291de894a3e11758c",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E] where not conforms_to(A, RegisterPassable):"
      },
      {
-      "sha256": "66874362a2ed3b55ea1f2aa022736360765942962c47dae178dfaf24799a0fa7",
-      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A], var initial: A) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]:"
+      "sha256": "157b5deb123422486e59593399f4f67350e1777401258ab2d65f17760c050204",
+      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) thin -> ControlFlow[B, A]) raises Never -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], Self.E]:"
      },
      {
-      "sha256": "ba4d1d02bbd6c327667b27184d1f5ce85d7e8112615023288057fafa4038ab0f",
-      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], var initial: A) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):"
+      "sha256": "6b513f13690cec28e1050196c8853b5b2093d8d65fd764f4f37f5373de0d9c10",
+      "signature": "def fold_until[A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X] and not conforms_to(A, RegisterPassable):"
      },
      {
-      "sha256": "a3f44419e6537f9e9fbaae71bb30067bfc29d09cfec087c4bc26292ac7afe0ee",
-      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A], var initial: A) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:"
+      "sha256": "aaeca47bdda4d0d904dcbea5c050d41b5edf94e094121b2997ccb81e03c7cc61",
+      "signature": "def fold_until[A: RegisterPassable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, var initial: A, step: def(var A, var _NativeOwnedArg[_FoldElement[_FoldSource[Self.I, Self.V]]]) raises X thin -> ControlFlow[B, A]) raises X -> Pipeline[_NativeFamily[ControlFlow[B, A]], ControlFlow[B, A], _CommonError[Self.E, X]] where _CommonErrorCompatible[Self.E, X]:"
      }
     ],
     "followed_by": [
@@ -21399,38 +21399,38 @@
     ],
     "fold_effect": [
      {
-      "sha256": "707e4fa05477552b88139e724da3553a2882014163b247cd80b0db8ccb051de9",
-      "signature": "def fold_effect[F: BinaryContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[F.Out] if conforms_to(_SourceFamily[F.Out], Monad) else _UnrecognizedCarrier, Monad], Z: AnyType = _InferError](deinit self, var function: F, var initial: F.First) raises _EntryError[Z, FoldContract[G, Self.I, F].Error] -> FoldContract[G, Self.I, F].Out where FoldContract[G, Self.I, F].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, F].Error], FoldContract[G, Self.I, F].Error]:"
+      "sha256": "9c2a0515a2545e47fe96e722a1691e47836dd335da98cba114dc3471f9dd9871",
+      "signature": "def fold_effect[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[F.Out] if conforms_to(_SourceFamily[F.Out], Monad) else _UnrecognizedCarrier, Monad], Z: AnyType = _InferError](deinit self, var initial: A, var function: F) raises _EntryError[Z, FoldContract[G, Self.I, F].Error] -> FoldContract[G, Self.I, F].Out where F.First == A and FoldContract[G, Self.I, F].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, F].Error], FoldContract[G, Self.I, F].Error]:"
      },
      {
-      "sha256": "0b458eeb5a1145c8595d7551a43004d493841f4294e73bb821132d86f75ea060",
-      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], F: def(var A, var B) -> R = def(var A, var B) -> R, Z: AnyType = _InferError](deinit self, ref[o] function: F, var initial: A) raises _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]:"
+      "sha256": "9f04a7ca088671ba453c3e77e585fc6dd55568a5ececa87794b7d97b63c304b5",
+      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], F: def(var A, var B) -> R = def(var A, var B) -> R, Z: AnyType = _InferError](deinit self, var initial: A, ref[o] function: F) raises _EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, Never, F, False, o]].Error]:"
      },
      {
-      "sha256": "dd0c6ffd4e5b18556ab992bcb743ba5508d80178bb1526bd689f8a701c68fff8",
-      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], X: Movable & Deinitable = Never, F: def(var A, var B) raises X -> R = def(var A, var B) raises X -> R, Z: AnyType = _InferError](deinit self, ref[o] function: F, var initial: A) raises _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error]:"
+      "sha256": "f5e7bf046ecb4fa89d2cc556b34ba5c6bff207b9583a050f8753d2705cfe3980",
+      "signature": "def fold_effect[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, G: Monad = downcast[_SourceFamily[R] if conforms_to(_SourceFamily[R], Monad) else _UnrecognizedCarrier, Monad], X: Movable & Deinitable = Never, F: def(var A, var B) raises X -> R = def(var A, var B) raises X -> R, Z: AnyType = _InferError](deinit self, var initial: A, ref[o] function: F) raises _EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error] -> FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Out where FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Compatible and _ErrorCompatible[_EntryError[Z, FoldContract[G, Self.I, _BinaryErrorProbe[A, B, R, X]].Error], FoldContract[G, Self.I, _NativeBinaryRef[A, B, R, X, F, True, o]].Error]:"
      }
     ],
     "fold_left": [
      {
-      "sha256": "35b4fdf67b7ee24c3cdf82a53e2c02f27d327867e96e0d2057207da144e83540",
-      "signature": "def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:"
+      "sha256": "168c57ccc9481a43fbef4330f506d1d3c14c010ab401298f8195fb049754fa0b",
+      "signature": "def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:"
      },
      {
-      "sha256": "fea2591f710d3cb8dbf74cb4f96b4ebb389366743cbbea175eaa949ab381c964",
-      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A]( deinit self, step: F, var initial: A ) -> A where Self.I.Element == T:"
+      "sha256": "16439638d7abb6bf3c1836f320f6961089bfd27ee16506b7efc85bd98286168f",
+      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A]( deinit self, var initial: A, step: F ) -> A where Self.I.Element == T:"
      },
      {
-      "sha256": "72098e6dad8257797c329af21864607143477825dc63a82c74e1f98a5d257ced",
-      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, E: AnyType, //, F: def(var A, var T) raises E -> A]( deinit self, step: F, var initial: A ) raises E -> A where Self.I.Element == T:"
+      "sha256": "6c4983271987a7eeccaaa45eaaf3b61a3d57253acafb6030d03040854a47358b",
+      "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, E: AnyType, //, F: def(var A, var T) raises E -> A]( deinit self, var initial: A, step: F ) raises E -> A where Self.I.Element == T:"
      },
      {
-      "sha256": "902cb261765ad5af6568d57c6b3886b0ddcca517f60ccb0a15cce166586c8a58",
-      "signature": "def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element]( deinit self, step: F, var initial: Self.Element ) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable):"
+      "sha256": "6186da677df5a3c5be319166338637d850534a9838e43d89e77571596619074a",
+      "signature": "def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element]( deinit self, var initial: Self.Element, step: F ) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable):"
      },
      {
-      "sha256": "0b28f2b02d3f7cb3732c4140fc92674fcd0f7b84583dee97207253dff924ecc2",
-      "signature": "def fold_left[A: Movable & Deinitable, F: Binary]( deinit self, step: F, var initial: A ) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A:"
+      "sha256": "f2cc537be532137fce98cf0f09796a361775306622095d7f74c76ad249c47b7c",
+      "signature": "def fold_left[A: Movable & Deinitable, F: Binary]( deinit self, var initial: A, step: F ) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A:"
      }
     ],
     "fold_map": [
@@ -21467,20 +21467,20 @@
     ],
     "fold_until": [
      {
-      "sha256": "19132f91f14c3cc237a8ae574e782e084f6ad67803facf157b7f82e439cf1450",
-      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, var initial: A) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]:"
+      "sha256": "b66950d2f84b03d9f9a2ab397041ec0fae48fd62cfdde3487f64336ec9e24364",
+      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]:"
      },
      {
-      "sha256": "134d81f4a6807342f513be665bb5e2006a6c8d6c46a28d414d89bdc8fd104cce",
-      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> ControlFlow[Q, A], B: Movable & Deinitable = Q]( deinit self, step: F, var initial: A ) -> ControlFlow[B, A] where Self.I.Element == T and Q == B:"
+      "sha256": "4285d14b1e56aa84ecec37f6f521400818091c47d83bc68b1fe9ea90e4410a38",
+      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> ControlFlow[Q, A], B: Movable & Deinitable = Q]( deinit self, var initial: A, step: F ) -> ControlFlow[B, A] where Self.I.Element == T and Q == B:"
      },
      {
-      "sha256": "71993820453c17df81c8cb55a140244a8ae4e333a1a5194b43946e55e3553a9e",
-      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> ControlFlow[Q, A], B: Movable & Deinitable = Q]( deinit self, step: F, var initial: A ) raises E -> ControlFlow[B, A] where Self.I.Element == T and Q == B:"
+      "sha256": "7fe99dd8870cb2074e3aa903425d01e3a7aa7720f4fee528e3dcec4c4c085f75",
+      "signature": "def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> ControlFlow[Q, A], B: Movable & Deinitable = Q]( deinit self, var initial: A, step: F ) raises E -> ControlFlow[B, A] where Self.I.Element == T and Q == B:"
      },
      {
-      "sha256": "0941f0cf9e57891ab1cadedcca744333e45d2278795b649b39d10cbff67ce874",
-      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: Binary]( deinit self, step: F, var initial: A ) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A]:"
+      "sha256": "dc556fd4d35abe1e48886a74a393f7aee71159ff0784be8c74109a5b1293e241",
+      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: Binary]( deinit self, var initial: A, step: F ) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A]:"
      }
     ],
     "followed_by": [
@@ -21551,92 +21551,92 @@
     ],
     "map_accumulate": [
      {
-      "sha256": "15bcedf31a3c692c010e0efff4dde483c8aadc8bac3be4bdf417918b30952aa3",
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]:"
+      "sha256": "74c54cca6294c62f0356a4650dd6ecfd066c32854e5b6f2750c941bdb8485fc6",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var function: F) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]:"
      },
      {
-      "sha256": "3ec067e574b97e9cc53f5f66f639d88e9e4e1a9dbdc1d5cf859a3da836ca9cd7",
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y]:"
+      "sha256": "f8bb2b24be1965e11c85880982a05c72c14ad6eb2c265736026a71d6b68a3380",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] function: F) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y]:"
      },
      {
-      "sha256": "0d9e0a04cc1018356fca0151dd8d4ae49559e99837b338625f0c027f52949b0f",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, ref[q] function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "72d3108f9e4310278e85cfcee4245ca0a2254b3bb7995727a1dd86ec9e868f75",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, var initial: A, ref[q] function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "2903b1acd619a1465c51a48f882fd2a1d3400dd1ac5f14be1fd08286f1108686",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "7fb6f435a5dfe492fae7dd39f42356c744c127f1f898e612a106967f999fbce2",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "d65ecc7a5f5a05b58319a7f94398eccfacfa37197ec9468a57aa28209830f53e",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "254940b8e8a432ec512e3ca82326d05819359f78f9667df10fb474ab17f8b113",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "9e510bf2e5b70c6f7fae0d32cf841981a5b00983e2010a2df902eeafa6219c20",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "2cf3f2ac41461cfaea47010deda25ed1d2529db90e398b239fb4559d482a4deb",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "4163ed3231edb0524b94d4b8aa51b08370bcbf43b363d8ffde095feeeb583e39",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "f638992c2a1c2f54665224de11557169fc4db199c37a209bc52c16753965b62e",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "121671ea0e2d572abe1dab6270d89da5fdeaff0793cd7c0d3d1896ab30ce7f1f",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "dd23ceae4eda081fef02f76984c071ffd8b07550d2122aa8f9fdffbc73b2e2dd",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "3a860d0405316a9d3c0827eaa13e98bdbfd28b5c1e7a9d5df34e9fe35f6eacc7",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "a91cedc7ffd9cdc2ae76a37680a46397ea021a4e17f361895c68fcb08c57b8af",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "7c18da47ef66e6df80d005eaa329415cdcd92ccbd5eabd799ce8ead277be3364",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) thin -> R, var initial: A) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "44f84cc2ef65d2e7e9153e382837b37e73e933b219e255e0a5e28c16a6a3d862",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) thin -> R) raises Never -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "c4ab8b2349a8c539c93a345873b6b56421e4cfa09b25bc7060372b0a11bfc628",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, ref[q] function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "2e73c6601886881ba29bfb6e9ff3ccb0f25931cc1b51a81f3aec33134005e784",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, Y: Movable & Deinitable](deinit self, var initial: A, ref[q] function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "88854521c149727a53c2780f5e715830839b7ac5e2cc58c6d7952c530620f9e9",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "53e18413a7cd61dd540d0c39125421f6b3dc54b08ef97b8d0dcf529e1f37f296",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "bf9bfdec58d480e072120f406ccf6e67e67b1a86d733b13eb4b184a49a91ffa0",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "d4f5b35ae5bb2af920cf6fd8f4342b16af0f71a0733bd1afe682d1798cf0abaf",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "f20bf07cb29fac860f55cfe64ea3ade9a18d5432967c89e45d18dcbe322617ae",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "23447548be447eb945df65c76554c97afb814f3906878b64d189dab37efbb5c1",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: Movable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(P, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "a4413250a258e6266c6eb8ede80876c2bdfba3fcba2bb9dc1160406377906400",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "e31a6aa26ff3a455025744dadad64a11d7d9b9263fccc783cdd28411aa80dee7",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "d2a637c072e9aeec5ec6408d7e46e66594ddf3b8d7809203ab68b3fe6ac12c5a",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "8970f9e32f08248be0b4066516b61c69da50349db3f70357853aefefbc4b56ac",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(Q, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "b47b4637314a3f1f6111f8fdca6e81d0741d10827fdb903d2beca45541796195",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "074bb66e03e102e2fd8469380433255cb6c7abd414a5e59343fef3962dbd2ceb",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where not conforms_to(R, RegisterPassable) and P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "5cef4f58040e7e8f2c8e2f353ef3d4cc804d43e1631a1e6f7a339ee1ee214d7d",
-      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, function: def(var P, var Q) raises E thin -> R, var initial: A) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
+      "sha256": "da3873969dd3f3010a0de4847f188af1fdd8f8bc4b002697c5c00a486493a96d",
+      "signature": "def map_accumulate[A: Movable & Deinitable, P: RegisterPassable & Deinitable, Q: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, Y: Movable & Deinitable](deinit self, var initial: A, function: def(var P, var Q) raises E thin -> R) raises E -> Tuple[A, List[Y]] where P == A and Self.I.Element == Q and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "b8df7bcad7369f1334848f64ec4c13367934cc9bc11652d93ca46106b013697a",
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y]](deinit self, function: F, var initial: A) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):"
+      "sha256": "773aad1dccc50fb9ba382fc1bc4bcdb211f3786d172731ba4eaac97ee076f6b7",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y]](deinit self, var initial: A, function: F) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):"
      },
      {
-      "sha256": "04ebff3e3306c40c2e7cdf2a991c4fe99231645d118a8cb6f51c4d4ec7b51800",
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable]](deinit self, function: F, var initial: A) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):"
+      "sha256": "e23245b8e9e293b4091a53877b783cc97a7587ef45c4318c43ec696c278f5256",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable]](deinit self, var initial: A, function: F) raises Never -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) thin -> R):"
      },
      {
-      "sha256": "b1bb015cba51e4673fd6e89016b5687451cf4a211c863a4cc3e62e4d78cb8e6d",
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y], E: Movable & Deinitable = Never](deinit self, function: F, var initial: A) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):"
+      "sha256": "85a3011f530987f36268c7836a9bed27f35ba9d8f7466557b4c105271ae1af58",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: Movable & Deinitable = Tuple[A, Y], E: Movable & Deinitable = Never](deinit self, var initial: A, function: F) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and not conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):"
      },
      {
-      "sha256": "63a66e9edc30d5364137933a616ad5c2b5d8c3c39c7d972163a5c796ce784223",
-      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable], E: Movable & Deinitable = Never](deinit self, function: F, var initial: A) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):"
+      "sha256": "e0a84d59f52da072a77ae57e1680eb7f568af7af83444f99d51106205765fcb2",
+      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: Copyable & Deinitable, R: RegisterPassable & Deinitable = downcast[Tuple[A, Y], RegisterPassable & Deinitable], E: Movable & Deinitable = Never](deinit self, var initial: A, function: F) raises E -> Tuple[A, List[Y]] where Self.I.Element == T and R == Tuple[A, Y] and conforms_to(Tuple[A, Y], RegisterPassable) and F == (def(var _NativeOwnedArg[A], var _NativeOwnedArg[T]) raises E thin -> R):"
      }
     ],
     "map_with_index": [
@@ -21851,38 +21851,38 @@
     ],
     "scan_left": [
      {
-      "sha256": "ab5fc10de062f766e34a61426c3e6f1e5801bdd62455da7262177c83fe40945a",
-      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable]( deinit self, step: def(var A, var T) thin -> A, var initial: A ) -> Iter[ScanIterator[A, T, Self.I]] where Self.I.Element == T:"
+      "sha256": "81fd6869c619488797cb24b6f448bf6842846f10aacc9b175fff317c26ec16ca",
+      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable]( deinit self, var initial: A, step: def(var A, var T) thin -> A ) -> Iter[ScanIterator[A, T, Self.I]] where Self.I.Element == T:"
      },
      {
-      "sha256": "82f3c4f65d0a2a3e904f2bb9d17ee7692529b729480e6f6f3f005cd8b0c65b9c",
-      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A]( deinit self, var step: F, var initial: A ) -> Iter[ScanIterator[A, T, Self.I, F]] where Self.I.Element == T:"
+      "sha256": "dc0b09c68006b66177d779c8c6c3ec340cf753bc3bd00113d2a7d1f2785e1acc",
+      "signature": "def scan_left[A: Copyable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A]( deinit self, var initial: A, var step: F ) -> Iter[ScanIterator[A, T, Self.I, F]] where Self.I.Element == T:"
      },
      {
-      "sha256": "85d21810330eb3342878e2dea727779f2bf384489c95a32158f530ea292a5dff",
-      "signature": "def scan_left[A: Copyable & Deinitable, F: BinaryContract & Movable & Deinitable]( deinit self, var step: F, var initial: A ) -> Iter[ScanIterator[A, F.Second, Self.I, F]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never and RepeatableBinary[F]:"
+      "sha256": "2347692ddffc670377f15710c7dea35f219d664b2cfcc7bcf48f28afa4605859",
+      "signature": "def scan_left[A: Copyable & Deinitable, F: BinaryContract & Movable & Deinitable]( deinit self, var initial: A, var step: F ) -> Iter[ScanIterator[A, F.Second, Self.I, F]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never and RepeatableBinary[F]:"
      },
      {
-      "sha256": "59fbe165429f2beb44fc2f93d100eb8cd73de591a09038a86914e8ca3905e4b6",
-      "signature": "def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin]( deinit self, ref[o] step: F, var initial: A ) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never:"
+      "sha256": "2d0c9b2a00224e27445f72127183bd4343a90b1fda6196d747dc983f420c0a58",
+      "signature": "def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin]( deinit self, var initial: A, ref[o] step: F ) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never:"
      }
     ],
     "scan_map": [
      {
-      "sha256": "3419691e33f87e1b51395d2d68939b9fa261f118035a9524725ab34b404ef5ff",
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var function: def(var A, var T) thin -> R, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]:"
+      "sha256": "47b008b776b795794f4cc06ff444f7d6137d80dae574427a667fa4343bc33626",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var initial: A, var function: def(var A, var T) thin -> R) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "ee43b66ee218651579e41787ffebe20b15d658088239b0558ecbe3583669092f",
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable, //, F: def(var A, var T) -> R](deinit self, var function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and R == Tuple[A, Y]:"
+      "sha256": "338fb96bab29b2918168c503354790e8a1082c3b780b59dd36161059ed73ce69",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable, //, F: def(var A, var T) -> R](deinit self, var initial: A, var function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and R == Tuple[A, Y]:"
      },
      {
-      "sha256": "797096a88d1d25800307acd34f28fe87ece495b6857270caf447b6c367bde601",
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and F.Error == Never and RepeatableBinary[F]:"
+      "sha256": "ee975b8fad515cb3e99a6a8236cf3b0270eebf2a5ccddc70b3f2205515990744",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, F]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and F.Error == Never and RepeatableBinary[F]:"
      },
      {
-      "sha256": "0fc086e86611c7ab8d564c490c12b3402f2c7a745d4c08b99ac24e2f90d181ae",
-      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, ref[o] function: F, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]] where Self.I.Element == T and _SharedBinaryRef[F, o].First == A and _SharedBinaryRef[F, o].Second == T and _SharedBinaryRef[F, o].Out == Tuple[A, Y] and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]:"
+      "sha256": "3dec3170b81dc53075725d363f99468829835b55e89d1b08edc97faf88766c29",
+      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] function: F) -> Iter[ScanMapIterator[A, T, Y, Self.I, _SharedBinaryRef[F, o]]] where Self.I.Element == T and _SharedBinaryRef[F, o].First == A and _SharedBinaryRef[F, o].Second == T and _SharedBinaryRef[F, o].Out == Tuple[A, Y] and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]:"
      }
     ],
     "sequence": [

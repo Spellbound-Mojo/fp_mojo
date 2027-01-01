@@ -66,7 +66,7 @@ def failure() raises:
         return total + item.value
     var code = 0
     try:
-        _ = pipeline(entries(keys, drops)).values().raising[Int]().fold_left(fail, 0).get()
+        _ = pipeline(entries(keys, drops)).values().raising[Int]().fold_left(0, fail).get()
     except error:
         comptime assert type_of(error) == Int
         code = error

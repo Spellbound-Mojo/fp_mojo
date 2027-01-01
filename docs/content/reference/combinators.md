@@ -25,7 +25,7 @@ For lazy signatures, see the [iteration reference](iteration.md).
 | `.filter_map(transform)` | Transform to `Optional` and keep present results |
 | `.compact()` | Unwrap present `Optional` payloads and discard absent ones |
 | `.find_map(transform)` | Return the first present transformed result |
-| `.fold_left(step, initial)` | Fold in source order from an initial value |
+| `.fold_left(initial, step)` | Fold in source order from an initial value |
 | `.fold_map[Monoid](project)` | Project and combine in one pass |
 | `.combine_all[Monoid]()` | Combine with the monoid's operation and identity |
 | `.sum()` | Add in order from zero |

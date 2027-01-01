@@ -60,11 +60,11 @@ def exercise[mode:Int](length:Int,fail:Bool) raises:
     var observed=0
     try:
         comptime if mode==0: result=Optional(fold_left(source^,Token(0,state),step^))
-        elif mode==1: result=Optional(iterated(source^).fold_left(step^,Token(0,state)))
+        elif mode==1: result=Optional(iterated(source^).fold_left(Token(0,state),step^))
         elif mode==2: result=iterated(source^).reduce_optional(step^)
         elif mode==3: result=reduced(step^,source^,observed)
         else:
-            var stopped=iterated(source^).fold_until(Until(step^),Token(0,state))
+            var stopped=iterated(source^).fold_until(Token(0,state),Until(step^))
             if stopped.isa[Break[Token]](): result=Optional(stopped^.unwrap[Break[Token]]().into_payload())
             else: result=Optional(stopped^.unwrap[Continue[Token]]().into_payload())
     except error:
@@ -95,7 +95,7 @@ struct Tail[o:ImmOrigin](MutableBinary):
     def call_mut(mut self,var carry:Self.First,var item:Int)->Self.Out:return carry[item:]
 
 def external(owner:List[Int])->type_of(Span(owner)):
-    return iterated([1]).fold_left(Tail[type_of(Span(owner)).origin](),Span(owner))
+    return iterated([1]).fold_left(Span(owner),Tail[type_of(Span(owner)).origin]())
 
 def main() raises:
     for length in range(4):

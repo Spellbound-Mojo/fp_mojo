@@ -43,7 +43,7 @@ def main() raises:
         .map(lambda (var x) -> IteratedToken: x^)
     )
     assert_equal(discarded[], 0)
-    var last = pending^.fold_left(lambda (var a, var b): b^, IteratedToken(0, discarded))
+    var last = pending^.fold_left(IteratedToken(0, discarded), lambda (var a, var b): b^)
     assert_equal(last.value, 2)
     assert_equal(discarded[], 2)
     _ = last^
@@ -90,7 +90,7 @@ def main() raises:
     var failing: List[IteratedToken] = [IteratedToken(7, drops), IteratedToken(8, drops)]
     var caught = False
     try:
-        _ = iterated(failing^).fold_left(fail, IteratedToken(0, drops))
+        _ = iterated(failing^).fold_left(IteratedToken(0, drops), fail)
     except error:
         comptime assert type_of(error) == IteratedOwnedFailure
         assert_equal(error.value, 7)

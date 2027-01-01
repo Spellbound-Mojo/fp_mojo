@@ -33,22 +33,22 @@ def fail(var acc: Int, var x: Int) raises ContextStagesFoldFault -> Int:
 def never_sub(var acc: Int, var x: Int) raises Never -> Int: return acc - x
 
 def never_fold() -> Int:
-    return pipeline(List[Int]([2, 3])).raising[ContextStagesFoldFault]().fold_left(never_sub, 20).get()
+    return pipeline(List[Int]([2, 3])).raising[ContextStagesFoldFault]().fold_left(20, never_sub).get()
 def main() raises:
     assert_equal(never_fold(), 15)
-    assert_equal(pipeline(List[Int]()).fold_left(sub, 10).get(), 10)
-    assert_equal(pipeline(List[Int]([1, 2, 3])).fold_left(sub, 10).get(), 4)
-    assert_equal(pipeline(List[Int]([1, 2, 3])).fold_left(ContextStagesSum(), 10).get(), 16)
+    assert_equal(pipeline(List[Int]()).fold_left(10, sub).get(), 10)
+    assert_equal(pipeline(List[Int]([1, 2, 3])).fold_left(10, sub).get(), 4)
+    assert_equal(pipeline(List[Int]([1, 2, 3])).fold_left(10, ContextStagesSum()).get(), 16)
     assert_equal(Bool(pipeline(List[Int]()).reduce_optional(sub).get()), False)
     assert_equal(pipeline(List[Int]([9])).reduce_optional(sub).get().value(), 9)
     assert_equal(pipeline(List[Int]([9, 2, 1])).reduce_optional(sub).get().value(), 6)
     var pulls = ArcPointer(0)
-    var outcome = pipeline(ContextStagesSource(pulls)).fold_until(stop, 0).get()
+    var outcome = pipeline(ContextStagesSource(pulls)).fold_until(0, stop).get()
     assert_equal(outcome^.unwrap[Break[String]]().into_payload(), "3")
     assert_equal(pulls[], 3)
     pulls[] = 0
     var code = 0
-    try: _ = pipeline(ContextStagesSource(pulls)).raising[ContextStagesFoldFault]().fold_left(fail, 10).get()
+    try: _ = pipeline(ContextStagesSource(pulls)).raising[ContextStagesFoldFault]().fold_left(10, fail).get()
     except error: code = error.code
     assert_equal(code, 11)
     assert_equal(pulls[], 2)

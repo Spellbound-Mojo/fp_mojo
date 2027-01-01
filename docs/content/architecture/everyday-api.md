@@ -50,3 +50,9 @@ from `fp_numax` when its numerical extensions are needed.
 Use `fold_left(xs^, seed, step)` in place of `reduce(xs^, step, initial=seed)`.
 A raised step error retains its type. Empty input returns the supplied seed.
 Use `reduce(step)` on an iterator when the first item should seed the calculation.
+
+For `fold_left`, `fold_until`, `scan_left`, `scan_map`, `map_accumulate` and
+iterator `fold_effect`, write `stream^.operation(seed, step)` in place of
+`stream^.operation(step, seed)`. Pipeline left and stopping folds follow
+the same rule. Its staged effect fold already takes the seed first.
+Free function calls retain their argument order.

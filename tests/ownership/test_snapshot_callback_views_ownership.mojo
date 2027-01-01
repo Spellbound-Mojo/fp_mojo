@@ -58,13 +58,13 @@ def snapshots() raises:
         assert_equal(drops[], 1)
         assert_equal(captures[].drops[0], 0)
         for i in range(1, 3): assert_equal(payloads[].drops[i], Int(i < count))
-        var empty = iterated(List[Token]()).scan_left(callback, Snapshot(List[Int](), copies, drops)).to_list()
+        var empty = iterated(List[Token]()).scan_left(Snapshot(List[Int](), copies, drops), callback).to_list()
         assert_equal(len(empty), 1)
         assert_equal(copies[], count + 1)
         assert_equal(drops[], 2)
         _ = empty^
         assert_equal(drops[], 3)
-        var moved = iterated(List[Token]()).scan_left(callback^, Snapshot(List[Int](), copies, drops))
+        var moved = iterated(List[Token]()).scan_left(Snapshot(List[Int](), copies, drops), callback^)
         _ = moved^
         assert_equal(copies[], count + 1)
         assert_equal(drops[], 4)
@@ -80,7 +80,7 @@ def prefix_copies() raises:
     var ledger = trace()
     var prefix = Prefix(ledger)
     var callback = partial(summed, prefix)
-    var pending = iterated(range(1, 3)).scan_left(callback, 0)
+    var pending = iterated(range(1, 3)).scan_left(0, callback)
     assert_equal(ledger[].factories, 1)
     assert_equal(next(pending), 0)
     assert_equal(ledger[].factories, 1)
@@ -88,7 +88,7 @@ def prefix_copies() raises:
     assert_equal(pending^.to_list(), [1, 3])
     assert_equal(ledger[].factories, 3)
     assert_equal(ledger[].calls, 2)
-    var initial_only = iterated(range(3)).scan_left(callback, 9).take(1).to_list()
+    var initial_only = iterated(range(3)).scan_left(9, callback).take(1).to_list()
     assert_equal(initial_only, [9])
     assert_equal(ledger[].factories, 3)
     assert_equal(ledger[].calls, 2)
@@ -105,7 +105,7 @@ def external(owner: List[Int]) -> List[type_of(Span(owner))]:
         _ = item
         return preferred
     var callback = partial(keep, view)
-    return iterated(range(2)).scan_left(callback, view).to_list()
+    return iterated(range(2)).scan_left(view, callback).to_list()
 
 def main() raises:
     snapshots()

@@ -28,7 +28,7 @@ enum Route:
 
 def pipeline[I: Iterator](n: Int, seed: Int, var right: I) -> List[Int] where I.Element == Int:
     var pairs = iterated(range(seed, seed + n + 1)).zip_with(right^, combine)
-    return collect_list(pairs^.map(mix).scan_left(combine, seed))
+    return collect_list(pairs^.map(mix).scan_left(seed, combine))
 
 
 @no_inline

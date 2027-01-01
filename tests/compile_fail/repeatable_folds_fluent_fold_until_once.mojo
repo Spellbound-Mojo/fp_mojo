@@ -8,4 +8,4 @@ struct Step(OnceBinary):
     comptime Out=ControlFlow[Int,Int]
     def __init__(out self):pass
     def call_once(deinit self,var a:Int,var b:Int)->Self.Out: return Self.Out(Continue(a))
-def main() raises: _=iterated([1]).fold_until(Step(),0)
+def main() raises: _=iterated([1]).fold_until(0,Step())

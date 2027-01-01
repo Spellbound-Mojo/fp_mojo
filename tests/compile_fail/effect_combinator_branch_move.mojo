@@ -8,4 +8,4 @@ def step(a: Int,var x: EFMoveInput) -> List[Int]: return [a+1]
 def main():
     var xs = List[EFMoveInput]()
     xs.append(EFMoveInput("one"))
-    _ = iterated(xs^).fold_effect[ListFamily](step,0)
+    _ = iterated(xs^).fold_effect[ListFamily](0,step)
