@@ -324,3 +324,52 @@ which one ran first. Timings include allocations, synchronization and
 the scalar read, with uploads excluded. This measures the cost of
 obtaining just the total on these inputs. Storing the vector can still
 be useful when another job will read the individual errors.
+
+## Compatibility through composition
+
+**A composed operation inherits device compatibility from its executed
+primitives, provided their representation, ownership, evaluation order
+and demand semantics are preserved.**
+
+For example, subtracting two inputs and then adding four should work
+whether the addition is a separate map or part of the binary operation.
+Test both against independently computed values. A runtime choice of
+branch requires both possible bodies to compile. A projection that a
+count discards altogether needs no device argument.
+
+### Implementation plan for passes 315–330
+
+| Pass | Work | Evidence and limits |
+|---|---|---|
+| 315 | Trace operations through invocation, products, selection and iteration. Identify what crosses the launch boundary. | Separate stage captures from local values and destination elements. Record each existing owner. |
+| 316 | Check preservation of a stopped first-present accumulator. | Test a present item followed by absence and replacement, including move-only payloads and the always-live last policy. Retain pull counts. |
+| 317 | Compare composition laws on native inputs and tensors. | Use asymmetric arithmetic, empty inputs, independently stopped consumers and explicit expected results. |
+| 318 | Try the borrowed dispatcher for the four native Result branch combinations. | Require unchanged receiver and payload origins, selected calls, typed errors, cleanup and device-local branch behavior. |
+| 319 | Share execution-order access to stored stages. | Respect reverse chains and receiver lifetimes. Keep the native call and device submission paths distinct. |
+| 320 | Admit stateless pairing and duplication for local products. | Preserve the left copy and right original. Never infer purity from an empty receiver. |
+| 321 | Prepare a binary head followed by unary stages at the pair boundary. | Compare nested and consecutive jobs, including unequal lengths. Preserve the original operand order. |
+| 322 | Prepare transformed products recursively. | Cover first, second, split, merge, flip and untupled, including captures and rejection of used host state. |
+| 323 | Bind one native parameter value to a static operation. | Preserve scalar proofs and reusable calls. Check distinct parameter values, types, and rejection of unsuitable GPU arguments. |
+| 324 | Trace producer demand through guards, counts and row folds. | Skip only provably unnecessary work. Test that a stopped child receives no more projections while its sibling keeps reading. |
+| 325 | Investigate which fold transformations preserve parallel laws. | Require an explicit regrouping witness. Classify changes to inputs, finalization, stops and failure. |
+| 326 | Test product reduction with existing monoids. | Check unequal result types and adjacent regrouping, including counterexamples. Keep scalar tensor storage. |
+| 327 | Reuse caller-owned destinations for reductions, row folds and selection. | Validate context, dtype, capacity, layout and overlap before writing. Preserve suffixes, empty identities, rejection rules and completion. |
+| 328 | Bind equal-shape multidimensional inputs for typed pointwise work. | Retain all extents, including zero extents. Reject ambiguous positional operations and equal products with unequal shapes. |
+| 329 | Compare the resulting paths with the pinned NuMax and MAX primitives. | Delegate matching contracts. Check origins, strides, reassociation, device placement and order before replacing any traversal. |
+| 330 | Qualify and document the public calls. | Verify source and package clients on Linux, one Apple silicon GPU and a High-RAM T4. Compare completed calls, validate diagnostics and record unavailable checks. |
+
+### Execution owners
+
+| Decision | Owner | What must survive composition |
+|---|---|---|
+| Which stage runs next | `Composition` and the existing pipeline runner | Arity, order and access to the stored receiver |
+| How a pair is made or changed | `_Pair`, `_Duplicate`, `MappedPair` and `Tupled` | Transfer, explicit duplication and left-before-right calls |
+| Which branch executes | Result's borrowed or owned dispatcher and the guard in a selection | Only the selected payload or matched position reaches its callback |
+| Whether to read again | The ordinary fold driver and each paired component | Stop before the next read and leave completed children alone |
+| Which values travel | Tensor operand and view preparation | Encode only retained arguments. Local products can disappear before storage. |
+| Where to store results | The terminal, using NuMax storage on the input context | Keep every borrow and scratch owner alive until completion. No implicit transfer or retry. |
+
+Use the [shared mechanisms](overview.md#shared-mechanisms) for the core
+contracts. A new tensor composition should first try to express the
+operation through these owners. Keep FP independent of Python and
+accelerator libraries until the optional tensor integration is imported.
