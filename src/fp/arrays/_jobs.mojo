@@ -7,7 +7,6 @@ from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
 from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
-from fp.callables._static import _StageSource
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.algebra.instances import _OptionalElement
@@ -17,7 +16,7 @@ from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
     _RowRequest, _Recurrence, _Result, Scan, _FoldRows,
 )
-from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain
+from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
 from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Contribution
 from ._actions import _Write
@@ -138,19 +137,16 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         comptime assert _NativeScalar[Self.F.Out], "selection requires a scalar projection"
         return C.keep(self.predicate, _Pass[Self.P.Arg](), request)
 
-    # Only undo the exact split built by filter_map. A later predicate
-    # or projection may depend on the guard and must stay in place.
-    comptime _Head = downcast[Self.P, _StageSource]._Stage if conforms_to(Self.P, _StageSource) else Self.P
-    comptime _Direct = Self == _OptionalQuery[Self.N, Self._Head, Self.F.Out]
-    comptime _Read = Self._Head if Self._Direct else _Guarded[Self.P, Self.F]
+    # Membership can end before the final projection. The projection
+    # retains the complete optional computation for single-position reads.
+    comptime _Read = _OptionalRead[Self.F].Source if _OptionalRead[Self.F].Present else _Guarded[Self.P, Self.F]
     comptime _Items = _Map[Self.N, Self._Read]
 
     @staticmethod
     def _read(var predicate: Self.P, var projection: Self.F) -> Self._Read:
         comptime assert _ValidGuard[Self.P, Self.F]
-        comptime if Self._Direct:
-            ref test = rebind[downcast[Self.P, _StageSource]](predicate)
-            return rebind_var[Self._Read](test._stage_value().copy())
+        comptime if _OptionalRead[Self.F].Present:
+            return rebind_var[Self._Read](_OptionalRead[Self.F].read(projection))
         else:
             return rebind_var[Self._Read](_guarded(predicate^, projection^))
 
@@ -245,15 +241,6 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
         return downcast[C, _PairTargets].pair[Self.expensive](self.left, self.right)
-
-
-def _present[T: Movable & Deinitable](var x: Optional[T]) -> Bool:
-    return Bool(x)
-
-
-def _payload[T: Movable & Deinitable](var x: Optional[T]) -> T:
-    # The guard validated this same position with the same pure stage.
-    return x.take()
 
 
 comptime _OptionalQuery[N: _Node, F: Unary & Copyable, T: Movable & Deinitable] = _Query[
@@ -556,7 +543,7 @@ struct Plan[N: _Node](_Steps):
         comptime B = _OptionalElement[F.Out]
         var test = _After(stage.copy(), _stage[_present[B]]())
         var project = _After(stage^, _stage[_payload[B]]())
-        return rebind_var[_OptionalQuery[Self.N, F, B]](self^.filter(test^).map(project^))
+        return rebind_var[_OptionalQuery[Self.N, F, B]](_Query(self^._take(), test^, project^))
 
     def broadcast(deinit self) -> _Singleton[Self.N]:
         """Use one right-hand value at every position of a vector zip.

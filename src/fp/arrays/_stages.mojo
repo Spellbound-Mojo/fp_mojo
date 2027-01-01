@@ -210,6 +210,62 @@ struct _Append[A: Movable & Deinitable, F: Unary & Copyable, G: Unary & Copyable
             return rebind_var[Self.Result](_After(first^, next^))
 
 
+def _present[T: Movable & Deinitable](var x: Optional[T]) -> Bool:
+    return Bool(x)
+
+
+def _payload[T: Movable & Deinitable](var x: Optional[T]) -> T:
+    # The guard validated this same position with the same pure stage.
+    return x.take()
+
+
+# Only filter_map constructs this private payload extraction. Keep its
+# source available across subsequent projections, independent of the
+# shorter predicate used for counting.
+struct _OptionalRead[F: Unary & Copyable]:
+    comptime Source = downcast[Self.F, _StageSource]._Stage if conforms_to(Self.F, _StageSource) else Self.F
+    comptime Present = Self.F == _After[Self.Source, type_of(_stage[_payload[Self.F.Out]]())]
+
+    @staticmethod
+    def read(f: Self.F) -> Self.Source:
+        return rebind_var[Self.Source](rebind[downcast[Self.F, _StageSource]](f)._stage_value().copy())
+
+
+@fieldwise_init
+struct _OnPresent[G: Unary & Copyable, filtering: Bool](
+    Unary, Copyable, _ScalarFields where _DeviceStage[G],
+):
+    comptime Arg = Optional[Self.G.Arg]
+    comptime Out = Optional[Self.G.Arg if Self.filtering else Self.G.Out]
+    var stage: Self.G
+
+    @inline(.always)
+    def call(self, var item: Self.Arg) -> Self.Out:
+        if not item:
+            return None
+        comptime if Self.filtering:
+            comptime assert Self.G.Out == Bool
+            comptime T = downcast[Self.G.Arg, Copyable & Deinitable]
+            var value = rebind[T](item.value()).copy()
+            if rebind_var[Bool](_apply_independent(self.stage, rebind_var[Self.G.Arg](value^))):
+                return rebind_var[Self.Out](item^)
+            return None
+        else:
+            return rebind_var[Self.Out](Optional(_apply_independent(self.stage, item.take())))
+
+
+struct _NextRead[F: Unary & Copyable, G: Unary & Copyable, filtering: Bool]:
+    comptime Read = _After[_OptionalRead[Self.F].Source, _OnPresent[Self.G, Self.filtering]]
+    comptime T = Self.F.Out if Self.filtering else Self.G.Out
+    comptime Project = _After[Self.Read, type_of(_stage[_payload[Self.T]]())]
+    comptime Test = _After[Self.Read, type_of(_stage[_present[Self.T]]())]
+
+    @staticmethod
+    def append(f: Self.F, var g: Self.G) -> Self.Read:
+        comptime assert Self.F.Out == Self.G.Arg and Self.G.Error == Never
+        return _After(_OptionalRead[Self.F].read(f), _OnPresent[Self.G, Self.filtering](g^))
+
+
 # Composition depends only on the predicate and projection. A reusable
 # plan retains its node, while an indexed selection owns a borrowed view.
 trait _GuardChain(_Fluent):
@@ -226,23 +282,35 @@ trait _GuardChain(_Fluent):
     ) -> Self._With[Q, G]: ...
 
     comptime _Join[G: Unary & Copyable] = _Append[Self._Test.Arg, Self._Project, G]
+    comptime _Optional = _OptionalRead[Self._Project].Present
+    comptime _Next[G: Unary & Copyable, filtering: Bool] = _NextRead[Self._Project, G, filtering]
     comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable = Self._With[
-        Self._Test, Self._Join[F].Result
+        Self._Test, Self._Next[F, False].Project if Self._Optional else Self._Join[F].Result
     ]
     comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable = Self._With[
-        _And[Self._Test, Self._Join[P].Result], Self._Project
+        Self._Next[P, True].Test if Self._Optional else _And[Self._Test, Self._Join[P].Result],
+        Self._Next[P, True].Project if Self._Optional else Self._Project,
     ]
 
     def map[G: Unary & Copyable](deinit self, var stage: G) -> Self._Mapped[G]:
         """Append a projection that a final count can skip."""
         var (base, test, projection) = self^._parts()
-        var next = _Append[Self._Test.Arg, Self._Project, G].join(projection^, stage^)
-        return rebind_var[Self._Mapped[G]](Self._build(base^, test^, next^))
+        comptime if Self._Optional:
+            var read = _NextRead[Self._Project, G, False].append(projection, stage^)
+            var next = _After(read^, _stage[_payload[G.Out]]())
+            return rebind_var[Self._Mapped[G]](Self._build(base^, test^, next^))
+        else:
+            var next = _Append[Self._Test.Arg, Self._Project, G].join(projection^, stage^)
+            return rebind_var[Self._Mapped[G]](Self._build(base^, test^, next^))
 
     def filter[Q: Unary & Copyable](deinit self, var predicate: Q) -> Self._Filtered[Q]:
         """Test the current projected value only after all preceding guards."""
-        # Membership and output are separate native consumers. Both can
-        # need the same pure stage. Copy its descriptor, never its results.
         var (base, first, projection) = self^._parts()
-        var test = _Append[Self._Test.Arg, Self._Project, Q].join(projection.copy(), predicate^)
-        return rebind_var[Self._Filtered[Q]](Self._build(base^, _And(first^, test^), projection^))
+        comptime if Self._Optional:
+            var read = _NextRead[Self._Project, Q, True].append(projection, predicate^)
+            var test = _After(read.copy(), _stage[_present[Self._Project.Out]]())
+            var next = _After(read^, _stage[_payload[Self._Project.Out]]())
+            return rebind_var[Self._Filtered[Q]](Self._build(base^, test^, next^))
+        else:
+            var test = _Append[Self._Test.Arg, Self._Project, Q].join(projection.copy(), predicate^)
+            return rebind_var[Self._Filtered[Q]](Self._build(base^, _And(first^, test^), projection^))

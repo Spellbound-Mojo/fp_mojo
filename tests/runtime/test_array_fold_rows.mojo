@@ -1,6 +1,6 @@
 """Give every row a fresh, ordered, independently stopping consumer."""
 
-from fp.arrays import Executor, indexed, stage, add
+from fp.arrays import Executor, indexed, stage, add, Above
 from fp.iteration import Fold
 from std.testing import assert_equal, assert_true
 
@@ -44,6 +44,9 @@ def main() raises:
     comptime assert type_of(direct)._Read == type_of(stage[even]())
     assert_equal(direct^.sum().run(values), Int32(12))
     var changed = indexed().filter_map[even]().map(add(Int32(2)))
+    var refined = indexed().filter_map[even]().map(add(Int32(2))).filter(Above(Int32(5))).map(add(Int32(1)))
+    assert_equal(refined.run(values), [Int32(7), 9])
+    assert_equal(refined^.sum().run(values), Int32(16))
     assert_equal(changed^.sum().run(values), Int32(18))
     var sparse = indexed().drop(1).map[even]().fold_rows[digits](2)
     assert_equal(sparse.run(values), [Int64(13), 148])
