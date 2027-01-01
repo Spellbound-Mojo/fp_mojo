@@ -1,9 +1,9 @@
 """Resolve the same natural result as the host job on borrowed tensor inputs."""
 
-from fp.arrays._plan import ArrayJob, _Natural, _Node
+from fp.arrays._plan import ArrayJob, _PairTargets, _Natural, _Node
 from fp.arrays._terminals import Reduction, Prefix, Compact, _GuardRequest, _require_slots
 from fp.algebra._parallel import ParallelMonoid
-from fp.iteration._properties import _ScalarDType
+from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._sources import _IndexedView
 from fp.callables.protocols import Unary
 from fp.iteration.consumers import Fold
@@ -15,7 +15,11 @@ from ._placement import _Context, _destination
 from ._ordered import _Ordered
 from ._scan import _FoldEach
 from ._selection import _matches, _project, _count
-from ._read import _dense
+from ._read import _dense, _each_read
+from ._binding import _tile
+from fp.iteration._evaluation import _Evaluation
+from fp.iteration._views import _map_independent
+from fp.functions import merge
 
 
 @fieldwise_init
@@ -60,7 +64,55 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
         return matches.size
 
 
-struct _Targets[N: _Node, *Xs: TensorLike](_Natural):
+@fieldwise_init
+struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
+    comptime A = _ScalarDType[Self.L.Out]
+    comptime B = _ScalarDType[Self.R.Out]
+    comptime Out = Tuple[Dynamic[Self.A, 1], Dynamic[Self.B, 1]]
+    var left: Self.L
+    var right: Self.R
+
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+        comptime assert V.Element == Self.L.Arg == Self.R.Arg
+        comptime assert _NativeScalar[V.Element] and _NativeScalar[Self.L.Out] and _NativeScalar[Self.R.Out]
+        comptime if _Evaluation[2, Self.expensive].Store:
+            var shared = _dense[gpu](ctx, view)
+            return self._outputs[gpu](ctx, _tile(shared))
+        else:
+            return self._outputs[gpu](ctx, view)
+
+    def _outputs[V: _IndexedView & Copyable, //, gpu: Bool](self, ctx: _Context, view: V) raises -> Self.Out:
+        # Only a local pair is needed. Each branch has its own native
+        # dtype and its own allocation on the input context.
+        comptime assert Self.L.Arg == Self.R.Arg and conforms_to(Self.L.Arg, Copyable)
+        comptime assert Self.L.Error == Never and Self.R.Error == Never
+        var pair = merge(self.left.copy(), self.right.copy())
+        comptime assert V.Element == type_of(pair).Arg and type_of(pair).Error == Never
+        var both = _map_independent(view.copy(), pair^)
+        var left = empty_dyn[Self.A, 1](len(view), ctx=ctx)
+        var right = empty_dyn[Self.B, 1](len(view), ctx=ctx)
+        var a = left.tile()
+        var b = right.tile()
+
+        def write[T: _IndexedView](i: Int, src: T) {var a, var b}:
+            var pair = rebind_var[Tuple[Scalar[Self.A], Scalar[Self.B]]](src._read(i))
+            a[i] = pair[0]
+            b[i] = pair[1]
+
+        _each_read[gpu](ctx, len(view), both, write)
+        ctx.synchronize()
+        return (left^, right^)
+
+
+struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
+    comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
+
+    @staticmethod
+    def pair[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](
+        left: L, right: R,
+    ) -> Self.Pair[L, R, expensive]:
+        return Self.Pair[L, R, expensive](left.copy(), right.copy())
+
     comptime Result[M: _Node] = _Inputs[*Self.Xs].Result[M]
     comptime d = Self.Result[Self.N]
     comptime Length = _Length

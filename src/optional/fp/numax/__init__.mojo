@@ -31,7 +31,7 @@ from ._ordered import _Ordered
 from ._targets import _apply, _Targets, _natural, _into
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence
-from fp.arrays._jobs import _Rows, _Summing, _Query, _Counting
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
 from fp.arrays._stages import _StaticFilters
 from fp.callables.protocols import Unary
 from layout import TensorLayout
@@ -681,6 +681,17 @@ __extension _Rows:
         """
         comptime R = downcast[Self.R, _Seeded]
         return _scan[False, R](self._producer(), rebind[R](self.request)._rows(), 0, seeds, *inputs)
+
+
+__extension _Forked:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self._Default[_Targets[Self.N, *Xs]].Out:
+        """Return two completed vectors, each with its own scalar type.
+
+        For example, `var (a, b) = indexed().fork(left, right).run(x)`
+        reads each position once for both branches. With `fork[True]`,
+        the shared producer is stored once on the input context first.
+        """
+        return _natural(self, *inputs)
 
 
 __extension _Summing:

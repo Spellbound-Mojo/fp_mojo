@@ -4,7 +4,7 @@ from max.gpu.host import DeviceContext
 from numax.core import FloatLike
 from numax.core.tensor import Static, empty_dyn, asarray
 from fp.algebra import SIMDSumMonoid
-from fp.arrays import ParallelMonoid
+from fp.arrays import ParallelMonoid, add, stage
 from fp.iteration import sum
 from fp.numax import indexed
 from std.sys.compile import optimization_level
@@ -155,11 +155,31 @@ def rows(ctx: DeviceContext.Unknown) raises:
     assert_equal(out.to_host(), [Float32(15), 13, 10, 31, 26, 20])
 
 
+def widen(var x: Int32) -> Int64:
+    return Int64(x) * 2
+
+
+def forks[store: Bool](ctx: DeviceContext.Unknown) raises:
+    var xs: List[Int32] = [1, 2, 3]
+    var job = indexed().map(add(Int32(2))).fork[store](add(Int32(5)), stage[widen]())
+    var (a, b) = job.run(xs)
+    var x = asarray(Span(xs), ctx)
+    var (left, right) = job.run(x)
+    assert_equal(left.to_host(), a)
+    assert_equal(right.to_host(), b)
+    assert_true(left.context() == ctx and right.context() == ctx)
+    var (l, r) = job.run(asarray(Span(xs)[:0], ctx))
+    assert_equal(l.size(), 0)
+    assert_equal(r.size(), 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     numerical(ctx)
     singleton(ctx)
     axes(ctx)
     rows(ctx)
+    forks[False](ctx)
+    forks[True](ctx)
 
 
 def main() raises:
