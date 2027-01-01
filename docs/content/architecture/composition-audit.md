@@ -31,10 +31,10 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 397, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 420, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
-functions and 910 qualified methods. The **1,169 operation names** have
-4,618 signature entries at 4,584 distinct source locations. Re-exports of
+functions and 923 qualified methods. The **1,182 operation names** have
+4,638 signature entries at 4,604 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
@@ -740,17 +740,15 @@ NuMax or MAX. The core package must still work on its own.
 
 A local tuple can stay inside one thread. A product written to memory
 requires a destination for every leaf. A parallel product reduction
-would also need readable intermediate state and evidence for combining
-each component. A product scan needs matching seed, carry and emission
-representations. Test whether existing native storage can supply those
-requirements before extending either contract. Do not infer a parallel
-witness from an arbitrary pair of consumers.
+also needs readable intermediate state and evidence for combining each
+component. A product scan needs matching seed, carry and emission
+representations. The [sequence plan](sequence-composition.md#products)
+records the boundaries of those representations.
 
-Keep variable-length expansion and dictionary grouping separate. A
-stable `flat_map` needs segment sizes and a scatter contract. A grouped
-consumer needs a key representation, state ownership and an ordering
-rule. Neither follows from a position map alone.
-
+Variable-length expansion and grouping use different ordering rules.
+An expansion describes each output segment by its size. A grouped
+consumer needs a key representation, fresh state and explicit ordering
+within each group.
 
 ## Results of passes 390–398
 
@@ -770,9 +768,8 @@ completion and optimization requirements. The new examples in
   worked for a concrete tuple but prevented existing callers from
   unpacking and reading the two separate tensors. The mapped result
   contract therefore remains a scalar or a pair of native scalars.
-  Parallel product reductions still need readable intermediate
-  columns and lawful regrouping. Structured scans would also need
-  compatible seeds, carries and emissions.
+  The later [product work](sequence-composition.md#products) extends
+  forks, ordered products and scans with separate columns.
 - **Guards.** Axis truth uses the Boolean flag monoids. Guarded scans
   pass the existing optional read to the ordinary recurrence. Floating
   statistics reuse stable selection and a NuMax reduction. The
@@ -812,3 +809,34 @@ covered the following cases.
   floating selection, invalid axes and a zero-valued first match.
   The expanded Linux client also ran at `-O0` and `-O3` from both
   source and bytecode and cross-compiled for CUDA.
+
+
+## Results of passes 399–421
+
+The [detailed sequence plan](sequence-composition.md) tracks the
+implementation and qualification. The new core surface adds 13
+qualified method names and 20 signatures. The tensor extensions and
+methods on inferred private results are outside the core inventory.
+
+| Public computation | Shared implementation | Materialization or synchronization |
+|---|---|---|
+| `filter(p).then(job)` | A scoped selection rebinds slot zero. All other slots still use ordinary input binding. | Lists and spans collect matches. Tensors use the selected indices, with no buffer for proven full or empty membership. |
+| `filter(p).find(q)`, `first`, `last`, `min_by`, `max_by` | A validated position selects one value. A guarded search composes its predicate before reducing positions. | Endpoints need only length and one item. Key extrema reduce pairs of positions and keys through the ordered product tree. |
+| `contains`, `count_where`, `sum_by`, `fold_map` | Equality and truth, filtered count, mapped sum and mapped ordered combination. | The underlying terminal determines completion and arithmetic. |
+| `chain`, `align_with` | A two-source view chooses a side or uses each source's checked optional lookup. | No padded or concatenated input allocation. |
+| Ordered product totals and prefixes | Read and write the same scalar columns in the existing reduction tree. | Separate scratch and output per leaf. The caller still supplies the regrouping witness. |
+| Column folds, scans and transpose | One coordinate permutation maps into the original matrix. | A scan uses that permutation again at emission. Only a requested transpose creates the transposed matrix. |
+| `partition`, `partition_map` | Complementary selections or two optional projections of a local `Result`. | The classifier may run repeatedly. Outputs preserve order independently. |
+| `run_lengths`, `group_by` | Compare adjacent values and compact changes. A group uses the row consumer over a variable interval. | Group by stable permutation and restore first-seen order with a second sort of the original first positions. |
+| Sized `flat_map` | Cumulative sizes, right insertion points and an indexed emission. | Read the checked total before allocating output. The offsets, queries and owners remain on the tensor context. |
+
+A large duplicate-key case exposed a difference between the two
+NuMax sort paths. The CPU result changed the first key and the first
+two inputs of a stopped fold. Host grouping now asks Mojo's standard
+sort to compare keys and break ties by original index. The device
+path uses NuMax's stable index sort. Both paths use the same range
+fold and output ordering.
+
+See the [array reference](../reference/arrays.md#work-with-the-sequence-of-matches)
+and the [tensor reference](../reference/numax.md#sequences-and-variable-output-sizes)
+for the user contracts.

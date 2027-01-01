@@ -43,7 +43,7 @@ from fp.arrays import (
   `job.bind(indexed(xs), indexed(ys))` while leaving `job` reusable. If stages
   depend on evaluation order or early exit, use [`iterated`](iteration.md)
   instead.
-- **Slicing, drops, and takes:** Use `drop(n)` and `take(n)` before a filter
+- **Slicing, drops, and takes:** Use `drop(n)` and `take(n)` before a filter to limit the input
   (measured at that point in the plan; nonpositive `take` keeps nothing,
   nonpositive `drop` skips nothing). Strict `slice` still validates bounds even
   if a later `take` discards everything. Ordinary zips stop at the shorter input.
@@ -144,6 +144,49 @@ branch starts. The plain form needs no intermediate list.
 | `.fold_rows[make](rows)` | List of results in row order | — |
 | `.prefix[P, reverse, exclusive](rows)` | `(totals, prefixes)` | `Prefix[P](rows)` |
 | `.scan[step, reverse](rows)` | `(final_carries, emissions)` | `scan[step](rows)` |
+
+## Work with the sequence of matches
+
+Choose what an index counts. A `take` before a filter limits the source.
+A `take` inside `then` limits the matches. For example,
+`indexed().filter(Above(Int32(0))).then(indexed().drop(1).take(2))`
+keeps the second and third positive values. For `[0, 4, -2, 5, 8]`,
+the result is `[5, 8]`.
+
+Inside `then`, `indexed()` reads the projected matches. Other slots keep
+their original numbers. The same continuation can take a strict slice,
+number items with `map_with_index`, zip, fork or reduce them. For instance,
+`then(indexed().zip_with[combine](indexed[1]()))` pairs successive matches
+with the second input. Numbering after `drop` starts at zero. To preserve
+source positions, number the values before the filter.
+
+On lists and spans the continuation uses a temporary list. On tensors
+it can read through a vector of positions. Use `filter(p).find(q)` to
+search the projected values without collecting them. When you need each
+original row to keep its own boundaries, call `fold_rows`, `prefix` or
+`scan` directly on the filtered job.
+
+## Choose a vector operation
+
+| Job | Meaning |
+|---|---|
+| `indexed().chain(indexed[1]())` | Read both vectors in order. Their element types must match. |
+| `indexed().align_with[f](indexed[1]())` | Keep the longer length. Pass two optional values to `f`, with `None` on the missing side. |
+| `indexed().first()` or `indexed().last()` | Return an optional host scalar. Empty input gives `None`. |
+| `indexed().is_empty()` | Check the bound length, including all slice validations. |
+| `indexed().contains(value)` | Test native equality with `any`. |
+| `indexed().count_where[p]()` | Use `filter[p]().count()`. |
+| `indexed().sum_by[f]()` | Use `map[f]().sum()`. Every subset sum must fit the integral result type. |
+| `indexed().fold_map[M, f]()` | Use `map[f]().combine_all[M]()`. Provide a lawful `ParallelMonoid`. |
+| `indexed().min_by[key]()` or `indexed().max_by[key]()` | Return the first original item with the winning key, or `None` on empty input. Keys must be totally ordered. Use finite floating keys. |
+| `indexed().partition[p]()` | Return matches first and misses second. Both keep input order. |
+| `indexed().partition_map[route]()` | Classify with a `Result`. Return the `Ok` values and the `Err` values in two separate sequences. |
+
+Pass a stage directly when it holds a parameter. For example,
+`indexed().count_where(Above(Int32(0)))` counts positive values.
+`partition` and `partition_map` use two stable selections. The classifier
+can run more than once. Use [iterator branching](iteration.md) for
+single-pass effects or move-only items.
 
 ## Runnable examples
 

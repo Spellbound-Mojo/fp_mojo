@@ -247,6 +247,11 @@ can resolve a mapped pair's field types late in specialization.
 If a generic caller needs to match each output to a specific scalar
 type before then, use `fork` to keep both branch types visible.
 
+Either fork branch can itself produce a pair of native scalars. For
+example, `indexed().fork(merge(left, middle), right).run(x)` returns
+`((a, b), c)`. Each leaf owns a tensor. Use `run` for a product result.
+One `run_into` destination can hold only one scalar column.
+
 ### Writing into an existing tensor
 
 Use `job.run_into(out, x)` or `job.run_into(out, x, y)` to keep the result
@@ -292,7 +297,7 @@ The following calls also work with a typed producer in place of
 | `indexed().scan[step, reverse](rows).run(seeds, x)` | `(final_states, emissions)` tensors on `x`'s context | One seed per row on `x`'s context; empty rows keep their seeds |
 
 Pass a [`ParallelMonoid`](arrays.md#ParallelMonoid) as `P`. Its `combine`
-operation must be pure, non-raising, match the projected scalar type, and give the same
+operation must be pure, non-raising, match the projected type, and give the same
 answer for any associative regrouping of adjacent elements—it does **not** need
 to be commutative. For example, keeping the first nonzero value preserves input
 order while still parallelizing across contiguous groups:
@@ -441,6 +446,8 @@ keeping their order, top to bottom for axis 0 and left to right for
 axis 1. It allocates no prefix matrix.
 
 Omit the row count on a matrix to work along its last dimension.
+Use `axis=0` to visit columns from top to bottom. The default is
+`axis=1`. Both choices also apply to a guarded job.
 
 | Job | Result |
 |---|---|
@@ -450,8 +457,25 @@ Omit the row count on a matrix to work along its last dimension.
 
 The vector jobs still take an explicit row count. Both forms use the
 same ordering, seed and stopping rules. A reverse traversal preserves
-the original column of every emission. Keep one seed per row, even
-when there are no columns.
+the original coordinates of every emission. Supply one seed per
+retained slice, even when that slice has no elements. For example,
+`indexed().scan[advance](axis=0).run(seeds, x)` on a 2 × 3 matrix
+uses three seeds, returns three final states and emits a 2 × 3 matrix.
+
+### Product totals and scans
+
+An ordered monoid can combine a pair of scalar values. A vector total
+returns the pair to the host. A matrix total or a prefix returns one
+resident tensor per field. Each intermediate column uses the same native
+type as its field. Provide an explicit `ParallelMonoid` for the product
+and ensure that every ordered regrouping is valid.
+
+A scan can take a pair of seed tensors as `job.run((a^, b^), x)`. Each
+seed column must be contiguous, have the right length and dtype and
+share the input context. A transition can also emit a scalar pair.
+The result is `(final, emissions)`, with a pair of tensors wherever
+the transition uses a pair. See `experiments/numax/sequence_jobs.mojo`
+for a column scan with `Int32` and `Int64` state.
 
 ### Reuse an axis result
 
@@ -520,6 +544,62 @@ across devices and reduction orders.
 NuMax reads a bare tensor directly. A generic vector product can fuse
 its contributions. Other projected statistics first complete a temporary
 tensor on the same context. No matrix statistic reads a host scalar.
+
+## Sequences and variable output sizes
+
+The [indexed sequence operations](arrays.md#work-with-the-sequence-of-matches)
+also accept tensor vectors. A selection followed by `then` normally keeps
+only the matching positions. NuMax reads the count to size that vector.
+A proven empty or full selection needs no index buffer. The subsequent
+job reads projected values at the selected positions. Both operations
+complete before those positions go out of scope.
+
+`first`, `last`, `min_by` and `max_by` return an optional scalar on the
+host. An endpoint evaluates a one-position slice. For a key extremum,
+an ordered reduction keeps the earliest winning position together with
+its key. It reads that pair and evaluates the original plan at the
+winning position. The ordered size limit of 2³⁰ elements applies.
+A partition returns two resident
+vectors. Their lengths may differ and each has its own storage.
+
+### Runs, groups and expansion
+
+These calls accept CPU or GPU tensors. Each returns completed vectors
+on the input context. See `experiments/numax/segment_jobs.mojo` for
+complete examples.
+
+| Job | Result and ordering |
+|---|---|
+| `indexed().run_lengths().run(x)` | Two vectors holding the first value of each consecutive run and its `Int64` length. |
+| `indexed().group_by[make](stage[key]()).run(x)` | First-seen integral keys and one scalar result per key. The factory creates a fresh, non-raising fold for each group. |
+| `indexed().flat_map[size, emit]().run(x)` | A flat vector in input order. The pure `size(x)` returns a nonnegative `Int32`. The pure `emit(x, i)` returns the scalar at local index `i`. |
+
+For `[4, 4, 2, 4]`, runs give values `[4, 2, 4]` and lengths
+`[2, 1, 1]`. Grouping by the value gives keys `[4, 2]`. A summing
+consumer gives `[12, 2]`. Within each group the consumer sees original
+input order and can stop independently. Grouping uses temporary vectors
+for keys, values and permutations. Metal group folds require `-O3`.
+
+Input lengths must fit `Int32`. Expansion checks the total before
+allocating the output. That length must also fit `Int32`. A zero-size
+segment never reaches the emitter. The size prefix, position queries
+and source indices occupy additional device storage. Shape discovery
+can wait for a count or total. Use an ordinary iterator for unsized
+outputs or effectful producers.
+
+### Change a tensor's shape
+
+| Job | Result |
+|---|---|
+| `indexed().flatten().run(x)` | The scalar results in an owned row-major vector. |
+| `indexed().transpose().run(x)` | An owned matrix with rows and columns exchanged. |
+| `indexed().slice(1, 3, axis=2).run(x)` | An owned tensor of the same rank, keeping positions 1 and 2 along the third axis. |
+
+Use contiguous tensors and shape-preserving producers for multidimensional
+inputs. Bounds are strict and the axis must be in range. A mapped axis
+slice first materializes its producer. The vector form keeps its existing
+step argument. A transpose and a flatten read the producer directly.
+These terminals complete on the original context.
 
 ## First matches and prefix cuts
 
