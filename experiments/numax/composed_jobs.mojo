@@ -193,12 +193,36 @@ def searches(ctx: DeviceContext.Unknown) raises:
     assert_equal(last.run(x), Optional(Int32(6)))
 
 
+def optional_totals(ctx: DeviceContext.Unknown) raises:
+    from ordered import Add
+    var xs: List[Int32] = [1, -1]
+    var x = asarray(Span(xs), ctx)
+    var maybe = indexed().reduce_optional[Add]()
+    assert_equal(maybe.run(x), Optional(Int32(0)))
+    assert_equal(maybe.run(x), maybe.run(xs))
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    assert_true(not maybe.run(empty))
+    var none = indexed().drop(2).reduce_optional[Add]()
+    assert_true(not none.run(x))
+    assert_true(not none.run(Span(xs)))
+    var invalid = indexed().slice(3, 3).reduce_optional[Add]()
+    var rejected = False
+    try:
+        _ = invalid.run(x)
+    except:
+        rejected = True
+    assert_true(rejected)
+    var total = indexed().map(add(Int32(5))).reduce_optional[Add]()
+    assert_equal(total.run(x), Optional(Int32(10)))
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     positions(ctx)
     truth(ctx)
     scans(ctx)
     statistics(ctx)
     searches(ctx)
+    optional_totals(ctx)
     columns[False](ctx)
     columns[True](ctx)
 

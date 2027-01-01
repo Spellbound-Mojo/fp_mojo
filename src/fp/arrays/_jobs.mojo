@@ -279,6 +279,31 @@ def _positions[N: _Node, P: Unary & Copyable, //, hit: Bool](
     return Plan(parent.copy()).map(predicate.copy()).map_with_index[_candidate[hit]]().combine_all[_LeastPosition]()
 
 
+# Host and tensor clients resolve run against different input packs.
+# Delay reading the result until the logical extent or position is known.
+def _when_present[T: Movable & Deinitable, K: def() raises -> T, //](
+    present: Bool, var read: K,
+) raises -> Optional[T]:
+    if not present:
+        return None
+    return Optional(read())
+
+
+@fieldwise_init
+struct _MaybeTotal[N: _Node, P: ParallelMonoid]:
+    var total: _Rows[Self.N, Reduction[Self.P]]
+
+    def _length(self) -> _Counting[Plan[Self.N]]:
+        return Plan(self.total.parent.copy()).count()
+
+    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.P.Algebra.Value]:
+        """Validate the bound vector and reduce it when nonempty."""
+        def read() raises {imm self, imm inputs} -> Self.P.Algebra.Value:
+            return rebind_var[Self.P.Algebra.Value](self.total.run(*inputs))
+
+        return _when_present(self._length().run(*inputs) != 0, read)
+
+
 @fieldwise_init
 struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
     var query: _Query[Self.N, Self.P, Self.F]
@@ -292,10 +317,12 @@ struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
     def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
         """Return the first accepted projection, if present."""
         var i = self._index().run(*inputs)
-        if i == _LeastPosition.empty():
-            return None
-        var one = self._one(i).run(*inputs)
-        return Optional(rebind_var[Self.F.Out](one[0]))
+
+        def read() raises {imm self, imm inputs, imm i} -> Self.F.Out:
+            var one = self._one(i).run(*inputs)
+            return rebind_var[Self.F.Out](one[0])
+
+        return _when_present(i != _LeastPosition.empty(), read)
 
 
 @fieldwise_init
@@ -756,6 +783,29 @@ struct Plan[N: _Node](_Steps):
             A job producing one value of the algebra.
         """
         return _Rows(self._node^, _CombineAll[P]())
+
+    def reduce_optional[P: ParallelMonoid](deinit self) -> _MaybeTotal[Self.N, P]:
+        """Reduce a vector in order, returning None for an empty input.
+
+        An actual reduction equal to the identity remains present. The
+        logical length is checked before evaluating any items.
+
+        Parameters:
+            P: Permission to regroup adjacent segments of the monoid.
+
+        Returns:
+            A job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var maybe = indexed().reduce_optional[Sum]()
+            assert_equal(maybe.run(xs), Optional(Int32(10)))
+            ```
+
+        See also:
+            `docs/examples/array_rows.mojo`
+        """
+        return _MaybeTotal(self^.reduce[P]())
 
     def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]:
         """Describe an ordered reduction over a nonempty input.

@@ -11986,6 +11986,12 @@
             "sha256": "aab0db8e62057e603bb68a9801de320e3c1da4424a0394ac89cc629893f04eb4"
           }
         ],
+        "reduce_optional": [
+          {
+            "signature": "def reduce_optional[P: ParallelMonoid](deinit self) -> _MaybeTotal[Self.N, P]:",
+            "sha256": "7239fd0f76272dc0e0b1556621566544b2f69ccae3d30c05944327f717c93cfc"
+          }
+        ],
         "reduce": [
           {
             "signature": "def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]:",

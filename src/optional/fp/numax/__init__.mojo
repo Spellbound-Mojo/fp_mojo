@@ -32,7 +32,7 @@ from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _Dens
 from ._selection import _check_size
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Cut
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Cut, _MaybeTotal, _when_present
 from fp.arrays._terminals import _Indicator, _indicator, _Logical, _LeastPosition
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
@@ -1001,14 +1001,25 @@ __extension _Rows:
         return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
 
 
+__extension _MaybeTotal:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.P.Algebra.Value]:
+        """Return None on an empty vector or read one completed scalar."""
+        def read() raises {imm self, imm inputs} -> Self.P.Algebra.Value:
+            return rebind_var[Self.P.Algebra.Value](self.total.run(*inputs))
+
+        return _when_present(self._length().run(*inputs) != 0, read)
+
+
 __extension _Match:
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
         """Complete the position reduction and read only the winning projection."""
         var i = self._index().run(*inputs)
-        if i == _LeastPosition.empty():
-            return None
-        var one = rebind_var[Dynamic[_ScalarDType[Self.F.Out], 1]](self._one(i).run(*inputs))
-        return Optional(rebind_var[Self.F.Out](one[0]))
+
+        def read() raises {imm self, imm inputs, imm i} -> Self.F.Out:
+            var one = rebind_var[Dynamic[_ScalarDType[Self.F.Out], 1]](self._one(i).run(*inputs))
+            return rebind_var[Self.F.Out](one[0])
+
+        return _when_present(i != _LeastPosition.empty(), read)
 
 
 __extension _Cut:

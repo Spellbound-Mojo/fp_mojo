@@ -21541,6 +21541,34 @@
       "summary": "Describe an ordered reduction over a nonempty input."
      }
     ],
+    "reduce_optional": [
+     {
+      "args": [],
+      "description": "An actual reduction equal to the identity remains present. The\nlogical length is checked before evaluating any items.",
+      "error": "",
+      "example": {
+       "code": "var maybe = indexed().reduce_optional[Sum]()\nassert_equal(maybe.run(xs), Optional(Int32(10)))",
+       "path": "docs/examples/array_rows.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Permission to regroup adjacent segments of the monoid.",
+        "inferred": false,
+        "name": "P",
+        "type": "ParallelMonoid",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning an optional host scalar.",
+       "type": "_MaybeTotal[Self.N, P]"
+      },
+      "signature": "def reduce_optional[P: ParallelMonoid](deinit self) -> _MaybeTotal[Self.N, P]",
+      "summary": "Reduce a vector in order, returning None for an empty input."
+     }
+    ],
     "run_into": [
      {
       "args": [
