@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._matrix import _matrix, _axis_total, _RowShape
+from ._matrix import _matrix, _statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _bind_inputs, _Writer
 from ._read import _write as _write_vector
@@ -609,37 +609,81 @@ struct _FloatingSum[J: _Specializable & Copyable](Copyable):
         self.producer._reduce(out, left, right)
 
 
+__extension Plan:
+    def product(deinit self) -> _Statistic[Self.N, "prod", False]:
+        """Multiply a floating vector with reassociation. An empty vector gives one."""
+        return _Statistic[Self.N, "prod", False](self^, 0)
+
+    def product(deinit self, axis: Int) -> _Statistic[Self.N, "prod", True]:
+        """Multiply each matrix row (1) or column (0). Empty slices give one."""
+        return _Statistic[Self.N, "prod", True](self^, axis)
+
+    def minimum(deinit self) -> _Statistic[Self.N, "min", False]:
+        """Return the smallest value in a nonempty floating vector without NaNs."""
+        return _Statistic[Self.N, "min", False](self^, 0)
+
+    def minimum(deinit self, axis: Int) -> _Statistic[Self.N, "min", True]:
+        """Return the minimum of each nonempty floating slice without NaNs."""
+        return _Statistic[Self.N, "min", True](self^, axis)
+
+    def maximum(deinit self) -> _Statistic[Self.N, "max", False]:
+        """Return the largest value in a nonempty floating vector without NaNs."""
+        return _Statistic[Self.N, "max", False](self^, 0)
+
+    def maximum(deinit self, axis: Int) -> _Statistic[Self.N, "max", True]:
+        """Return the maximum of each nonempty floating slice without NaNs."""
+        return _Statistic[Self.N, "max", True](self^, axis)
+
+
 @fieldwise_init
-struct _AxisTotal[N: _Node]:
+struct _Statistic[N: _Node, op: StaticString, along: Bool]:
     var plan: Plan[Self.N]
     var axis: Int
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1]:
-        """Complete a numerical reduction on the input context, retaining the other axis."""
-        comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
-        comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
-        var shape = _matrix(self.axis, *inputs)
-        var (rows, width) = (shape.rows, shape.columns)
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Answer[
+        Self.along, _Inputs[*Xs].Result[Self.N]
+    ]:
+        """Complete a floating vector or matrix reduction on the input context."""
+        comptime Out = _Answer[Self.along, _Inputs[*Xs].Result[Self.N]]
+        var shape: _RowShape
+        comptime if Self.along:
+            comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
+            shape = _matrix(self.axis, *inputs)
+        else:
+            comptime for i in range(Xs.length):
+                _vector(inputs[i])
+            shape = _RowShape(1, inputs[0].size())
         var host = _on_host(*inputs)
 
         def launch[gpu: Bool]() raises {imm} -> Out:
-            # Mojo 1.3 at -O0 on Metal can leave all the sums at zero.
-            comptime if _MetalBelow[gpu, 1]:
-                if rows and width:
-                    raise Error("nonempty matrix sum on Metal requires at least -O1")
-            comptime if Plan[Self.N] == _First:
-                return rebind_var[Out](_axis_total[gpu](inputs[0], self.axis, rows, width))
+            comptime if Self.op == "sum":
+                comptime if _MetalBelow[gpu, 1]:
+                    if shape.rows and shape.columns:
+                        raise Error("nonempty matrix sum on Metal requires at least -O1")
             else:
-                # sum_axis takes a tile. Keep this completed intermediate
-                # on the same device through the downstream reduction.
+                comptime if _MetalBelow[gpu, 2]:
+                    if shape.rows and shape.columns:
+                        raise Error("nonempty statistics on Metal require -O2 or -O3")
+
+            def finish[X: TensorLike](x: X) raises {imm} -> Out:
+                comptime if Self.op != "sum" and Self.op != "prod":
+                    if shape.rows and not x.size():
+                        raise Error("statistic requires nonempty slices")
+                return rebind_var[Out](_statistic[Self.op, Self.along, gpu](x, self.axis, shape))
+
+            comptime if Plan[Self.N] == _First:
+                return finish(inputs[0])
+            else:
+                # The statistics API takes a tensor. Retain the completed
+                # projection on the input context through its last use.
                 var x = self.plan.run(*inputs)
-                return rebind_var[Out](_axis_total[gpu](x, self.axis, rows, width))
+                return finish(x)
 
         return _execute(host, launch)
 
 
 __extension Plan:
-    def sum(deinit self, axis: Int) -> _AxisTotal[Self.N]:
+    def sum(deinit self, axis: Int) -> _Statistic[Self.N, "sum", True]:
         """Sum a contiguous matrix by column (0) or by row (1).
 
         Use `indexed().sum(axis=1).run(x)` to return one value per row.
@@ -648,7 +692,7 @@ __extension Plan:
         map or zip first produces a resident matrix. Nonempty Metal sums
         require at least `-O1`.
         """
-        return _AxisTotal(self^, axis)
+        return _Statistic[Self.N, "sum", True](self^, axis)
 
 
 @fieldwise_init

@@ -2,7 +2,8 @@
 
 from numax.core import TensorLike, is_row_major
 from numax.core.rowwise import sum_axis as _sum_axis
-from numax.core.tensor import Dynamic, empty_dyn
+from numax.core.tensor import Dynamic, empty_dyn, ones_dyn
+from numax.stats.statistics import min as _min, max as _max, prod as _prod
 from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
 from fp.callables._static import _ScalarFields
@@ -93,3 +94,56 @@ def _coordinates[X: TensorLike, Y: TensorLike](axis: Int, x: X, y: Y) raises -> 
     if y.size() != shape.rows:
         raise Error("broadcast vector must match the retained matrix axis")
     return _Coordinates(Int64(x.size()), Int64(max(1, x.dim_at(1))), axis == 1)
+
+
+comptime _Answer[along: Bool, d: DType] = Dynamic[d, 1] if along else Scalar[d]
+
+
+# Keep NuMax's public statistics layer for floating extrema. MAX alone
+# uses finite identities, which lose a slice consisting only of +inf
+# for minimum or -inf for maximum.
+def _by_axis[op: StaticString, gpu: Bool, axis: Int, X: TensorLike](
+    x: X,
+) raises -> Dynamic[X.dtype, 1]:
+    comptime assert X.rank == 2 and is_row_major[X] and X.dtype.is_floating_point()
+    comptime assert axis >= 0 and axis < X.LayoutType.rank and X.LayoutType.rank > 1 and X.LayoutType.rank == 2
+    comptime if op == "min":
+        return rebind_var[Dynamic[X.dtype, 1]](_min[axis=axis, gpu=gpu](x))
+    elif op == "max":
+        return rebind_var[Dynamic[X.dtype, 1]](_max[axis=axis, gpu=gpu](x))
+    else:
+        comptime assert op == "prod"
+        return rebind_var[Dynamic[X.dtype, 1]](_prod[axis=axis, gpu=gpu](x))
+
+
+def _statistic[op: StaticString, along: Bool, gpu: Bool, X: TensorLike](
+    x: X, axis: Int, shape: _RowShape,
+) raises -> _Answer[along, X.dtype]:
+    comptime Out = _Answer[along, X.dtype]
+    comptime if op == "sum":
+        # The typed matrix sum also admits exact integral inputs.
+        return rebind_var[Out](_axis_total[gpu](x, axis, shape.rows, shape.columns))
+    else:
+        comptime assert is_row_major[X] and X.dtype.is_floating_point(), "expected dense floating values"
+        comptime if along:
+            var output: Dynamic[X.dtype, 1]
+            if not shape.rows:
+                output = empty_dyn[X.dtype, 1](0, ctx=x.context())
+            elif not shape.columns:
+                output = ones_dyn[X.dtype, 1](shape.rows, ctx=x.context())
+            elif axis == 0:
+                output = _by_axis[op, gpu, 0](x)
+            else:
+                output = _by_axis[op, gpu, 1](x)
+            x.context().synchronize()
+            return rebind_var[Out](output^)
+        else:
+            comptime if op == "min":
+                return rebind_var[Out](_min[gpu=gpu](x))
+            elif op == "max":
+                return rebind_var[Out](_max[gpu=gpu](x))
+            else:
+                comptime assert op == "prod"
+                if not x.size():
+                    return rebind_var[Out](Scalar[X.dtype](1))
+                return rebind_var[Out](_prod[gpu=gpu](x))

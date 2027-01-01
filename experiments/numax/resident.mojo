@@ -88,6 +88,39 @@ def singleton(ctx: DeviceContext.Unknown) raises:
     assert_equal(job^.sum().run(x, total), Int32(-22))
 
 
+def statistics(ctx: DeviceContext.Unknown) raises:
+    from std.utils.numerics import inf
+    var x = Static[.float32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
+    var y = Static[.float32, 3]([2, -3, 5], ctx)
+    var empty = empty_dyn[.float32, 2](2, 0, ctx=ctx)
+    assert_equal(indexed().product(axis=1).run(empty).to_host(), [Float32(1), 1])
+    assert_equal(indexed().maximum(axis=0).run(empty).size(), 0)
+    var rejected = False
+    try:
+        _ = indexed().minimum(axis=1).run(empty)
+    except e:
+        rejected = "nonempty" in String(e)
+    assert_true(rejected)
+    if ctx.api() == "metal" and Int(optimization_level) < 2:
+        rejected = False
+        try:
+            _ = indexed().product().run(y)
+        except e:
+            rejected = "-O2" in String(e)
+        assert_true(rejected)
+        return
+    assert_equal(indexed().minimum().run(y), Float32(-3))
+    assert_equal(indexed().maximum().run(y), Float32(5))
+    assert_equal(indexed().product().run(y), Float32(-30))
+    assert_equal(indexed().minimum(axis=0).run(x).to_host(), [Float32(1), 2, 3])
+    assert_equal(indexed().maximum(axis=1).run(x).to_host(), [Float32(3), 6])
+    assert_equal(indexed().product(axis=1).run(x).to_host(), [Float32(6), 120])
+    var i = inf[.float32]()
+    var edges = Static[.float32, 2, 2]([i, i, -i, -i], ctx)
+    assert_equal(indexed().minimum(axis=1).run(edges).to_host(), [i, -i])
+    assert_equal(indexed().maximum(axis=1).run(edges).to_host(), [i, -i])
+
+
 def coordinate_zip(ctx: DeviceContext.Unknown) raises:
     var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
     var y = Static[.int32, 2]([1, 4], ctx)
@@ -305,6 +338,7 @@ def check(ctx: DeviceContext.Unknown) raises:
     singleton(ctx)
     axes(ctx)
     coordinate_zip(ctx)
+    statistics(ctx)
     rows(ctx)
     forks[False](ctx)
     forks[True](ctx)
