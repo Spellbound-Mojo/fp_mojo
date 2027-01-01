@@ -22,7 +22,7 @@ the components a job actually executes.
 
 This source audit traces selected operations to their owners. The
 [laws](laws.md) state the assumptions behind the equations. Tests and
-[device qualification](tensor-producers.md#qualification-for-passes-361376)
+[device qualification](#qualification-for-passes-377388)
 supply evidence for particular specializations. The audit establishes
 neither LLVM correctness nor universal device compatibility.
 
@@ -397,7 +397,21 @@ Two boundaries matter when simplifying these routes.
 ## What the unification passes changed
 
 Count decisions at the point where work happens. These seven changes
-reuse existing operations. A new spelling contributes no new traversal.
+reuse existing operations. The new calls introduce no traversal loop.
+
+| Responsibility | Before | After |
+|---|---|---|
+| Arrange a nested two-stage operation for a device | Separate `_After` and `_And` adapters | One adapter preserves the parent's evaluation rule |
+| Build a numerical vector sum | Unary and binary constructors | One constructor on `_Specializable` |
+| Choose the matrix axis and complete the reduction | Sum and other statistics dispatched independently | One dispatch and completion point |
+| Choose which side receives the new term in a reverse prefix | Separate host and tensor definitions | One definition in `_OrderedTerms` |
+| Bind eligible folds to an ordered tree | No binding | A map and a finishing destination around the existing tree |
+
+The library gained **109 source lines** across these passes, including
+docstrings. The tensor integration shrank by seven lines. The changes
+after the new calls landed in `2c390c5` removed 45 lines net. To check
+the full cost, run `git diff --shortstat dc6541e 4132a5a -- src`.
+It reports 639 insertions and 530 deletions.
 
 ### 1. Share predicate decisions before selecting a terminal
 
@@ -411,7 +425,7 @@ For an exact count `k` in a bound vector of length `n`, `any` returns
 `k > 0` and `all` returns `k == n`. An unknown count goes through the
 Boolean monoid. Static functions and reusable predicates construct the
 same job. A vector mask, axis count and Boolean reduction now use one
-indicator map. Only the mask consumer needs a packed selection. No
+indicator map. Only compaction needs packed positions. No
 whole-vector count substitutes for the counts of distinct rows.
 [Iterator searches](#the-stopping-contract) retain their stopping rules.
 
@@ -438,7 +452,7 @@ repeatable factory calls and defined arithmetic for every regrouping.
 
 The example in `experiments/numax/coordinate_jobs.mojo` squares even
 inputs from 0 through 6 and adds one to the final sum. It yields 57.
-Finishing two halves independently would give 58. The
+Finishing two halves independently would give 58.
 `tests/laws/test_fold_regrouping.mojo` checks adjacent splits.
 `experiments/numax/ordered.mojo` checks first-nonzero order across
 group boundaries up to 1,027 items per row.
@@ -482,7 +496,16 @@ the projected tile. That tile holds six scalars, or **24 bytes**.
 The two means use 8 more bytes. NuMax's mean also allocates an 8-byte
 variance vector internally. This accounting follows call sites and
 logical extents. It excludes allocation, initialization and internal
-MAX work. It is not a hardware trace.
+MAX work. The launch count describes the three library requests.
+The physical launch count depends on MAX's choice of schedule.
+
+To check the map, isolate the matrix example from `coordinates` in
+`experiments/numax/coordinate_jobs.mojo`. Compile at `-O3` with
+`--emit llvm --target-accelerator=nvidia:sm_75 --target-cpu=x86-64-v3`.
+With the locked compiler and precompiled package, the indexed kernel's
+IR reads the input and row mean, subtracts, multiplies the difference
+by itself and stores one scalar. The other 40 GPU files are rowwise
+variants. Counting compiled variants would overstate executed work.
 
 ### 6. Share the transition where ownership allows it
 
@@ -502,7 +525,7 @@ different ownership, emission and error contracts.
 
 ### 7. Extend the audit beyond array jobs
 
-The generator now lets 120 intrinsic redemption overloads call
+The generator now lets 120 intrinsic `redeem` and `redeem_with` overloads call
 the corresponding carrier method directly. It uses the same rule as
 other two-handler transformations. The selected family still controls
 deferred execution. For `ensure` and selective recovery the common
@@ -572,3 +595,26 @@ that boundary. Record the reason and keep the working formulation.
 Use the [machine selection guidance](../contributing/development.md#choosing-a-machine).
 Local CUDA compilation checks target admission. Routine execution uses
 one Apple GPU. The user supplies no backend choice for a logical job.
+
+## Qualification for passes 377–388
+
+The checks used Mojo 1.3.0. The [previous tensor checks](tensor-producers.md#qualification-for-passes-361376)
+cover a different revision.
+
+- **Core.** The precompiled package passed all 1,189 runtime programs
+  and rejected all 2,987 negative fixtures as expected. Both audits
+  reported zero failures. The 127 tooling tests, generated API check
+  and docstring check passed. All six array examples ran from source
+  and bytecode at `-O0` and `-O3`.
+- **Linux CPU.** The coordinate client ran at `-O0` and `-O3`. The
+  host and resident clients and three NuMax examples ran at `-O3`.
+  All 14 source and bytecode builds ran in Bubblewrap without Python.
+- **Apple M2 Max.** On Metal the coordinate client passed from source
+  at `-O0` and `-O3` and from bytecode at all four optimization levels.
+  At lower levels it verified that the row fold rejects the call before
+  launch. At `-O3` the resident client passed from source and bytecode,
+  and the device and ARM CPU clients passed from bytecode.
+- **CUDA.** All 84 device rejection checks passed. The coordinate,
+  resident and device clients cross-compiled from source and bytecode
+  at `-O3` for `sm_75` and `x86-64-v3`. These passes did not run on
+  NVIDIA hardware.
