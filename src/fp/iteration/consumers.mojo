@@ -373,15 +373,22 @@ struct _Limited[C: Fold](Fold, _StructuredFold):
         return self.child^.finish(state^)
 
 
+# Input projections and final mappings preserve exactly the child's
+# state and demand. A limit or a product changes that state.
+trait _Transformed(Fold):
+    comptime Base: Fold
+    comptime Acc = Self.Base.Acc
+    comptime Child = _Component[Self.Base, Self.Error]
+
+
 @fieldwise_init
-struct _Mapped[C: Fold, F: UnaryContract & Movable & Deinitable](Fold):
+struct _Mapped[C: Fold, F: UnaryContract & Movable & Deinitable](_Transformed):
     var child: Self.C
     var function: Self.F
     comptime Input = Self.C.Input
-    comptime Acc = Self.C.Acc
+    comptime Base = Self.C
     comptime Out = Self.F.Out
     comptime Error = _CommonError[Self.C.Error, Self.F.Error]
-    comptime Child = _Component[Self.C, Self.Error]
 
     def start(mut self) raises Self.Error -> Self.Acc:
         return Self.Child.start(self.child)
@@ -401,15 +408,14 @@ struct _Mapped[C: Fold, F: UnaryContract & Movable & Deinitable](Fold):
 
 
 @fieldwise_init
-struct _Projected[C: Fold, F: BorrowCallContract & Movable & Deinitable, filtering: Bool = False](Fold, _StructuredFold):
+struct _Projected[C: Fold, F: BorrowCallContract & Movable & Deinitable, filtering: Bool = False](_Transformed, _StructuredFold):
     comptime _Form[M: _ResultForm] = _FormOf[Self.C, M]
     var child: Self.C
     var function: Self.F
     comptime Input = downcast[Self.F.Payload, Movable & Deinitable]
-    comptime Acc = Self.C.Acc
+    comptime Base = Self.C
     comptime Out = Self.C.Out
     comptime Error = _CommonError[Self.C.Error, Self.F.Failure]
-    comptime Child = _Component[Self.C, Self.Error]
 
     def start(mut self) raises Self.Error -> Self.Acc:
         return Self.Child.start(self.child)

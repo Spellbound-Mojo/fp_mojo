@@ -3,7 +3,7 @@
 from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._views import _Pointwise, _UnaryMap
 from fp.callables.protocols import Unary
-from fp.algebra._parallel import ParallelMonoid
+from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.algebra.protocols import Monoid
 from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid
 from fp.iteration._selection import _guarded, _ValidGuard
@@ -13,7 +13,8 @@ from fp.iteration._selection_plan import _Membership
 from ._stages import stage as _stage, _After, _Pass
 from fp._internal.errors import _propagate_error
 from fp.iteration.adapters import map, filter_map
-from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf
+from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf, _Transformed
+from fp.iteration.reductions import _Monoidal
 from fp.iteration._sources import _IndexedView
 
 
@@ -169,8 +170,15 @@ struct _RowResults(_ResultForm):
     ]
 
 
+def _require_summary[C: Fold, P: ParallelMonoid]():
+    comptime if conforms_to(C, _Transformed):
+        _require_summary[downcast[C, _Transformed].Base, P]()
+    else:
+        comptime assert C == _Monoidal[P.Algebra], "parallel row folds need the matching monoid consumer"
+
+
 @fieldwise_init
-struct _FoldRows[C: Fold, make: def() thin -> C](_RowRequest):
+struct _FoldRows[C: Fold, make: def() thin -> C, parallel: AnyType = NoneType](_RowRequest):
     var rows: Int
     comptime _Consumer[T: _RowTargets] = T.Folded[Self.C, Self.make]
 
@@ -178,6 +186,12 @@ struct _FoldRows[C: Fold, make: def() thin -> C](_RowRequest):
     def _check():
         comptime assert Self.C.Error == Never, "row folds require a non-raising consumer"
         comptime assert Self.C.Out == _FormOf[Self.C, _RowResults], "row folds require native scalar leaves"
+        comptime if Self.parallel != NoneType:
+            comptime assert conforms_to(Self.parallel, ParallelMonoid), "expected a ParallelMonoid witness"
+            comptime P = downcast[Self.parallel, ParallelMonoid]
+            _check_parallel[P]()
+            _require_summary[Self.C, P]()
+            comptime assert _NativeScalar[Self.C.Acc] and _NativeScalar[Self.C.Out], "parallel row folds require scalar state and result"
 
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
         return Self._Consumer[T](self.rows)

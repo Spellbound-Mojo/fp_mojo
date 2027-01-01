@@ -1,7 +1,8 @@
 """Give every row a fresh, ordered, independently stopping consumer."""
 
-from fp.arrays import Executor, indexed, stage, add, Above
-from fp.iteration import Fold
+from fp.algebra import SIMDSumMonoid
+from fp.arrays import ParallelMonoid, Executor, indexed, stage, add, Above
+from fp.iteration import Fold, sum
 from std.testing import assert_equal, assert_true
 
 
@@ -32,8 +33,27 @@ def even(var x: Int32) -> Optional[Int32]:
     return None
 
 
+struct Add(ParallelMonoid):
+    comptime Algebra = SIMDSumMonoid[.int32, 1]
+
+
+def twice(x: Int32) -> Int32:
+    return x * 2
+
+
+def adjust(var x: Int32) -> Int64:
+    return Int64(x) + 1
+
+
+def transformed() -> type_of(sum[.int32, 1]().contramap(twice).map(adjust)):
+    return sum[.int32, 1]().contramap(twice).map(adjust)
+
+
 def main() raises:
     var values: List[Int32] = [9, 1, 2, 3, 4, 5, 6]
+    var grouped = indexed().drop(1).filter_map[even]().fold_rows[transformed, parallel=Add](2)
+    assert_equal(grouped.run(values), [Int64(5), 21])
+    assert_equal(grouped.run(Span(values)[:0]), [Int64(1), 1])
     var job = indexed().drop(1).fold_rows[digits](2)
     var ex = Executor()
     assert_equal(ex.explain(job, values).length, 6)

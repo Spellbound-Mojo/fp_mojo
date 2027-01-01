@@ -166,15 +166,15 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     def _items(deinit self) -> Plan[Self._Items]:
         return Plan(self.parent^).map(Self._read(self.predicate^, self.projection^))
 
-    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, rows: Int,
-    ) -> _Rows[Self._Items, _FoldRows[C, make_consumer]]:
+    ) -> _Rows[Self._Items, _FoldRows[C, make_consumer, parallel]]:
         """Fold the matches in each original row, stopping independently.
 
         Use `indexed().filter(positive).fold_rows[first_two](2)` to give
         each half its own consumer. Empty rows still call start and finish.
         """
-        return self^._items().fold_rows[make_consumer](rows)
+        return self^._items().fold_rows[make_consumer, parallel](rows)
 
     comptime _Sum = _ExactSum[_Guarded[Self.P, Self.F].Output]
 
@@ -505,9 +505,9 @@ struct Plan[N: _Node](_Steps):
         """
         return _Rows(self._node^, Prefix[P, reverse, exclusive](rows))
 
-    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, rows: Int,
-    ) -> _Rows[Self.N, _FoldRows[C, make_consumer]]:
+    ) -> _Rows[Self.N, _FoldRows[C, make_consumer, parallel]]:
         """Fold each equal-length row in order with a fresh consumer.
 
         A row stops pulling positions when its consumer finishes. Empty
@@ -527,7 +527,10 @@ struct Plan[N: _Node](_Steps):
 
         Parameters:
             C: The consumer type inferred from the factory.
-            make_consumer: A compile-time function creating one consumer per row.
+            make_consumer: A compile-time factory creating fresh consumer state.
+            parallel: Optional matching ParallelMonoid for a monoid fold with
+                pure, repeatable stages and factory. An ordered tensor reduction
+                may regroup neighboring inputs. Each row finishes once.
 
         Args:
             rows: A positive row count dividing the number of positions.
@@ -535,8 +538,8 @@ struct Plan[N: _Node](_Steps):
         Returns:
             One result per row. Paired consumers keep their native tuples on the host.
         """
-        _FoldRows[C, make_consumer]._check()
-        return _Rows(self._node^, _FoldRows[C, make_consumer](rows))
+        _FoldRows[C, make_consumer, parallel]._check()
+        return _Rows(self._node^, _FoldRows[C, make_consumer, parallel](rows))
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
