@@ -35,6 +35,10 @@ def check(ctx: DeviceContext.Unknown) raises:
     var inside = flow(stage[difference](), add(Int32(4)))
     var paired = indexed().zip_with(indexed[1](), inside^)
     assert_equal(paired.run(xs, ys), deltas)
+    assert_equal(paired.run(x, y).to_host(), deltas)
+    var reverse = compose(add(Int32(4)), stage[difference]())
+    var mirrored = indexed().zip_with(indexed[1](), reverse^)
+    assert_equal(mirrored.run(x, y).to_host(), deltas)
 
     # A local pair needs no tensor of pairs.
     var both = merge(add(Int32(3)), multiply(Int32(2)))

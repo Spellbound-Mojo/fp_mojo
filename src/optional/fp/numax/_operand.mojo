@@ -3,7 +3,9 @@
 from fp.arrays._plan import _Contribution
 from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.arrays._stages import _After, _And, _Append, _DeviceStage
-from fp.callables.protocols import Unary
+from fp.callables.protocols import Binary, Unary
+from fp.functions.tupled import Tupled
+from fp.functions.flipped import Flipped
 from fp.functions.composition import Composition
 from std.builtin.rebind import downcast
 
@@ -58,7 +60,28 @@ __extension _And(_Prepared):
         _prepare_pair(self.first, self.second, join)
 
 
-__extension Composition(_Prepared):
+# A positional zip has already made its two inputs a local pair.
+# Unpack that pair once at the binary head, then use the unary tail.
+trait _PairInput:
+    def _paired[K: _Submit, //, swap: Bool](self, submit: K) raises: ...
+
+
+__extension Tupled(_Prepared):
+    def _prepare[K: _Submit](self, submit: K) raises:
+        comptime assert conforms_to(Self.F, _PairInput), "tensor stages must be DevicePassable trivial values with device_type equal to Self"
+        rebind[downcast[Self.F, _PairInput]](self._function)._paired[False](submit)
+
+
+__extension Composition(_Prepared, _PairInput):
+    def _paired[K: _Submit, //, swap: Bool](self, submit: K) raises:
+        comptime assert Self.arity == 2
+        comptime B = downcast[Self.Ordered[0], Binary & Copyable]
+        var head = rebind[B](self._stage[0]()).copy()
+        comptime if swap:
+            self._append[1](Tupled(Flipped(head^)), submit)
+        else:
+            self._append[1](Tupled(head^), submit)
+
     def _prepare[K: _Submit](self, submit: K) raises:
         # Ordered and _stage own the logical order for both flow and compose.
         # Only the head can have a different arity from the tail.
