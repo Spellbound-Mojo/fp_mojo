@@ -2,15 +2,10 @@
 
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
-from std.memory import ImmPointer
+from std.utils.coord import Coord
+from max.algorithm import elementwise
 from std.testing import assert_equal, assert_true
 from fp.control import fori_loop, while_loop
-from _fp_gpu._binding import _TensorBinding, _MappedBinding
-from _fp_gpu._materialize import _enqueue_into
-
-
-def lower_bound[dtype: DType](x: Scalar[dtype]) -> Int:
-    return Int(x)
 
 
 def recurrence[dtype: DType, early: Bool](
@@ -60,16 +55,13 @@ def check[dtype: DType, early: Bool](ctx: DeviceContext) raises:
     ctx.enqueue_copy(input, host)
     var src = TileTensor(input, row_major[n]()).as_imm()
     var dst = TileTensor(output, row_major[n + 1]())
-    comptime Source = _TensorBinding[dtype, type_of(row_major[n]()), type_of(src).origin]
     for start in [-3, 0, 3, 11]:
-        var lower = T(start)
-        comptime Mapped = _MappedBinding[
-            Source, T, Int, T, lower_bound[dtype], recurrence[dtype, early],
-            origin_of(src), origin_of(lower),
-        ]
-        var args = Mapped.operands(ImmPointer(to=src), ImmPointer(to=lower))
+        def apply[w: Int, alignment: Int = 1](coord: Coord) {var src, var dst, var start}:
+            var i = Int(coord[0])
+            dst[i] = recurrence[dtype, early](start, src[i])
+
         output.enqueue_fill(T(-1))
-        _enqueue_into[Mapped](ctx, args, dst, n)
+        elementwise[1](apply, Coord(n), ctx)
         ctx.synchronize()
         with output.map_to_host() as mapped:
             var actual = TileTensor(mapped, row_major[n + 1]())

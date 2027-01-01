@@ -1,18 +1,12 @@
-# error: DevicePassable
-from layout import TileTensor, row_major
+# error: tensor stages must be DevicePassable
+from fp.arrays import Above
+from fp_numax import indexed
 from max.gpu.host import DeviceContext
-from fp.arrays import Expression
-from fp.functions import as_unary
-from fp_gpu import resident
+from numax.core.tensor import Static
+from selection import HostOnly
 
 
 def main() raises:
-    var ctx = DeviceContext()
-    var data = ctx.enqueue_create_buffer[.int16](1)
-    var x = TileTensor(data, row_major(1)).as_imm()
-    var xs: List[Int16] = [1]
-
-    def host(var value: Int16) {ref xs} -> Int16:
-        return xs[0] + value
-
-    _ = Expression(resident(x)).map(as_unary(host))
+    var x = Static[.int32, 3](DeviceContext())
+    var offsets: List[Int32] = [1]
+    _ = indexed().filter(Above(Int32(0))).map(HostOnly(offsets^)).run(x)

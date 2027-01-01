@@ -28,7 +28,7 @@ def reachable(graph, start):
 
 class ModuleLayerTests(unittest.TestCase):
     def test_native_packages_exclude_python_and_experiments(self):
-        for package in ('fp', 'fp_gpu', '_fp_gpu', 'fp_numax'):
+        for package in ('fp', 'fp_numax'):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):
                 for name in declared_imports(path):
                     parts = name.split('.')
@@ -48,7 +48,7 @@ class ModuleLayerTests(unittest.TestCase):
         branch = re.compile(
             rf'(?:==|!=)\s*{numeric}|{numeric}\s*(?:==|!=)|\bin\s*[\[(]\s*{numeric}'
         )
-        folders = ('fp/arrays', 'fp/iteration', 'fp_gpu', '_fp_gpu', 'fp_numax')
+        folders = ('fp/arrays', 'fp/iteration', 'fp_numax')
         files = [p for folder in folders for p in (ROOT / 'src' / folder).rglob('*.mojo')]
         for path in files:
             lines = (line.partition('#')[0].strip() for line in path.read_text().splitlines())
@@ -72,27 +72,23 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         self.assertNotIn('arrays._calibration', graph)
         self.assertNotIn('_internal.measurement', graph)
-        for package in ('fp/arrays', 'fp_gpu', 'fp_numax', '_fp_gpu'):
+        for package in ('fp/arrays', 'fp_numax'):
             for path in (ROOT / 'src' / package).glob('*.mojo'):
                 self.assertNotIn('std.time', declared_imports(path), path)
 
-    def test_gpu_adapters_use_public_max_interfaces(self):
-        for package in ('fp_gpu', '_fp_gpu'):
-            for path in (ROOT / 'src' / package).rglob('*.mojo'):
-                for name in declared_imports(path):
-                    parts = name.split('.')
-                    if parts[0] in {'max', 'layout', 'algorithm', 'nn'}:
-                        self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
-                    if package == 'fp_gpu':
-                        self.assertFalse(name.startswith('max.gpu.primitives'), path)
-                if package == 'fp_gpu':
-                    self.assertNotIn('.enqueue_function[', path.read_text(), path)
+    def test_tensor_jobs_use_public_max_interfaces(self):
+        for path in (ROOT / 'src/fp_numax').rglob('*.mojo'):
+            for name in declared_imports(path):
+                parts = name.split('.')
+                if parts[0] in {'max', 'layout', 'algorithm', 'nn'}:
+                    self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
 
     def test_physical_launch_owners_are_explicit(self):
-        backend = ROOT / 'src/_fp_gpu'
+        backend = ROOT / 'src/fp_numax'
         owners = {p.stem for p in backend.rglob('*.mojo')
                   if '.enqueue_function[' in p.read_text()}
-        self.assertEqual(owners, {'_materialize', '_indexed_reduction', '_prefix', '_scan'})
+        self.assertEqual(owners, {'_selection'})
+        self.assertIn('max.algorithm', declared_imports(backend / '_placement.mojo'))
         for name in ('_selection_plan', '_evaluation'):
             module = ROOT / 'src/fp/iteration' / (name + '.mojo')
             self.assertNotIn('WARP_SIZE', module.read_text())
@@ -244,32 +240,17 @@ class ModuleLayerTests(unittest.TestCase):
         source = (ROOT / 'src/fp/_internal/levels.mojo').read_text()
         self.assertNotIn('from max.', source)
 
-    def test_device_backend_is_optional_and_independent_of_benchmarks(self):
-        graph = dependencies(ROOT)
+    def test_tensor_backend_is_optional_and_independent_of_benchmarks(self):
+        for retired in ('fp_gpu', '_fp_gpu'):
+            self.assertFalse((ROOT / 'src' / retired).exists())
         for path in (ROOT / 'src/fp').rglob('*.mojo'):
             imports = {name.split('.')[0] for name in declared_imports(path)}
-            self.assertFalse(imports & {'max', 'layout', 'builtin_kernels', '_fp_gpu'}, path)
+            self.assertFalse(imports & {'max', 'layout', 'builtin_kernels', 'numax', 'fp_numax'}, path)
 
-        device = ROOT / 'src/_fp_gpu'
-        self.assertTrue((device / 'selection.mojo').is_file())
-        self.assertIn('fp.iteration._selection_plan', declared_imports(device / 'selection.mojo'))
-        for path in device.rglob('*.mojo'):
+        for path in (ROOT / 'src/fp_numax').rglob('*.mojo'):
             for name in declared_imports(path):
-                if name.startswith('.'):
-                    continue
-                if name == 'nn.slice':
-                    self.assertEqual(path.name, '_binding.mojo')
-                    continue
-                if name in {'algorithm', 'builtin_kernels.monoids'}:
-                    self.assertEqual(path.name, '_native_reduction.mojo')
-                    continue
-                self.assertIn(name.split('.')[0], {'std', 'fp', 'layout', 'max', '_fp_gpu'},
-                              f'{path} imports {name}')
+                self.assertIn(name.split('.')[0], {'', 'std', 'fp', 'layout', 'max', 'numax'}, path)
                 self.assertNotEqual(name, 'std.testing', path)
-                if name.startswith('fp.'):
-                    reached = reachable(graph, name[3:])
-                    self.assertNotIn('iteration._masked', reached, path)
-                    self.assertNotIn('iteration._queries', reached, path)
 
     def test_parallel_algebra_and_device_transport_have_separate_owners(self):
         graph = dependencies(ROOT)
@@ -278,40 +259,11 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertEqual(declared_imports(ROOT / 'tests/support/parallel.mojo'),
                          {'fp.algebra._parallel', 'fp.algebra.monoids', 'fp.algebra.protocols'})
         self.assertNotIn(witness, reachable(graph, 'iteration._exact_addition'))
-        backend = ROOT / 'src/_fp_gpu/_reduction.mojo'
+        backend = ROOT / 'src/fp_numax/_ordered.mojo'
         imports = declared_imports(backend)
         self.assertIn('fp.algebra._parallel', imports)
-        self.assertNotIn('fp.algebra._parallel_product', imports)
-        self.assertIn('support.parallel',
-                      declared_imports(ROOT / 'tests/support/codecs.mojo'))
-        self.assertFalse([name for name in imports if name.startswith('fp.iteration.')])
-        # Native adapters share the row executor, which delegates lane merging.
-        self.assertIn('_ordered_reduce[',
-                      (ROOT / 'src/_fp_gpu/_indexed_reduction.mojo').read_text())
-        self.assertIn('_enqueue_reduction_levels[',
-                      (ROOT / 'src/_fp_gpu/selection.mojo').read_text())
-        self.assertIn('_enqueue_reduction[',
-                      (ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo').read_text())
-        self.assertNotIn('warp.shuffle_down',
-                         (ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo').read_text())
-
-    def test_device_source_binding_and_reduction_do_not_depend_on_selection(self):
-        backend = ROOT / 'src/_fp_gpu'
-        for name in ('_binding.mojo', '_indexed_reduction.mojo'):
-            imports = declared_imports(backend / name)
-            self.assertFalse([m for m in imports if 'selection' in m or 'queries' in m])
-        self.assertIn('fp.iteration._sources', declared_imports(backend / '_binding.mojo'))
-        imports = declared_imports(backend / '_indexed_reduction.mojo')
-        self.assertIn('._schedule', imports)
-        self.assertIn('._binding', imports)
-        self.assertIn('._reduction', imports)
-
-    def test_prefix_clients_can_sum_without_selection(self):
-        for name in ('tests/device/test_record_fields.mojo',
-                     'experiments/iterator-fusion/submission_gpu.mojo'):
-            imports = declared_imports(ROOT / name)
-            self.assertIn('_fp_gpu._reduction', imports, name)
-            self.assertNotIn('_fp_gpu.selection', imports, name)
+        self.assertIn('fp._internal.levels', imports)
+        self.assertFalse(any(name.startswith('max.gpu') for name in imports))
 
     def test_source_capabilities_do_not_require_selection(self):
         graph = dependencies(ROOT)
@@ -364,96 +316,20 @@ class ModuleLayerTests(unittest.TestCase):
                  set(module_imports(p, ROOT, qualified=True))
                  for p in (ROOT / 'src').rglob('*.mojo')}
         tuple(TopologicalSorter(graph).static_order())
-        forbidden = {'fp.iteration.' + name for name in (
-            '_queries', '_masked', '_cpu_selection', '_cpu_lanes')}
-        self.assertIn('fp_gpu.arrays', graph['fp_gpu'])
-        self.assertIn('fp_gpu._expression', graph['fp_gpu'])
-        self.assertIn('fp_gpu.batching', graph['fp_gpu'])
-        self.assertIn('_fp_gpu._batch', graph['fp_gpu.batching'])
-        self.assertNotIn('_fp_gpu._scan', reachable(graph, 'fp_gpu.batching'))
-        self.assertIn('fp_gpu.algebra', graph['fp_gpu'])
-        for executor in ('_fp_gpu._scan', '_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
-            self.assertIn(executor, graph['fp_gpu.algebra'])
-        self.assertIn('_fp_gpu._rows', graph['_fp_gpu._materialize'])
-        self.assertIn('_fp_gpu._value_codec', graph['_fp_gpu._materialize'])
-        self.assertIn('_fp_gpu._materialize', graph['fp_gpu.arrays'])
-        self.assertIn('_fp_gpu.selection', graph['fp_gpu.arrays'])
-        self.assertIn('_fp_gpu._batch', graph['fp_gpu._expression'])
-        self.assertIn('_fp_gpu._materialize', graph['fp_gpu._expression'])
-        self.assertNotIn('fp.arrays.indexed', reachable(graph, 'fp_gpu._expression'))
-        # Queued execution shares job types and natural terminal resolution.
-        # Check every other edge, including indirect imports
-        # from the dispatcher, against the physical executor boundary.
-        host = {'fp.arrays.indexed', 'fp.arrays._execution', 'fp.arrays._actions'}
-        dispatcher = 'fp_gpu.placement'
-        self.assertIn(dispatcher, graph['fp_gpu'])
-        self.assertIn("fp.arrays._jobs", graph[dispatcher])
-        self.assertNotIn("fp.arrays.indexed", graph[dispatcher])
-        device_edges = dict(graph)
-        device_edges[dispatcher] = graph[dispatcher] - host - {"fp.arrays._jobs"}
-        for module in sorted(name for name in graph if name.startswith(('fp_gpu.', '_fp_gpu.'))):
-            reached = reachable(graph, module)
-            self.assertFalse(reachable(device_edges, module) & (forbidden | host), module)
-            if module != dispatcher:
-                self.assertNotIn(dispatcher, reached)
-            self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
+        self.assertIn('fp.arrays', graph['fp_numax'])
+        self.assertIn('numax.core.functional', graph['fp_numax'])
+        self.assertIn('numax.core.rowwise', graph['fp_numax'])
+        for client in ('_selection', '_ordered', '_scan'):
+            module = 'fp_numax.' + client
+            self.assertIn('fp_numax._placement', graph[module])
+            self.assertIn('numax.core.tensor', graph[module])
+        self.assertIn('fp._internal.loops', graph['fp_numax._scan'])
+        self.assertIn('fp.iteration._views', graph['fp_numax._selection'])
         for module in (name for name in graph if name.startswith('fp.')):
-            self.assertFalse([name for name in graph[module] if
-                              name.split('.')[0] in ('fp_gpu', '_fp_gpu', 'max', 'layout')], module)
-        for module in sorted(name for name in graph if name.startswith('_fp_gpu.') and name != '_fp_gpu.selection'):
-            self.assertFalse(reachable(graph, module) & {
-                '_fp_gpu.selection', 'fp.iteration._selection', 'fp.iteration._selection_plan',
-                'fp.iteration._selection_views'})
-        # These are real qualified edges, not disconnected graphs that pass
-        # solely because names from the two packages never meet.
-        self.assertNotIn('fp.iteration._warp_plan', graph)
-        self.assertIn('fp._internal.levels', graph['_fp_gpu._schedule'])
-        self.assertEqual({m for m in graph['_fp_gpu._schedule'] if not m.startswith('max.')},
-                         {'fp._internal.levels'})
-        for client in ('_fp_gpu.selection', '_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
-            self.assertIn('_fp_gpu._schedule', graph[client])
-        self.assertIn('_fp_gpu._prefix', graph['_fp_gpu.selection'])
-        self.assertNotIn('_fp_gpu._indexed_reduction', reachable(graph, '_fp_gpu._prefix'))
-        self.assertNotIn('_fp_gpu._prefix', reachable(graph, '_fp_gpu._indexed_reduction'))
-        self.assertIn('_fp_gpu._rows', graph['_fp_gpu._scan'])
-        self.assertIn('fp._internal.loops', graph['_fp_gpu._scan'])
-        self.assertFalse(reachable(graph, '_fp_gpu._scan') & {
-            '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._reduction'})
-        for executor in ('_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
-            self.assertIn('_fp_gpu._rows', graph[executor])
-        self.assertFalse(reachable(graph, '_fp_gpu._rows') & {
-            '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._reduction',
-            '_fp_gpu.selection'})
-        self.assertIn('_fp_gpu._binding', graph['_fp_gpu._indexed_reduction'])
-        self.assertEqual({m for m in graph['_fp_gpu._batch'] if not m.startswith('std.')},
-                         {'_fp_gpu._binding', 'fp.iteration._views',
-                          'fp.iteration._sources', 'layout.layout'})
-        self.assertIn('_fp_gpu._batch', declared_imports(ROOT / 'tests/device/test_record_fields.mojo'))
-        self.assertFalse(reachable(graph, '_fp_gpu._batch') & {
-            '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._materialize'})
-        self.assertIn('fp.iteration._sources', graph['_fp_gpu._binding'])
-        self.assertIn('fp.iteration._views', graph['_fp_gpu._binding'])
-        self.assertNotIn('fp.iteration._views', graph['_fp_gpu.selection'])
-        self.assertNotIn('fp.iteration._lanes', reachable(graph, '_fp_gpu._binding'))
-
-    def test_reduction_permissions_are_independent_of_collectives(self):
-        graph = {module_name(p, ROOT, qualified=True):
-                 set(module_imports(p, ROOT, qualified=True))
-                 for p in (ROOT / 'src').rglob('*.mojo')}
-        reached = reachable(graph, '_fp_gpu._reduction')
-        self.assertNotIn('_fp_gpu._collectives', reached)
-        self.assertFalse([name for name in reached if name.startswith('max.gpu')])
-        self.assertIn('_fp_gpu._reduction', graph['_fp_gpu._collectives'])
-
-    def test_value_encodings_are_independent_of_execution_algebra(self):
-        graph = {module_name(p, ROOT, qualified=True):
-                 set(module_imports(p, ROOT, qualified=True))
-                 for p in (ROOT / 'src').rglob('*.mojo')}
-        for module in ('_fp_gpu._value_codec', '_fp_gpu._tagged'):
-            reached = reachable(graph, module)
-            self.assertFalse([name for name in reached if
-                              name.startswith(('fp.algebra.', '_fp_gpu._reduction',
-                                               '_fp_gpu._prefix', '_fp_gpu._indexed_reduction'))])
+            self.assertFalse({name for name in graph[module]
+                              if name.split('.')[0] in ('fp_gpu', '_fp_gpu', 'fp_numax', 'numax', 'max', 'layout')}, module)
+        self.assertNotIn('fp_numax._selection', reachable(graph, 'fp_numax._ordered'))
+        self.assertNotIn('fp_numax._ordered', reachable(graph, 'fp_numax._scan'))
 
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)

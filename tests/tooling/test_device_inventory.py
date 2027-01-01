@@ -20,16 +20,19 @@ class DeviceInventoryTests(unittest.TestCase):
         for group, name in cases:
             self.assertEqual(group == 'rejection', bool(rejection_markers(ROOT / name)), name)
 
-    def test_scan_alias_check_uses_the_same_native_client(self):
-        for name in ('rejections/scan_output_alias.mojo', 'test_scan_native.mojo'):
-            self.assertIn('support.recurrence', declared_imports(ROOT / 'tests/device' / name))
+    def test_tensor_clients_use_the_public_entry_point(self):
+        for client in ('selection', 'ordered', 'jobs', 'device', 'host'):
+            imports = declared_imports(ROOT / 'experiments/numax' / (client + '.mojo'))
+            self.assertIn('fp_numax', imports, client)
+            self.assertFalse(any(name.startswith(('fp_numax.', 'fp_gpu', '_fp_gpu'))
+                                 for name in imports), client)
 
     def test_direct_clients_exercise_public_fp_without_adapters(self):
         clients = [ROOT / name for group, name in inventory() if group == 'direct']
         self.assertIn(ROOT / 'docs/examples/device/run.mojo', clients)
         for path in clients + [ROOT / 'docs/examples/device/core.mojo']:
             for name in declared_imports(path):
-                self.assertNotIn(name.split('.')[0], {'_fp_gpu', 'fp_gpu'}, path)
+                self.assertNotIn(name.split('.')[0], {'_fp_gpu', 'fp_gpu', 'fp_numax', 'numax'}, path)
                 if name.startswith('fp.'):
                     self.assertFalse(any(p.startswith('_') for p in name.split('.')), path)
         for path in clients:

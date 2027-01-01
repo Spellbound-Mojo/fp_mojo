@@ -6,7 +6,7 @@ from std.testing import assert_equal, assert_true
 from std.time import monotonic, sleep
 from fp.callables import OnceThunk
 from fp.effects import CancellationToken, Deferred, delay, run_io, unsafe_start
-from fp.effects._submission import Submission, submit_and_wait
+from submission import Submission, submit_and_wait
 
 
 @fieldwise_init

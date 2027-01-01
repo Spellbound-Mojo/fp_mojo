@@ -1,13 +1,9 @@
-# error: encoding and algebra must have the same value type
-from fp.algebra import BoolAllMonoid
-from fp.arrays import ParallelMonoid
-from _fp_gpu._value_codec import _ScalarWords
-from _fp_gpu._reduction import _Encoded
+# error: monoid value must match the tensor dtype
+from fp_numax import indexed
+from numax.core.tensor import Static
+from ordered import Add
 
 
-struct All(ParallelMonoid):
-    comptime Algebra = BoolAllMonoid
-
-
-def main():
-    _ = _Encoded[All, _ScalarWords[.uint32]].encode(True)
+def main() raises:
+    var x = Static[.int64, 2]()
+    _ = indexed().reduce[Add]().run(x)

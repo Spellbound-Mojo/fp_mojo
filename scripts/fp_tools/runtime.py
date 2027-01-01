@@ -54,6 +54,9 @@ def inputs(root=ROOT):
     paths = [p for folder in ('src', 'tests', 'scripts', 'benchmarks', '.github')
              for p in (root / folder).rglob('*') if (p.is_file() or p.is_symlink()) and '__pycache__' not in p.parts]
     paths += [p for p in (root / 'docs').rglob('*') if (p.is_file() or p.is_symlink()) and '__pycache__' not in p.parts]
+    # Include the optional tensor clients and their pins, excluding local Pixi environments.
+    for pattern in ("*.mojo", "pixi.toml", "pixi.lock"):
+        paths.extend((root / "experiments/numax").glob(pattern))
     paths += [root / name for name in ('README.md', 'pixi.toml', 'pixi.lock')]
     paths += [root / 'mkdocs.yml'] if (root / 'mkdocs.yml').is_file() else []
     def digest(path):

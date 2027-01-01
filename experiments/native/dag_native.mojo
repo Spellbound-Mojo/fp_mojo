@@ -14,9 +14,7 @@ from std.time import perf_counter_ns
 from std.testing import assert_equal, assert_true
 from fp.adt.graph import GraphScratch, dag_fold_memoized
 from fp.iteration._sources import _IndexedView
-from _fp_gpu._binding import _TensorBinding, _DeviceBinding
-from _fp_gpu._batch import _ProductBinding
-from indexed_dag import Graph, Fold, validate, evaluate, kernel
+from indexed_dag import Column, Graph, Fold, validate, evaluate, kernel
 
 
 def input[dtype: DType](i: Int) -> Scalar[dtype]:
@@ -79,21 +77,16 @@ def check[N: Int, dtype: DType](ctx: DeviceContext, mode: Int, count: Int) raise
     ctx.enqueue_copy(dr, right)
     var a = TileTensor(dl, row_major(N)).as_imm()
     var b = TileTensor(dr, row_major(N)).as_imm()
-    comptime L = _TensorBinding[DType.int32, type_of(row_major(Int(1))), type_of(a).origin]
-    comptime R = _TensorBinding[DType.int32, type_of(row_major(Int(1))), type_of(b).origin]
-    comptime B = _ProductBinding[L, R]
-    var args = B.Args(a.copy(), b.copy())
-    B.validate(args, N)
     ctx.synchronize()
     var transferred = perf_counter_ns()
     print("dag", N, dtype, mode, count, "prepare/upload ns", prepared-started, transferred-prepared, "memo bytes/input", N*size_of[T]())
-    verify[N, dtype, B, type_of(view), operation[dtype]](ctx, view, args, result, count)
-    verify[N, dtype, B, type_of(view), longest_path[dtype]](ctx, view, args, result, count)
+    verify[N, dtype, type_of(view), operation[dtype]](ctx, view, a, b, result, count)
+    verify[N, dtype, type_of(view), longest_path[dtype]](ctx, view, a, b, result, count)
 
 
-def verify[N: Int, dtype: DType, B: _DeviceBinding, V: _IndexedView,
+def verify[N: Int, dtype: DType, V: _IndexedView,
            operation: def(Bool, Int32, Scalar[dtype], Scalar[dtype], Scalar[dtype]) thin -> Scalar[dtype]](
-    ctx: DeviceContext, view: V, args: B.Args,
+    ctx: DeviceContext, view: V, left: Column, right: Column,
     mut result: DeviceBuffer[dtype], count: Int,
 ) raises:
     comptime T = Scalar[dtype]
@@ -122,7 +115,7 @@ def verify[N: Int, dtype: DType, B: _DeviceBinding, V: _IndexedView,
     var output = TileTensor(result, row_major(2*count))
     for trial in range(6):
         var begin = perf_counter_ns()
-        ctx.enqueue_function[kernel[N, dtype, B, operation, input[dtype]]](args, output, Int32(count), grid_dim=ceildiv(count,128), block_dim=128)
+        ctx.enqueue_function[kernel[N, dtype, operation, input[dtype]]](left, right, output, Int32(count), grid_dim=ceildiv(count,128), block_dim=128)
         ctx.synchronize()
         print("completed kernel ns", trial, perf_counter_ns()-begin)
     with result.map_to_host() as mapped:

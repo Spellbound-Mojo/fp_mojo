@@ -1,4 +1,4 @@
-"""Check direct kernel compatibility independently of optional GPU adapters."""
+"""Check direct kernel compatibility independently of optional NuMax jobs."""
 
 import argparse
 from collections import Counter
@@ -12,10 +12,11 @@ from fp_tools.runtime import ROOT, accepted, positive_int, sha, write_json
 
 
 DIRECT = ('docs/examples/device/run.mojo', 'tests/device/test_flat_matching.mojo',
-          'tests/device/test_native_elementwise.mojo')
-HOST = ('docs/examples/device/host.mojo', 'tests/device/test_row_storage.mojo',
-        'tests/device/test_value_codec.mojo', 'tests/device/test_expression_host.mojo',
-        'tests/device/test_pure_host.mojo', 'tests/device/test_native_host.mojo')
+          'tests/device/test_native_elementwise.mojo', 'tests/device/test_loop_mapping.mojo',
+          'tests/device/test_pure_arrays.mojo')
+HOST = ('docs/examples/device/host.mojo', 'tests/device/test_expression_host.mojo',
+        'tests/device/test_pure_host.mojo', 'tests/device/test_native_host.mojo',
+        'experiments/numax/host.mojo')
 
 
 def inventory():
@@ -23,10 +24,7 @@ def inventory():
         yield 'direct', name
     for name in HOST:
         yield 'host', name
-    for path in sorted((ROOT / 'tests/device').glob('test_*.mojo')):
-        name = str(path.relative_to(ROOT))
-        if name not in DIRECT + HOST:
-            yield 'adapter', name
+    yield 'tensor', 'experiments/numax/device.mojo'
     for path in sorted((ROOT / 'tests/device/rejections').glob('*.mojo')):
         yield 'rejection', str(path.relative_to(ROOT))
 
@@ -34,7 +32,7 @@ def inventory():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--group', choices=('all', 'direct', 'host', 'adapter', 'rejection'),
+    parser.add_argument('--group', choices=('all', 'direct', 'host', 'tensor', 'rejection'),
                         default='all')
     parser.add_argument('--jobs', type=positive_int, default=1)
     parser.add_argument('--target-accelerator', help='explicit Mojo target for compile-only rejections')
@@ -48,8 +46,8 @@ def main():
     package = run.folder / 'packages'
     package.mkdir()
     packages = {}
-    # The direct matrix deliberately has no precompiled adapter available.
-    for name in (('fp',) if args.group == 'direct' else ('fp', '_fp_gpu', 'fp_gpu')):
+    # The direct matrix deliberately has no precompiled tensor integration available.
+    for name in (('fp',) if args.group == 'direct' else ('fp', 'fp_numax')):
         output = package / (name + '.mojoc')
         record = precompile(output, run.folder / (name + '.log'), source='src/' + name,
                             include='src' if name == 'fp' else str(package), timeout=600)
@@ -64,7 +62,7 @@ def main():
         errors = rejection_markers(ROOT / name)
         if bool(errors) != (group == 'rejection'):
             raise ValueError(f'Invalid rejection markers in {name}')
-        includes = ('docs/examples/device', 'tests', 'tests/device')
+        includes = ('docs/examples/device', 'tests', 'tests/device', 'experiments/numax')
         case = CompileCase.from_source(
             name, level, include='src' if route == 'source' else str(package),
             extra_includes=includes, reject=errors or None, compiler_threads=2,

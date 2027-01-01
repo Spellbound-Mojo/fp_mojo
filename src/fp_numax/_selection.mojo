@@ -1,6 +1,7 @@
 """NuMax owns stable index packing. FP evaluates only the requested stages."""
 
 from fp.callables.protocols import Unary
+from fp.iteration._lanes import _ScalarFields
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._views import _apply_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType
@@ -30,16 +31,25 @@ def _write[
         dst[i] = rebind_var[Scalar[d]](_apply_independent(stage, src[Int(indices[i])]))
 
 
+# Stateless stages have zero size. A separate zero-byte parameter is
+# invalid PTX. Keep the stage with its required extent in one MAX operand
+# and let Mojo encode the fields with their native alignment.
+@fieldwise_init
+struct _Task[F: Unary & DevicePassable & Copyable](_ScalarFields):
+    var count: Int32
+    var stage: Self.F
+
+
 def _kernel[
-    F: Unary, X: TensorLike, I: TensorLike, d: DType, mark: Bool,
+    F: Unary & DevicePassable & Copyable, X: TensorLike, I: TensorLike, d: DType, mark: Bool,
 ](
-    stage: F, src: ImmTileTensor[X.dtype, X.LayoutType, ImmAnyOrigin],
+    task: _Task[F], src: ImmTileTensor[X.dtype, X.LayoutType, ImmAnyOrigin],
     indices: ImmTileTensor[I.dtype, I.LayoutType, ImmAnyOrigin],
-    dst: MutTileTensor[d, Dynamic[d, 1].LayoutType, MutAnyOrigin], n: Int32,
+    dst: MutTileTensor[d, Dynamic[d, 1].LayoutType, MutAnyOrigin],
 ):
     var i = global_idx.x
-    if i < Int(n):
-        _write[F, X, I, d, mark](stage, src, indices, dst, i)
+    if i < Int(task.count):
+        _write[F, X, I, d, mark](task.stage, src, indices, dst, i)
 
 
 def _apply[
@@ -56,12 +66,15 @@ def _apply[
             # MAX elementwise requires implicitly copyable register captures.
             # FP stages instead supply a native device argument encoder.
             comptime assert conforms_to(F, DevicePassable), "tensor stages must be DevicePassable"
-            comptime Arg = downcast[F, DevicePassable]
-            comptime assert _TrivialArrayElement[F] and F == Arg.device_type
+            comptime Arg = downcast[F, Unary & DevicePassable & Copyable]
+            comptime assert _TrivialArrayElement[F] and F == Arg.device_type, (
+                "tensor stages must be DevicePassable trivial values with device_type equal to Self"
+            )
             var device = rebind_var[DeviceContext[]](ctx)
-            device.enqueue_function[
-                _kernel[F, X, I, d, mark]
-            ](rebind[Arg](stage), src, positions, dst, Int32(n), grid_dim=ceildiv(n, 128), block_dim=128)
+            var task = _Task[Arg](Int32(n), rebind[Arg](stage).copy())
+            device.enqueue_function[_kernel[Arg, X, I, d, mark]](
+                task, src, positions, dst, grid_dim=ceildiv(n, 128), block_dim=128
+            )
         else:
             for i in range(n):
                 _write[F, X, I, d, mark](stage, src, positions, dst, i)

@@ -11,8 +11,7 @@ from std.builtin.rebind import rebind_var
 from max.gpu import global_idx
 from fp.adt.graph import GraphView, GraphFoldHandler
 from fp.iteration._sources import _IndexedView
-from _fp_gpu._binding import _DeviceBinding
-from _fp_gpu._rows import _Rows as _Dense
+from layout import ImmTileTensor, MutTileTensor, row_major
 
 
 def read_node[V: _IndexedView](view: V, i: Int) -> Tuple[Int32, Int32]:
@@ -81,11 +80,29 @@ def evaluate[N: Int, dtype: DType, V: _IndexedView, operation: def(Bool, Int32, 
     return (memo[N-1], memo[N-2])
 
 
-def kernel[N: Int, dtype: DType, B: _DeviceBinding,
+comptime Layout = type_of(row_major(Int(1)))
+comptime Column = ImmTileTensor[.int32, Layout, ImmAnyOrigin]
+
+
+@fieldwise_init
+struct Columns[lo: ImmOrigin, ro: ImmOrigin](_IndexedView):
+    comptime Element = Tuple[Int32, Int32]
+    var left: ImmTileTensor[.int32, Layout, Self.lo]
+    var right: ImmTileTensor[.int32, Layout, Self.ro]
+
+    def __len__(self) -> Int:
+        return Int(self.left.dim[0]())
+
+    def _read(self, i: Int) -> Self.Element:
+        return (self.left[i], self.right[i])
+
+
+def kernel[N: Int, dtype: DType,
            operation: def(Bool, Int32, Scalar[dtype], Scalar[dtype], Scalar[dtype]) thin -> Scalar[dtype],
-           input: def(Int) thin -> Scalar[dtype]](nodes: B.DeviceArgs, outputs: _Dense[dtype, MutAnyOrigin], count: Int32):
+           input: def(Int) thin -> Scalar[dtype]](left: Column, right: Column, outputs: MutTileTensor[dtype, Layout, MutAnyOrigin], count: Int32):
     var i = global_idx.x
     if i < Int(count):
-        var roots = evaluate[N, dtype, B.View, operation](B.bind(nodes, Int32(N)), input(i))
+        var nodes = Columns(left, right)
+        var roots = evaluate[N, dtype, type_of(nodes), operation](nodes, input(i))
         outputs[2*i] = roots[0]
         outputs[2*i+1] = roots[1]
