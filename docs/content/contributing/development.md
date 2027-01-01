@@ -105,10 +105,25 @@ bash recipe/assemble.sh .cache/tensors
 pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 -I .cache/tensors experiments/numax/device.mojo
 ```
 
-On a MacBook Neo with an A18 Pro, Mojo 1.3 did not detect a GPU target.
-The client ran at `-O3` with `--target-accelerator=apple-m2` and
-`MODULAR_METAL_INTREE_METALLIB=1`. Report the physical GPU separately
-from the compiler target when using an explicit target.
+On a MacBook Neo with an A18 Pro, Mojo 1.3 needed an explicit
+`--target-accelerator=apple-m2` even after installing the Metal toolchain.
+If `xcode-select -p` points to Command Line Tools, select the full Xcode
+installation for this check in a subshell. This leaves the system default
+unchanged.
+
+```sh
+(
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+    unset MODULAR_METAL_INTREE_METALLIB
+    xcrun --find metal && xcrun --find metallib &&
+    pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 \
+        --target-accelerator=apple-m2 -I .cache/tensors experiments/numax/device.mojo
+)
+```
+
+Report the physical GPU, compiler target and linker separately. To compare
+with the in-tree linker, repeat the check with
+`export MODULAR_METAL_INTREE_METALLIB=1` in place of the `unset` line.
 
 To check kernel compilation independently of linking and running on Metal,
 emit Apple AIR on the Linux workstation. Use a separate directory because

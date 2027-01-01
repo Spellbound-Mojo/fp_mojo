@@ -16805,12 +16805,12 @@
      "name": "Total"
     },
     {
-     "description": "The error type; `Never` for a callable that does not raise.",
-     "name": "Error"
-    },
-    {
      "description": "",
      "name": "device_type"
+    },
+    {
+     "description": "The error type; `Never` for a callable that does not raise.",
+     "name": "Error"
     }
    ],
    "description": "",
@@ -16956,12 +16956,12 @@
      "name": "Total"
     },
     {
-     "description": "The error type; `Never` for a callable that does not raise.",
-     "name": "Error"
-    },
-    {
      "description": "",
      "name": "device_type"
+    },
+    {
+     "description": "The error type; `Never` for a callable that does not raise.",
+     "name": "Error"
     }
    ],
    "description": "",
