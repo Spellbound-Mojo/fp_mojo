@@ -28,9 +28,11 @@ from ._results import _Buffer, _Cell, _Fields
 from ._placement import _linear
 from fp.arrays._terminals import _require_slots
 from fp.iteration._sources import _IndexedView
-from fp.iteration.consumers import Fold
+from fp.iteration.consumers import Fold, _StructuredFold, _ResultForm
+from builtin_kernels.monoids import Welford
+from std.utils.numerics import inf, neg_inf
 from fp.algebra._parallel import ParallelMonoid
-from ._ordered import _Ordered, _FoldEach, _Winner
+from ._ordered import _Ordered, _FoldEach, _Winner, _require_fold
 from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _Reshape, _AxisSlice
 from ._segments import _RunLengths, _Grouping, _Expansion
@@ -42,7 +44,7 @@ from fp.arrays._terminals import _Indicator, _indicator, _Logical
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
-from fp.arrays import Plan, indexed
+from fp.arrays import Above, Plan, indexed
 from fp.arrays._plan import _Input, _Node, _Zip, _Map
 from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
@@ -839,13 +841,113 @@ struct _SelectedStatistic[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op
 
 # The guard owns access to a possibly partial projection. Neutral values
 # belong to the numerical reduction and make no associativity claim.
-def _factor[d: DType, product: Bool](var value: Optional[Scalar[d]]) -> Scalar[d]:
+def _factor[d: DType, op: StaticString](var value: Optional[Scalar[d]]) -> Scalar[d]:
     if value:
         return value.take()
-    return Scalar[d](1) if product else Scalar[d](0)
+    comptime if op == "min":
+        return inf[d]()
+    elif op == "max":
+        return neg_inf[d]()
+    else:
+        return Scalar[d](1) if op == "prod" else Scalar[d](0)
+
+
+# Membership changes the population, so neither zero padding nor dividing
+# by the original extent gives the right moments. Use the ordinary guarded
+# row fold with MAX's own state and expose only its scalar fields.
+@fieldwise_init
+struct _Online[d: DType](Fold, _StructuredFold):
+    comptime Input = Scalar[Self.d]
+    comptime Acc = Welford[Self.d, 1]
+    comptime Out = Tuple[Self.Input, Self.Input]
+    comptime _Form[M: _ResultForm] = M.Pair[M.Leaf[Self.Input], M.Leaf[Self.Input]]
+
+    def start(mut self) -> Self.Acc:
+        return Self.Acc()
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
+        acc.accumulate[Self.d, 1](item)
+        return acc
+
+    def finish(deinit self, var acc: Self.Acc) -> Self.Out:
+        return (acc.mean, acc.M2)
+
+
+def _online[d: DType]() -> _Online[d]:
+    return _Online[d]()
+
+
+def _variance[d: DType](var m2: Scalar[d], var divisor: Int32) -> Scalar[d]:
+    return m2 / Scalar[d](divisor)
+
+
+def _correct(var n: Int32, var ddof: Int32) -> Int32:
+    return n - ddof
+
+
+@fieldwise_init
+struct _Population[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op: StaticString, paired: Bool = False]:
+    var query: _Query[Self.N, Self.P, Self.F]
+    var axis: Int
+    var ddof: Int
+    comptime d = _ScalarDType[Self.F.Out]
+    comptime Out = _Answer[Self.paired, True, Self.d]
+
+    def _query(self) -> _Query[Self.N, Self.P, Self.F]:
+        return _Query(self.query.parent.copy(), self.query.predicate.copy(), self.query.projection.copy())
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out:
+        """Require a valid population in every slice before reducing accepted values."""
+        comptime assert Self.d.is_floating_point()
+        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        if _on_host(*inputs):
+            _check_statistic[Self.op, False, Self.paired](shape, self.ddof)
+        else:
+            comptime if Self.op == "mean":
+                _require_fold[True]()
+            _check_statistic[Self.op, True, Self.paired](shape, self.ddof)
+        # One collective Boolean is read to report invalid slices. Neither
+        # counts nor floating answers are copied to the host.
+        var sizes = self._query().count(self.axis).run(*inputs)
+        var correction = Int32(self.ddof) if shape.rows else Int32(0)
+        if not indexed().all(Above(correction)).run(sizes):
+            raise Error("statistic requires more than ddof accepted values per slice")
+
+        comptime if Self.op == "mean":
+            var (means, m2) = self._query().fold_rows[_online[Self.d]](axis=self.axis).run(*inputs)
+            comptime if Self.paired:
+                var denominator = indexed[1]().map[_correct](correction)
+                var divide = indexed().zip_with[_variance[Self.d]](denominator^)
+                return rebind_var[Self.Out]((means^, divide.run(m2, sizes)))
+            else:
+                return rebind_var[Self.Out](means^)
+        else:
+            var items = self._query()._items().map[_factor[Self.d, Self.op]]()
+            var request = _Statistic[type_of(items).N, Self.op, True](items^, self.axis)
+            return rebind_var[Self.Out](request.run(*inputs))
 
 
 __extension _Query:
+    def minimum(deinit self, axis: Int) -> _Population[Self.N, Self.P, Self.F, "min"]:
+        """Use `query.minimum(axis=1).run(x)` for the least accepted float in each row."""
+        return _Population[Self.N, Self.P, Self.F, "min"](self^, axis, 0)
+
+    def maximum(deinit self, axis: Int) -> _Population[Self.N, Self.P, Self.F, "max"]:
+        """Use `query.maximum(axis=0).run(x)` for the greatest accepted float per column."""
+        return _Population[Self.N, Self.P, Self.F, "max"](self^, axis, 0)
+
+    def mean(deinit self, axis: Int) -> _Population[Self.N, Self.P, Self.F, "mean"]:
+        """Use `query.mean(axis=1).run(x)` for a mean over each nonempty selection."""
+        return _Population[Self.N, Self.P, Self.F, "mean"](self^, axis, 0)
+
+    def mean_variance(deinit self, axis: Int, ddof: Int = 0) -> _Population[Self.N, Self.P, Self.F, "mean", True]:
+        """Use `query.mean_variance(axis=0, ddof=1).run(x)` for sample variances.
+
+        Every slice needs more than `ddof` accepted values. The job reads
+        one validity flag and uses MAX's Welford state. Metal requires `-O3`.
+        """
+        return _Population[Self.N, Self.P, Self.F, "mean", True](self^, axis, ddof)
+
     def sum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "sum"] where Self._Sum.dtype.is_floating_point():
         """Sum accepted floating values, returning zero when none match."""
         return _SelectedStatistic[Self.N, Self.P, Self.F, "sum"](self^)
@@ -885,20 +987,20 @@ __extension _Query:
         return _Statistic[type_of(flags).N, "count", True](flags^, axis)
 
     def sum(deinit self, axis: Int) -> _Statistic[
-        _Map[Self._Items, type_of(_stage[_factor[Self._Sum.dtype, False]]())], "sum", True
+        _Map[Self._Items, type_of(_stage[_factor[Self._Sum.dtype, "sum"]]())], "sum", True
     ]:
         """Sum accepted scalars along an axis, using zero for each miss.
 
         Use `indexed().filter(positive).map[ratio]().sum(axis=1).run(x)`.
         Integer partial sums must fit. Floating additions may regroup.
         """
-        return self^._items().map[_factor[Self._Sum.dtype, False]]().sum(axis)
+        return self^._items().map[_factor[Self._Sum.dtype, "sum"]]().sum(axis)
 
     def product(deinit self, axis: Int) -> _Statistic[
-        _Map[Self._Items, type_of(_stage[_factor[Self._Sum.dtype, True]]())], "prod", True
+        _Map[Self._Items, type_of(_stage[_factor[Self._Sum.dtype, "prod"]]())], "prod", True
     ]:
         """Multiply accepted floats with `query.product(axis=0).run(x)`. Empty slices give one."""
-        return self^._items().map[_factor[Self._Sum.dtype, True]]().product(axis)
+        return self^._items().map[_factor[Self._Sum.dtype, "prod"]]().product(axis)
 
     def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self, *, axis: Int = 1,

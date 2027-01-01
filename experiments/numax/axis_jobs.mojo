@@ -5,6 +5,7 @@ from fp.numax import indexed
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
 from std.sys.compile import optimization_level
+from std.utils.numerics import inf
 from std.testing import assert_equal, assert_true
 from coordinate_jobs import total, shift, advance
 from ordered import Add
@@ -29,6 +30,39 @@ def check(ctx: DeviceContext.Unknown) raises:
             refused = True
         assert_true(refused)
     var level = Int(optimization_level) if ctx.api() == "metal" else 3
+    if level == 3:
+        var data = Static[.float32, 2, 3]([0, 4, 2, 1, 2, 3], ctx)
+        var q = Above(Float32(0))
+        var (avg, sample) = indexed().filter(q.copy()).mean_variance(axis=1, ddof=1).run(data)
+        assert_equal(avg.to_host(), [Float32(3), 2])
+        assert_equal(sample.to_host(), [Float32(2), 1])
+        assert_equal(indexed().filter(q.copy()).mean(axis=0).run(data).to_host(), [Float32(1), 3, 2.5])
+        assert_equal(indexed().filter(q.copy()).minimum(axis=1).run(data).to_host(), [Float32(2), 1])
+        assert_equal(indexed().filter(q.copy()).maximum(axis=0).run(data).to_host(), [Float32(1), 4, 3])
+        var refused = False
+        try:
+            _ = indexed().filter(q.copy()).mean_variance(axis=0, ddof=1).run(data)
+        except:
+            refused = True
+        assert_true(refused)
+        var zero = empty_dyn[.float32, 3](0, 2, 1, ctx=ctx)
+        var (a, b) = indexed().filter[large]().mean_variance(axis=1).run(zero)
+        assert_equal(a.size() + b.size(), 0)
+        refused = False
+        try:
+            _ = indexed().filter[large]().minimum(axis=1).run(data)
+        except e:
+            refused = "accepted" in String(e)
+        assert_true(refused)
+        var infinities = Static[.float32, 1, 2]([0, inf[.float32]()], ctx)
+        assert_equal(indexed().filter[large]().minimum(axis=1).run(infinities).to_host(), [inf[.float32]()])
+    else:
+        var refused = False
+        try:
+            _ = indexed().filter[large]().mean(axis=0).run(Static[.float32, 1, 1]([4], ctx))
+        except e:
+            refused = "-O3" in String(e)
+        assert_true(refused)
     if level >= 1:
         assert_equal(indexed().sum(axis=1).run(x).to_host(), sums.to_host())
         assert_equal(indexed().filter(Above(Int32(6))).count(axis=2).run(x).to_host(), [Int32(0), 0, 0, 2, 2, 2])

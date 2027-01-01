@@ -233,6 +233,13 @@ struct _Finish[C: Fold, make: def() thin -> C, D: _Destination](_Destination):
         self.output.put(i, rebind_var[Self.D.Value](result^))
 
 
+def _require_fold[gpu: Bool]() raises:
+    # At O0 Metal can skip the fold and at O1/O2 the linker can
+    # fail on its kernel. Even empty rows must call start and finish.
+    comptime if _MetalBelow[gpu, 3]:
+        raise Error("tensor row fold on Metal requires -O3")
+
+
 @fieldwise_init
 struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
     _Action, _RowSink, _Writer where _NativeScalar[C.Out],
@@ -250,10 +257,7 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
             width = self.shape.ordered_width(n)
         else:
             width = self.shape.width(n)
-        # At O0 Metal can skip the fold and at O1/O2 the linker can
-        # fail on its kernel. Even empty rows must call start and finish.
-        comptime if _MetalBelow[gpu, 3]:
-            raise Error("tensor row fold on Metal requires -O3")
+        _require_fold[gpu]()
         return Int64(width)
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
