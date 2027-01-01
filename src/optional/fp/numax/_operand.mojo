@@ -60,16 +60,18 @@ __extension _And(_Prepared):
 
 __extension Composition(_Prepared):
     def _prepare[K: _Submit](self, submit: K) raises:
+        # Ordered and _stage own the logical order for both flow and compose.
+        # Only the head can have a different arity from the tail.
         self._append[1](self._part[0](), submit)
 
-    def _part[i: Int](self) -> downcast[Self.Stage[i], Unary & Copyable]:
-        comptime F = downcast[Self.Stage[i], Unary & Copyable]
+    def _part[i: Int](self) -> downcast[Self.Ordered[i], Unary & Copyable]:
+        comptime F = downcast[Self.Ordered[i], Unary & Copyable]
         return rebind[F](self._stage[i]()).copy()
 
     def _append[A: Unary & Copyable, K: _Submit, //, i: Int](
         self, var prefix: A, submit: K,
     ) raises:
-        comptime if i == Self.Fs.length:
+        comptime if i == Self.Ordered.length:
             _with_operand(prefix^, submit)
         else:
             var next = self._part[i]()
