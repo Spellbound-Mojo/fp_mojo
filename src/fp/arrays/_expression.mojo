@@ -137,7 +137,21 @@ struct Expression[B: ArrayBinding](_StaticMaps, Sized):
         A: Movable & Deinitable, Z: Movable & Deinitable, Y: Movable & Deinitable,
         R: ArrayBinding, //, f: def(var A, var Z) thin -> Y,
     ](deinit self, var other: Expression[R]) -> Expression[Self.B.Zipped[R, type_of(_stage[f]())]]:
-        """Combine corresponding positions with a static binary function."""
+        """Combine corresponding positions with a static binary function.
+
+        Parameters:
+            A: Element type on the left.
+            Z: Element type on the right.
+            Y: Type produced for each pair.
+            R: The right array binding.
+            f: A plain function that takes the left element first.
+
+        Args:
+            other: The right operand, consumed into the expression.
+
+        Returns:
+            A lazy expression that applies `f` at each matching index.
+        """
         return self^.zip_with(other^, _stage[f]())
 
     def zip_with[R: ArrayBinding, F: Binary](

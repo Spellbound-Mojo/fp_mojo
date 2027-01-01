@@ -1025,37 +1025,126 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         return _map_accumulate_owned[A, T, Y, NativeBinary[A, T, R, E, F, True], Self.I](NativeBinary[A, T, R, E, F, True](function.copy()), initial^, self._iterator^)
 
     def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:
-        """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
+        """Fold from the left with an owned step.
+
+        Parameters:
+            A: Type of the running accumulator.
+            F: The concrete callback type, preserving captures and receiver semantics.
+
+        Args:
+            initial: The initial carry, consumed.
+            step: Owned callback that consumes the carry and each item in order.
+
+        Returns:
+            The final accumulator, or `initial` for empty input.
+
+        Raises:
+            The first callback error, without pulling another item.
         """
         return _fold_left[A=A, F=F](self._iterator^, initial^, step^)
 
     def reduce_optional[F: BinaryContract & Movable & Deinitable](deinit self, var step: F) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out and RepeatableBinary[F]:
-        """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
+        """Combine items from the left when at least one remains.
+
+        Parameters:
+            F: The concrete callback type, preserving captures and receiver semantics.
+
+        Args:
+            step: Owned callback that consumes the carry and each item in order.
+
+        Returns:
+            The reduction wrapped in `Optional`, or `None` for empty input.
+
+        Raises:
+            The first callback error, without pulling another item.
         """
         return _reduce_optional[F=F](self._iterator^, step^)
 
     def reduce[F: BinaryContract & Movable & Deinitable](deinit self, var step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out and RepeatableBinary[F]:
-        """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
+        """Combine items with an owned step, starting from the first item.
+
+        Parameters:
+            F: The concrete callback type, preserving captures and receiver semantics.
+
+        Args:
+            step: Owned callback that consumes the carry and each item in order.
+
+        Returns:
+            The left reduction, or the single item without calling the step.
+
+        Raises:
+            `EmptyReductionError` on empty input. For a raising step, `ReductionError` distinguishes empty input from a step failure.
         """
         return _reduce[F=F](self._iterator^, step^)
 
     def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]:
-        """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
+        """Stop the fold as soon as the owned step returns `Break`.
+
+        Parameters:
+            B: Payload type returned by an early break.
+            A: Type of the running accumulator.
+            F: The concrete callback type, preserving captures and receiver semantics.
+
+        Args:
+            initial: The initial carry, consumed.
+            step: Owned callback that consumes the carry and each item in order.
+
+        Returns:
+            The first `Break`, or `Continue` with the final carry on exhaustion.
+
+        Raises:
+            The first callback error, without pulling another item.
         """
         return _fold_until[B=B, A=A, F=F](self._iterator^, initial^, step^)
 
     def find[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises C.Failure -> Optional[Self.I.Element] where conforms_to(Self.I.Element, Movable & Deinitable) and C.Payload == Self.I.Element and C.Result == Bool and RepeatableBorrow[C]:
-        """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
+        """Stop at the first element that passes the owned predicate.
+
+        Parameters:
+            C: The borrowing callback type.
+
+        Args:
+            predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
+
+        Returns:
+            The matching element, or `None` if no element passes.
+
+        Raises:
+            The first callback error, without pulling another item.
         """
         return _find[C=C](self._iterator^, predicate^)
 
     def any[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises C.Failure -> Bool where conforms_to(Self.I.Element, Movable & Deinitable) and C.Payload == Self.I.Element and C.Result == Bool and RepeatableBorrow[C]:
-        """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
+        """Stop when the owned predicate first succeeds.
+
+        Parameters:
+            C: The borrowing callback type.
+
+        Args:
+            predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
+
+        Returns:
+            `True` for a match, or `False` on exhaustion, including empty input.
+
+        Raises:
+            The first callback error, without pulling another item.
         """
         return _any[C=C](self._iterator^, predicate^)
 
     def all[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises C.Failure -> Bool where conforms_to(Self.I.Element, Movable & Deinitable) and C.Payload == Self.I.Element and C.Result == Bool and RepeatableBorrow[C]:
-        """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
+        """Stop when the owned predicate first fails.
+
+        Parameters:
+            C: The borrowing callback type.
+
+        Args:
+            predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
+
+        Returns:
+            `False` for a mismatch, or `True` on exhaustion, including empty input.
+
+        Raises:
+            The first callback error, without pulling another item.
         """
         return _all[C=C](self._iterator^, predicate^)
     # --- end iterator expansion syntax ---

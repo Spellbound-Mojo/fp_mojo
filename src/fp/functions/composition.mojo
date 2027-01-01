@@ -125,6 +125,11 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         return True
 
     def __init__(out self, var *functions: *Self.Fs):
+        """Take ownership of the stages without calling them.
+
+        Args:
+            functions: At least two stages in the order passed to `flow` or `compose`.
+        """
         comptime assert Self._validate()
         self._cells = _owned_cells(Tuple(*functions^))
 
@@ -473,7 +478,14 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
 
     # Shared receiver.
     def call(self) raises Self.Error -> Self.Out:
-        """Run the stages when the first takes no argument."""
+        """Run the stages when the first takes no argument.
+
+        Returns:
+            The final stage's output, starting from the first stage's zero-argument call.
+
+        Raises:
+            The first stage error, skipping all later stages.
+        """
         comptime assert Self.arity == 0, "composition: the first stage takes arguments"
         var head = _first_thunk_shared[Self.Plan.StageOut[0], Self.Error, Self.Stage[0]](
             self._cell[0]())
@@ -505,7 +517,14 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 
     def __call__(self) raises Self.Error -> Self.Out:
-        """Run the stages, as `call` does, when the first takes no argument."""
+        """Run the stages, as `call` does, when the first takes no argument.
+
+        Returns:
+            The final stage's output, starting from the first stage's zero-argument call.
+
+        Raises:
+            The first stage error, skipping all later stages.
+        """
         return self.call()
 
     def __call__(self, var arg: Self.Arg) raises Self.Error -> Self.Out:
@@ -528,7 +547,14 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
 
     # Exclusive receiver: stages with mutable state keep it between calls.
     def call_mut(mut self) raises Self.Error -> Self.Out:
-        """Run the stages with exclusive access when the first takes no argument."""
+        """Run the stages with exclusive access when the first takes no argument.
+
+        Returns:
+            The final stage's output, starting from the first stage's zero-argument call.
+
+        Raises:
+            The first stage error, skipping all later stages.
+        """
         comptime assert Self.arity == 0, "composition: the first stage takes arguments"
         var head = _first_thunk_mut[Self.Plan.StageOut[0], Self.Error, Self.Stage[0], False](
             self._cell[0]())
@@ -561,7 +587,14 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
 
     # Consuming receiver: each stage is called once and may be consumed.
     def call_once(deinit self) raises Self.Error -> Self.Out:
-        """Run the stages once, consuming them, when the first takes no argument."""
+        """Run the stages once, consuming them, when the first takes no argument.
+
+        Returns:
+            The final stage's output, starting from the first stage's zero-argument call.
+
+        Raises:
+            The first stage error, skipping all later stages.
+        """
         comptime assert Self.arity == 0, "composition: the first stage takes arguments"
         var head = _first_thunk_mut[Self.Plan.StageOut[0], Self.Error, Self.Stage[0], True](
             self._cell[0]())
@@ -594,7 +627,14 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
 
 
 def flow[T: Movable & Deinitable]() -> Identity[T]:
-    """Return the identity on `T`: a composition with no stages."""
+    """Return the identity on `T`: a composition with no stages.
+
+    Parameters:
+        T: Type passed through unchanged.
+
+    Returns:
+        An identity function that forwards its argument without copying it.
+    """
     return Identity[T]()
 
 
@@ -637,7 +677,14 @@ def flow[*Fs: Movable & Deinitable](var *functions: *Fs) -> Composition[False, _
 
 
 def compose[T: Movable & Deinitable]() -> Identity[T]:
-    """Return the identity on `T`: a composition with no stages."""
+    """Return the identity on `T`: a composition with no stages.
+
+    Parameters:
+        T: Type passed through unchanged.
+
+    Returns:
+        An identity function that forwards its argument without copying it.
+    """
     return flow[T]()
 
 

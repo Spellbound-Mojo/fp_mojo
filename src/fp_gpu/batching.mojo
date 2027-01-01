@@ -23,6 +23,15 @@ struct Batch(Copyable):
     var _batches: Int
 
     def __init__(out self, batches: Int, width: Int) raises:
+        """Describe a rectangular batch before you bind any inputs.
+
+        Args:
+            batches: Number of sequences, from 1 to 65,535.
+            width: Positions in each sequence, including zero for empty rows.
+
+        Raises:
+            Error: The dimensions are out of range or the total exceeds the device index limit.
+        """
         if not _batch_fits(width, batches):
             raise Error("invalid batch dimensions")
         self._width = width

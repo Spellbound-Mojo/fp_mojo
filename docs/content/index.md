@@ -32,7 +32,7 @@ Transform collections and values fluently with `pipeline` and zero-allocation
 [Reusable array jobs](reference/arrays.md)
 
 Describe independent maps, filters and zips once. Run the same job on
-host lists with scalar or SIMD execution, or supply a MAX executor for GPU work.
+host lists with scalar or SIMD execution, or pass a MAX executor for GPU work.
 </div>
 <div class="card" markdown="1">
 [Typed errors & validation](tutorial/results.md)

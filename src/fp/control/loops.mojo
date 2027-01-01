@@ -42,7 +42,24 @@ def _indexed_repeated[A: Movable & Deinitable, F: BinaryContract & Movable & Dei
 def while_loop[A: Movable & Deinitable, P: BorrowCallable, F: Unary](
     cond_fun: P, body_fun: F, var init_val: A
 ) raises _CommonError[P.Failure, F.Error] -> A where P.Payload == A and P.Result == Bool and F.Arg == A and F.Out == A and _ErrorCompatible[_CommonError[P.Failure, F.Error], P.Failure] and _ErrorCompatible[_CommonError[P.Failure, F.Error], F.Error]:
-    """Loop with a `BorrowCallable` predicate and a library `Unary` body."""
+    """Loop with a `BorrowCallable` predicate and a library `Unary` body.
+
+    Parameters:
+        A: Type carried between iterations.
+        P: Predicate that borrows the current carry.
+        F: Body that consumes and replaces the carry.
+
+    Args:
+        cond_fun: Test before each iteration, including the first.
+        body_fun: Produce the next carry when the test succeeds.
+        init_val: Starting carry, moved into the loop.
+
+    Returns:
+        The first carry for which the predicate returns `False`.
+
+    Raises:
+        The first error from the predicate or body, before another iteration.
+    """
     comptime E = _CommonError[P.Failure, F.Error]
     return _while[A, P, F, P.Failure, F.Error, _predicate_callable[A, P], _unary_fixed[A, F], E](
         cond_fun, body_fun, init_val^)

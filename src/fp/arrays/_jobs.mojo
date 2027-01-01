@@ -395,7 +395,21 @@ struct Plan[N: _Node](_Steps):
         A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
         R: _Node, //, f: def(var A, var B) thin -> Y,
     ](deinit self, var other: Plan[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]())]]:
-        """Combine corresponding positions with a static binary function."""
+        """Combine corresponding positions with a static binary function.
+
+        Parameters:
+            A: Element type on the left.
+            B: Element type on the right.
+            Y: Type produced for each pair.
+            R: The right input plan.
+            f: A plain function that takes the left element first.
+
+        Args:
+            other: The right operand, consumed into the expression.
+
+        Returns:
+            A lazy expression that applies `f` at each matching index.
+        """
         return self^.zip_with(other^, _stage[f]())
 
     def zip_with[R: _Node, F: Binary & Copyable](
@@ -421,7 +435,19 @@ struct Plan[N: _Node](_Steps):
     def fork[L: Unary & Copyable, R: Unary & Copyable](
         deinit self, var left: L, var right: R,
     ) -> _Forked[Self.N, L, R, False]:
-        """Read the shared producer directly for two independent dense maps."""
+        """Read the shared producer directly for two independent dense maps.
+
+        Parameters:
+            L: First mapping operation.
+            R: Second mapping operation.
+
+        Args:
+            left: Transform for the first output.
+            right: Transform for the second output.
+
+        Returns:
+            A reusable job that computes both outputs from the same input.
+        """
         return self^.fork[False](left^, right^)
 
     def fork[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](

@@ -104,6 +104,23 @@ def invocation():
     return "".join(rows)
 
 
+UNBOUND_DOC = '''
+    """Store a native function without binding arguments.
+
+    Parameters:
+        R: Type returned on each call.
+        E: Native error type, or `Never` for a non-raising function.
+        Rs: Types of the arguments you pass when calling the partial.
+
+    Args:
+        function: A plain function that borrows all its arguments.
+
+    Returns:
+        A callable that forwards every argument to `function`.
+    """
+'''
+
+
 def overloads():
     rows = []
     for n in range(MAX_BOUND + 1):
@@ -120,12 +137,10 @@ def overloads():
             *[f"a{i}: {t}" for i, t in enumerate(types)],
         ]
         bound = ", ".join(["Trait=_Bound", *types])
-        summary = (
-            "Store a native function without binding arguments."
-            if n == 0
-            else f"Bind the first {WORDS[n]} arguments."
-        )
-        doc = BIND_DOC.strip("\n") if n == 1 else f'    """{summary}"""'
+        if n < 2:
+            doc = (UNBOUND_DOC, BIND_DOC)[n].strip("\n")
+        else:
+            doc = f'    """Bind the first {WORDS[n]} arguments."""'
         rows.append(
             f"def partial[{', '.join(parameters)}](\n    {', '.join(args)}\n) -> Partial[R, E, TypeList.Of[{bound}](), Rs]:\n"
             + doc

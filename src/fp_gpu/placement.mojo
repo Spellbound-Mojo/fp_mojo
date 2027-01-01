@@ -218,6 +218,11 @@ struct Executor(Movable):
     var _store: _Buffers
 
     def __init__(out self, ctx: DeviceContext[]):
+        """Queue work on the stream associated with `ctx`.
+
+        Args:
+            ctx: The MAX context for all buffers and submissions on this executor.
+        """
         self._store = _Buffers(ctx)
 
     def finish(mut self) raises:

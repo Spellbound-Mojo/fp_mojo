@@ -1,13 +1,8 @@
 """Algebraic data types declared from your own structs, and their values.
 
-A data type lists its constructors, ordinary structs, in a `Cases`; a
-constructor field that holds a value of the same type has the layer's
-parameter `R`, `List[R]` or `Optional[R]`:
-
-```text
-struct Expr(Data):
-    comptime Layer[R: Value] = Cases[Num, Add[R], If[R, R]]
-```
+List the constructors of a data type in `Cases`. For example, an expression
+can use `Cases[Num, Add[R], If[R, R]]`. For a recursive field, use the
+layer's parameter `R`, `List[R]` or `Optional[R]`.
 
 A value holds one constructor, and comes in two kinds:
 

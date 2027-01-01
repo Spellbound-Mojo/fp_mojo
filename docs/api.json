@@ -17904,7 +17904,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The right operand, consumed into the expression.",
         "name": "other",
         "type": "Expression[R]",
         "variadic": false
@@ -17914,35 +17914,35 @@
       "error": "",
       "parameters": [
        {
-        "description": "",
+        "description": "Element type on the left.",
         "inferred": true,
         "name": "A",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Element type on the right.",
         "inferred": true,
         "name": "Z",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Type produced for each pair.",
         "inferred": true,
         "name": "Y",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The right array binding.",
         "inferred": true,
         "name": "R",
         "type": "ArrayBinding",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "A plain function that takes the left element first.",
         "inferred": false,
         "name": "f",
         "type": "def(var A, var Z) thin -> Y",
@@ -17952,7 +17952,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "",
+       "doc": "A lazy expression that applies `f` at each matching index.",
        "type": "Expression[Self.B.Zipped[R, type_of(_stage[f]())]]"
       },
       "signature": "def zip_with[ A: Movable & Deinitable, Z: Movable & Deinitable, Y: Movable & Deinitable, R: ArrayBinding, //, f: def(var A, var Z) thin -> Y, ](deinit self, var other: Expression[R]) -> Expression[Self.B.Zipped[R, type_of(_stage[f]())]]",
@@ -18179,7 +18179,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The right operand, consumed into the expression.",
         "name": "other",
         "type": "Indexed[W]",
         "variadic": false
@@ -18189,35 +18189,35 @@
       "error": "",
       "parameters": [
        {
-        "description": "",
+        "description": "Element type on the left.",
         "inferred": true,
         "name": "A",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Element type on the right.",
         "inferred": true,
         "name": "B",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Type produced for each pair.",
         "inferred": true,
         "name": "Y",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The right borrowed view.",
         "inferred": true,
         "name": "W",
         "type": "_IndexedView",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "A plain function that takes the left element first.",
         "inferred": false,
         "name": "f",
         "type": "def(var A, var B) thin -> Y",
@@ -18227,7 +18227,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "",
+       "doc": "A lazy expression that applies `f` at each matching index.",
        "type": "Self.Zipped[Indexed[W], type_of(_stage[f]())]"
       },
       "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, W: _IndexedView, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: Indexed[W]) -> Self.Zipped[Indexed[W], type_of(_stage[f]())]",
@@ -18439,14 +18439,14 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "Transform for the first output.",
         "name": "left",
         "type": "L",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "",
+        "description": "Transform for the second output.",
         "name": "right",
         "type": "R",
         "variadic": false
@@ -18456,14 +18456,14 @@
       "error": "",
       "parameters": [
        {
-        "description": "",
+        "description": "First mapping operation.",
         "inferred": false,
         "name": "L",
         "type": "Unary & Copyable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Second mapping operation.",
         "inferred": false,
         "name": "R",
         "type": "Unary & Copyable",
@@ -18473,7 +18473,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "",
+       "doc": "A reusable job that computes both outputs from the same input.",
        "type": "_Forked[Self.N, L, R, False]"
       },
       "signature": "def fork[L: Unary & Copyable, R: Unary & Copyable](deinit self, var left: L, var right: R,) -> _Forked[Self.N, L, R, False]",
@@ -18829,7 +18829,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The right operand, consumed into the expression.",
         "name": "other",
         "type": "Plan[R]",
         "variadic": false
@@ -18839,35 +18839,35 @@
       "error": "",
       "parameters": [
        {
-        "description": "",
+        "description": "Element type on the left.",
         "inferred": true,
         "name": "A",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Element type on the right.",
         "inferred": true,
         "name": "B",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Type produced for each pair.",
         "inferred": true,
         "name": "Y",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The right input plan.",
         "inferred": true,
         "name": "R",
         "type": "_Node",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "A plain function that takes the left element first.",
         "inferred": false,
         "name": "f",
         "type": "def(var A, var B) thin -> Y",
@@ -18877,7 +18877,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "",
+       "doc": "A lazy expression that applies `f` at each matching index.",
        "type": "Plan[_Zip[Self.N, R, type_of(_stage[f]())]]"
       },
       "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: Plan[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]())]]",
@@ -26961,21 +26961,21 @@
      "args": [
       {
        "convention": "",
-       "description": "",
+       "description": "Test before each iteration, including the first.",
        "name": "cond_fun",
        "type": "P",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "",
+       "description": "Produce the next carry when the test succeeds.",
        "name": "body_fun",
        "type": "F",
        "variadic": false
       },
       {
        "convention": "var",
-       "description": "",
+       "description": "Starting carry, moved into the loop.",
        "name": "init_val",
        "type": "A",
        "variadic": false
@@ -26985,21 +26985,21 @@
      "error": "_CommonError[P.Failure, F.Error]",
      "parameters": [
       {
-       "description": "",
+       "description": "Type carried between iterations.",
        "inferred": false,
        "name": "A",
        "type": "Movable & Deinitable",
        "variadic": false
       },
       {
-       "description": "",
+       "description": "Predicate that borrows the current carry.",
        "inferred": false,
        "name": "P",
        "type": "BorrowCallable",
        "variadic": false
       },
       {
-       "description": "",
+       "description": "Body that consumes and replaces the carry.",
        "inferred": false,
        "name": "F",
        "type": "Unary",
@@ -27007,9 +27007,9 @@
       }
      ],
      "raises": true,
-     "raises_doc": "",
+     "raises_doc": "The first error from the predicate or body, before another iteration.",
      "returns": {
-      "doc": "",
+      "doc": "The first carry for which the predicate returns `False`.",
       "type": "A"
      },
      "signature": "def while_loop[A: Movable & Deinitable, P: BorrowCallable, F: Unary](cond_fun: P, body_fun: F, var init_val: A) raises _CommonError[P.Failure, F.Error] -> A where P.Payload == A and P.Result == Bool and F.Arg == A and F.Out == A and _ErrorCompatible[_CommonError[P.Failure, F.Error], P.Failure] and _ErrorCompatible[_CommonError[P.Failure, F.Error], F.Error]",
@@ -74283,9 +74283,9 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first stage error, skipping all later stages.",
       "returns": {
-       "doc": "",
+       "doc": "The final stage's output, starting from the first stage's zero-argument call.",
        "type": "Self.Out"
       },
       "signature": "def __call__(self) raises Self.Error -> Self.Out",
@@ -74350,9 +74350,9 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first stage error, skipping all later stages.",
       "returns": {
-       "doc": "",
+       "doc": "The final stage's output, starting from the first stage's zero-argument call.",
        "type": "Self.Out"
       },
       "signature": "def call(self) raises Self.Error -> Self.Out",
@@ -74417,9 +74417,9 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first stage error, skipping all later stages.",
       "returns": {
-       "doc": "",
+       "doc": "The final stage's output, starting from the first stage's zero-argument call.",
        "type": "Self.Out"
       },
       "signature": "def call_mut(mut self) raises Self.Error -> Self.Out",
@@ -74484,9 +74484,9 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first stage error, skipping all later stages.",
       "returns": {
-       "doc": "",
+       "doc": "The final stage's output, starting from the first stage's zero-argument call.",
        "type": "Self.Out"
       },
       "signature": "def call_once(deinit self) raises Self.Error -> Self.Out",
@@ -77969,9 +77969,9 @@
       "error": "Self.E",
       "parameters": [],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The original error if the bound function raises.",
       "returns": {
-       "doc": "",
+       "doc": "The function's output after passing copies of all bound arguments.",
        "type": "Self.R"
       },
       "signature": "def call(self) raises Self.E -> Self.R",
@@ -177900,7 +177900,7 @@
      "error": "",
      "parameters": [
       {
-       "description": "",
+       "description": "Type passed through unchanged.",
        "inferred": false,
        "name": "T",
        "type": "Movable & Deinitable",
@@ -177910,7 +177910,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "",
+      "doc": "An identity function that forwards its argument without copying it.",
       "type": "Identity[T]"
      },
      "signature": "def compose[T: Movable & Deinitable]() -> Identity[T]",
@@ -184364,7 +184364,7 @@
      "error": "",
      "parameters": [
       {
-       "description": "",
+       "description": "Type passed through unchanged.",
        "inferred": false,
        "name": "T",
        "type": "Movable & Deinitable",
@@ -184374,7 +184374,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "",
+      "doc": "An identity function that forwards its argument without copying it.",
       "type": "Identity[T]"
      },
      "signature": "def flow[T: Movable & Deinitable]() -> Identity[T]",
@@ -198044,7 +198044,7 @@
      "args": [
       {
        "convention": "",
-       "description": "",
+       "description": "A plain function that borrows all its arguments.",
        "name": "function",
        "type": "def(*args: *Rs) raises E thin -> R",
        "variadic": false
@@ -198054,21 +198054,21 @@
      "error": "",
      "parameters": [
       {
-       "description": "",
+       "description": "Type returned on each call.",
        "inferred": true,
        "name": "R",
        "type": "Movable & Deinitable",
        "variadic": false
       },
       {
-       "description": "",
+       "description": "Native error type, or `Never` for a non-raising function.",
        "inferred": true,
        "name": "E",
        "type": "Movable & Deinitable",
        "variadic": false
       },
       {
-       "description": "",
+       "description": "Types of the arguments you pass when calling the partial.",
        "inferred": true,
        "name": "Rs",
        "type": "TypeList[Trait=_Rest, ...]",
@@ -198078,7 +198078,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "",
+      "doc": "A callable that forwards every argument to `function`.",
       "type": "Partial[R, E, TypeList.Of[Trait=_Bound](), Rs]"
      },
      "signature": "def partial[R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(*args: *Rs) raises E thin -> R) -> Partial[R, E, TypeList.Of[Trait=_Bound](), Rs]",
@@ -198952,7 +198952,7 @@
      "args": [
       {
        "convention": "var",
-       "description": "",
+       "description": "The input moved into the pipeline.",
        "name": "value",
        "type": "T",
        "variadic": false
@@ -198962,7 +198962,7 @@
      "error": "",
      "parameters": [
       {
-       "description": "",
+       "description": "Type passed through the empty pipeline.",
        "inferred": false,
        "name": "T",
        "type": "Movable",
@@ -198972,7 +198972,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "",
+      "doc": "The original input without calling a function.",
       "type": "T"
      },
      "signature": "def pipe[T: Movable](var value: T) -> T",
@@ -212885,7 +212885,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.",
         "name": "predicate",
         "type": "C",
         "variadic": false
@@ -212895,7 +212895,7 @@
       "error": "C.Failure",
       "parameters": [
        {
-        "description": "",
+        "description": "The borrowing callback type.",
         "inferred": false,
         "name": "C",
         "type": "BorrowCallContract & Movable & Deinitable",
@@ -212903,13 +212903,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first callback error, without pulling another item.",
       "returns": {
-       "doc": "",
+       "doc": "`False` for a mismatch, or `True` on exhaustion, including empty input.",
        "type": "Bool"
       },
       "signature": "def all[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises C.Failure -> Bool where conforms_to(Self.I.Element, Movable & Deinitable) and C.Payload == Self.I.Element and C.Result == Bool and RepeatableBorrow[C]",
-      "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+      "summary": "Stop when the owned predicate first fails."
      },
      {
       "args": [
@@ -213248,7 +213248,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.",
         "name": "predicate",
         "type": "C",
         "variadic": false
@@ -213258,7 +213258,7 @@
       "error": "C.Failure",
       "parameters": [
        {
-        "description": "",
+        "description": "The borrowing callback type.",
         "inferred": false,
         "name": "C",
         "type": "BorrowCallContract & Movable & Deinitable",
@@ -213266,13 +213266,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first callback error, without pulling another item.",
       "returns": {
-       "doc": "",
+       "doc": "`True` for a match, or `False` on exhaustion, including empty input.",
        "type": "Bool"
       },
       "signature": "def any[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises C.Failure -> Bool where conforms_to(Self.I.Element, Movable & Deinitable) and C.Payload == Self.I.Element and C.Result == Bool and RepeatableBorrow[C]",
-      "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+      "summary": "Stop when the owned predicate first succeeds."
      },
      {
       "args": [
@@ -215185,7 +215185,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.",
         "name": "predicate",
         "type": "C",
         "variadic": false
@@ -215195,7 +215195,7 @@
       "error": "C.Failure",
       "parameters": [
        {
-        "description": "",
+        "description": "The borrowing callback type.",
         "inferred": false,
         "name": "C",
         "type": "BorrowCallContract & Movable & Deinitable",
@@ -215203,13 +215203,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first callback error, without pulling another item.",
       "returns": {
-       "doc": "",
+       "doc": "The matching element, or `None` if no element passes.",
        "type": "Optional[Self.I.Element]"
       },
       "signature": "def find[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises C.Failure -> Optional[Self.I.Element] where conforms_to(Self.I.Element, Movable & Deinitable) and C.Payload == Self.I.Element and C.Result == Bool and RepeatableBorrow[C]",
-      "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+      "summary": "Stop at the first element that passes the owned predicate."
      },
      {
       "args": [
@@ -216803,14 +216803,14 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The initial carry, consumed.",
         "name": "initial",
         "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "",
+        "description": "Owned callback that consumes the carry and each item in order.",
         "name": "step",
         "type": "F",
         "variadic": false
@@ -216820,14 +216820,14 @@
       "error": "F.Error",
       "parameters": [
        {
-        "description": "",
+        "description": "Type of the running accumulator.",
         "inferred": false,
         "name": "A",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The concrete callback type, preserving captures and receiver semantics.",
         "inferred": false,
         "name": "F",
         "type": "BinaryContract & Movable & Deinitable",
@@ -216835,13 +216835,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first callback error, without pulling another item.",
       "returns": {
-       "doc": "",
+       "doc": "The final accumulator, or `initial` for empty input.",
        "type": "A"
       },
       "signature": "def fold_left[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]",
-      "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+      "summary": "Fold from the left with an owned step."
      },
      {
       "args": [
@@ -217449,14 +217449,14 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "The initial carry, consumed.",
         "name": "initial",
         "type": "A",
         "variadic": false
        },
        {
         "convention": "var",
-        "description": "",
+        "description": "Owned callback that consumes the carry and each item in order.",
         "name": "step",
         "type": "F",
         "variadic": false
@@ -217466,21 +217466,21 @@
       "error": "F.Error",
       "parameters": [
        {
-        "description": "",
+        "description": "Payload type returned by an early break.",
         "inferred": false,
         "name": "B",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "Type of the running accumulator.",
         "inferred": false,
         "name": "A",
         "type": "Movable & Deinitable",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The concrete callback type, preserving captures and receiver semantics.",
         "inferred": false,
         "name": "F",
         "type": "BinaryContract & Movable & Deinitable",
@@ -217488,13 +217488,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first callback error, without pulling another item.",
       "returns": {
-       "doc": "",
+       "doc": "The first `Break`, or `Continue` with the final carry on exhaustion.",
        "type": "ControlFlow[B, A]"
       },
       "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == Self.I.Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]",
-      "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+      "summary": "Stop the fold as soon as the owned step returns `Break`."
      },
      {
       "args": [
@@ -221273,7 +221273,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "Owned callback that consumes the carry and each item in order.",
         "name": "step",
         "type": "F",
         "variadic": false
@@ -221283,7 +221283,7 @@
       "error": "_ReductionFailure[F.Error]",
       "parameters": [
        {
-        "description": "",
+        "description": "The concrete callback type, preserving captures and receiver semantics.",
         "inferred": false,
         "name": "F",
         "type": "BinaryContract & Movable & Deinitable",
@@ -221291,13 +221291,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "`EmptyReductionError` on empty input. For a raising step, `ReductionError` distinguishes empty input from a step failure.",
       "returns": {
-       "doc": "",
+       "doc": "The left reduction, or the single item without calling the step.",
        "type": "F.Out"
       },
       "signature": "def reduce[F: BinaryContract & Movable & Deinitable](deinit self, var step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out and RepeatableBinary[F]",
-      "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+      "summary": "Combine items with an owned step, starting from the first item."
      },
      {
       "args": [
@@ -221416,7 +221416,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "",
+        "description": "Owned callback that consumes the carry and each item in order.",
         "name": "step",
         "type": "F",
         "variadic": false
@@ -221426,7 +221426,7 @@
       "error": "F.Error",
       "parameters": [
        {
-        "description": "",
+        "description": "The concrete callback type, preserving captures and receiver semantics.",
         "inferred": false,
         "name": "F",
         "type": "BinaryContract & Movable & Deinitable",
@@ -221434,13 +221434,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "The first callback error, without pulling another item.",
       "returns": {
-       "doc": "",
+       "doc": "The reduction wrapped in `Optional`, or `None` for empty input.",
        "type": "Optional[F.Out]"
       },
       "signature": "def reduce_optional[F: BinaryContract & Movable & Deinitable](deinit self, var step: F) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out and RepeatableBinary[F]",
-      "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+      "summary": "Combine items from the left when at least one remains."
      },
      {
       "args": [
@@ -225631,7 +225631,7 @@
       "type": "Bool"
      },
      "signature": "def all[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]",
-     "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+     "summary": "Stop when the owned predicate first fails."
     },
     {
      "args": [
@@ -226647,7 +226647,7 @@
       "type": "Bool"
      },
      "signature": "def any[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]",
-     "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+     "summary": "Stop when the owned predicate first succeeds."
     },
     {
      "args": [
@@ -230081,7 +230081,7 @@
       "type": "Optional[_Source[I].Element]"
      },
      "signature": "def find[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Optional[_Source[I].Element] where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]",
-     "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+     "summary": "Stop at the first element that passes the owned predicate."
     }
    ],
    "provider": "iteration/adapters",
@@ -233015,7 +233015,7 @@
       "type": "A"
      },
      "signature": "def fold_left[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A and RepeatableBinary[F]",
-     "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+     "summary": "Fold from the left with an owned step."
     }
    ],
    "provider": "iteration/folds",
@@ -234082,7 +234082,7 @@
       "type": "ControlFlow[B, A]"
      },
      "signature": "def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == _Source[I].Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]",
-     "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+     "summary": "Stop the fold as soon as the owned step returns `Break`."
     }
    ],
    "provider": "iteration/folds",
@@ -239734,7 +239734,7 @@
       "type": "F.Out"
      },
      "signature": "def reduce[I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out and RepeatableBinary[F]",
-     "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+     "summary": "Combine items with an owned step, starting from the first item."
     }
    ],
    "provider": "iteration/folds",
@@ -240366,7 +240366,7 @@
       "type": "Optional[F.Out]"
      },
      "signature": "def reduce_optional[I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out and RepeatableBinary[F]",
-     "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
+     "summary": "Combine items from the left when at least one remains."
     }
    ],
    "provider": "iteration/folds",
@@ -270760,7 +270760,7 @@
  },
  "packages": {
   "adt": {
-   "description": "A data type lists its constructors, ordinary structs, in a `Cases`; a\nconstructor field that holds a value of the same type has the layer's\nparameter `R`, `List[R]` or `Optional[R]`:\n\n```text\nstruct Expr(Data):\n    comptime Layer[R: Value] = Cases[Num, Add[R], If[R, R]]\n```\n\nA value holds one constructor, and comes in two kinds:\n\n- `Node[F]` is immutable and shared: copying it shares it in constant time. A\n  node can only refer to nodes that already exist, so a value is a finite\n  acyclic graph. Recursive data needs it; each node is one allocation.\n- `Choice[F]` is owned and stored in place, in a native `Variant`, with no\n  allocation, for a type with no recursive field. Copying it copies the\n  constructor.\n\nA constructor converts to either implicitly. `fp.match` matches both, and\n`fp.rewrite` transforms nodes.\n\nFor generic libraries over arbitrary recursive ADTs, `SumView`, `ChildHandle`,\n`Identifiable`, and `InductiveUnion` expose immutable borrowed case projection\nand structural child discovery without requiring `Copyable` or `Data.Layer[R]`,\nwhile `LayeredInductive` refines `InductiveUnion` with `Data.Layer[R]`.\n`Indirect` (shared, reference-counted) and `Owned` (uniquely owned, move-only,\nzero atomic overhead) provide recognizable child handles with reflection-based\niterative teardown for ordinary recursive structs and sums. `borrowed_visit`,\n`bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`,\n`bottom_up_fold_memoized_mut`, and `structural_eq` operate iteratively by\nborrow over any `InductiveUnion` in constant native stack space with typed\nerror propagation.",
+   "description": "List the constructors of a data type in `Cases`. For example, an expression\ncan use `Cases[Num, Add[R], If[R, R]]`. For a recursive field, use the\nlayer's parameter `R`, `List[R]` or `Optional[R]`.\n\nA value holds one constructor, and comes in two kinds:\n\n- `Node[F]` is immutable and shared: copying it shares it in constant time. A\n  node can only refer to nodes that already exist, so a value is a finite\n  acyclic graph. Recursive data needs it; each node is one allocation.\n- `Choice[F]` is owned and stored in place, in a native `Variant`, with no\n  allocation, for a type with no recursive field. Copying it copies the\n  constructor.\n\nA constructor converts to either implicitly. `fp.match` matches both, and\n`fp.rewrite` transforms nodes.\n\nFor generic libraries over arbitrary recursive ADTs, `SumView`, `ChildHandle`,\n`Identifiable`, and `InductiveUnion` expose immutable borrowed case projection\nand structural child discovery without requiring `Copyable` or `Data.Layer[R]`,\nwhile `LayeredInductive` refines `InductiveUnion` with `Data.Layer[R]`.\n`Indirect` (shared, reference-counted) and `Owned` (uniquely owned, move-only,\nzero atomic overhead) provide recognizable child handles with reflection-based\niterative teardown for ordinary recursive structs and sums. `borrowed_visit`,\n`bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`,\n`bottom_up_fold_memoized_mut`, and `structural_eq` operate iteratively by\nborrow over any `InductiveUnion` in constant native stack space with typed\nerror propagation.",
    "summary": "Algebraic data types declared from your own structs, and their values."
   },
   "algebra": {

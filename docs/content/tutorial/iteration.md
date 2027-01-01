@@ -347,7 +347,7 @@ forwarding rule applies to `reduce_optional`, both `reduce` forms, `fold_until`,
 An iterator consumes its source. To repeat the same independent work on
 several lists, start a job with `indexed()` from `fp.arrays`. For example, a job that keeps positive
 readings and adds five can run on today’s readings and again on tomorrow’s.
-Supply the current input when calling `job.run`.
+Pass the current input when calling `job.run`.
 
 <!-- example: docs/examples/array_job.mojo -->
 

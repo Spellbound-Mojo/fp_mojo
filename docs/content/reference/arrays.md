@@ -1,6 +1,6 @@
 # fp.arrays
 
-Import `indexed` from `fp.arrays`. Supply the input now to read selected
+Import `indexed` from `fp.arrays`. Pass the input now to read selected
 positions, or later to reuse a job.
 
 | When the input is available | Example | Result |
@@ -541,7 +541,7 @@ the sum still to come. The scan emits the carry before each step.
 
 ### Reuse output storage
 
-Use `job.run_into(output, xs)` for a dense job. Supply a mutable
+Use `job.run_into(output, xs)` for a dense job. Pass a mutable
 list or span of the exact result type with at least one initialized
 slot per output position. Keep the destination disjoint from the inputs.
 Any suffix stays untouched. The call returns no value.

@@ -35,7 +35,17 @@ def identity[T: Movable](var value: T) -> T:
 
 
 def pipe[T: Movable](var value: T) -> T:
-    """Return `value` unchanged: a pipeline with no stages."""
+    """Return `value` unchanged: a pipeline with no stages.
+
+    Parameters:
+        T: Type passed through the empty pipeline.
+
+    Args:
+        value: The input moved into the pipeline.
+
+    Returns:
+        The original input without calling a function.
+    """
     return value^
 
 

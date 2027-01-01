@@ -133,7 +133,14 @@ struct Partial[R: Movable & Deinitable, E: Movable & Deinitable,
         return self._call(*rest)
 
     def call(self) raises Self.E -> Self.R:
-        """`Thunk` view: call the function when no arguments remain."""
+        """`Thunk` view: call the function when no arguments remain.
+
+        Returns:
+            The function's output after passing copies of all bound arguments.
+
+        Raises:
+            The original error if the bound function raises.
+        """
         return self._call()
 
     def call(self, var arg: Self.Arg) raises Self.E -> Self.R:
@@ -194,7 +201,19 @@ struct Partial[R: Movable & Deinitable, E: Movable & Deinitable,
 def partial[R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](
     function: def(*args: *Rs) raises E thin -> R
 ) -> Partial[R, E, TypeList.Of[Trait=_Bound](), Rs]:
-    """Store a native function without binding arguments."""
+    """Store a native function without binding arguments.
+
+    Parameters:
+        R: Type returned on each call.
+        E: Native error type, or `Never` for a non-raising function.
+        Rs: Types of the arguments you pass when calling the partial.
+
+    Args:
+        function: A plain function that borrows all its arguments.
+
+    Returns:
+        A callable that forwards every argument to `function`.
+    """
     return {function, Tuple()}
 
 

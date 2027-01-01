@@ -372,6 +372,7 @@ struct Deferred[T: Copyable & Deinitable](Copyable, ThreadTransferable):
     """
     var _state: Ref[Optional[Self.T]]
     def __init__(out self):
+        """Create an empty cell that the first successful completion fills."""
         self._state = Ref(Optional[Self.T]())
 
     def complete[E: Movable & Deinitable](self, var value: Self.T) -> _RefModify[Optional[Self.T], Bool, E, _Complete[Self.T]]:

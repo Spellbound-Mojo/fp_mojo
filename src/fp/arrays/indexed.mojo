@@ -157,7 +157,21 @@ struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, _StaticFilters, Copya
         A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
         W: _IndexedView, //, f: def(var A, var B) thin -> Y,
     ](deinit self, var other: Indexed[W]) -> Self.Zipped[Indexed[W], type_of(_stage[f]())]:
-        """Combine corresponding positions with a static binary function."""
+        """Combine corresponding positions with a static binary function.
+
+        Parameters:
+            A: Element type on the left.
+            B: Element type on the right.
+            Y: Type produced for each pair.
+            W: The right borrowed view.
+            f: A plain function that takes the left element first.
+
+        Args:
+            other: The right operand, consumed into the expression.
+
+        Returns:
+            A lazy expression that applies `f` at each matching index.
+        """
         return self^._zip_with(other^, _stage[f]())
 
     def zip_with[W: _IndexedView, F: Binary](
