@@ -2,7 +2,9 @@
 from fp.functions import Composition, Identity, flow, compose, flip, partial, pipe, as_unary
 from fp.callables import (Unary, MutableUnary, OnceUnary, Binary, MutableBinary, OnceBinary,
     Thunk, MutableThunk, OnceThunk, call_once)
-from fp.iteration import map, fold_left, collect_list
+from fp.iteration import map, fold_left, collect_list, iterated
+from fp.arrays import stage
+from std.sys import size_of
 from fp.control import fori_loop
 from fp.data import Result, Ok, Err
 from fp.algebra import map as algebra_map, OptionalFamily
@@ -161,6 +163,18 @@ def compositions() raises:
     assert_equal(code, -2)
 
 
+def static_stages() raises:
+    # Functions with the same signature still denote distinct operations.
+    comptime Double = stage[twice]
+    comptime assert type_of(Double()) != type_of(stage[inc]())
+    comptime assert conforms_to(type_of(Double()), Unary)
+    comptime assert conforms_to(type_of(stage[add]()), Binary)
+    comptime assert size_of[type_of(Double())]() == 0
+    comptime assert size_of[type_of(stage[add]())]() == 0
+    assert_equal(iterated(range(4)).map(Double()).scan_left(0, stage[add]()).sum(), 20)
+    assert_equal(algebra_map[OptionalFamily](Optional(3), Double()).value(), 6)
+
+
 def receiver_modes() raises:
     comptime Shared = type_of(flow(as_unary(twice), as_unary(inc)))
     comptime assert conforms_to(Shared, Unary) and conforms_to(Shared, MutableUnary) and conforms_to(Shared, OnceUnary)
@@ -231,6 +245,7 @@ def consumers() raises:
 def main() raises:
     pipelines()
     compositions()
+    static_stages()
     receiver_modes()
     move_only()
     flips()

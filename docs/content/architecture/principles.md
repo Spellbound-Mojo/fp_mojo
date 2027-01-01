@@ -62,6 +62,13 @@ temporary storage and destructors. A callback with error type `Never` can
 still allocate or access host state. Preserve ownership, evaluation order
 and short-circuiting on both targets.
 
+When the operation is known at compile time, preserve its identity through
+composition and keep runtime data separate. For example,
+`stage[scale](factor)` stores the scalar `factor`. The type identifies
+`scale`, so a caller can change the factor without storing a function
+pointer. A callback chosen at runtime must retain that choice and any
+captured state.
+
 The [compatibility audit](overview.md#gpu-compatibility-audit) separates
 code callable inside a kernel from operations that launch tensor jobs.
 

@@ -21,6 +21,7 @@ from fp.callables import (
 
 | What you want to do | Use |
 |---|---|
+| **Use a known, non-raising function without storing a pointer** | [`stage[fn]()` from `fp.arrays`](arrays.md#stage) works with ordinary `Unary` and `Binary` consumers. |
 | **Wrap a function, closure, or thin pointer as a reusable 1-arg callable** | [`as_unary`](#as_unary), [`NativeUnary`](#NativeUnary) |
 | **Wrap a plain 2-arg function or thin pointer for reuse** | [`as_binary`](#as_binary), [`NativeBinary`](#NativeBinary) |
 | **Capture a 2-arg or borrowing closure without spelling its closure type** | [`BinarySignature`](#BinarySignature), [`BorrowSignature`](#BorrowSignature) |
