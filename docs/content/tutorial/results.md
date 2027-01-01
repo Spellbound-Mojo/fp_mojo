@@ -1,137 +1,142 @@
 # 3. Results and recovery
 
-`Result[T, E]` represents an explicit algebraic disjunction between two possible outcomes:
-`Ok[T]` for successful computations and `Err[E]` for domain failures. Unlike unchecked
-exceptions, `Result` values force callers to account for error paths explicitly at compile
-time. Use `map` to transform success payloads, and `flat_map` to sequence dependent
-computations that may themselves fail.
+`Result[T, E]` models a computation that can finish in one of two ways: `Ok[T]`
+when it succeeds, or `Err[E]` when it hits a domain failure. Unlike exceptions,
+`Result` puts error handling in the type signature so the compiler checks that
+you handle both branches. Use `map` to transform a success value, and
+`flat_map` to chain steps that can fail too.
 
-Stored algebraic failures and native raised exceptions remain strictly separate.
-If a native callback raises an exception, it propagates immediately; use `Capture[E]`
-when you wish to convert an immediate raising native call into a typed `Result`.
+Stored `Result` failures and native `raises` exceptions stay completely
+separate. If a native callback raises, that exception propagates straight out;
+when you *want* to catch an immediate raising call into a `Result`, use
+`Capture[E]`.
 
 ## Construct a Result with one type argument
 
-Use `ok[ErrorType](value)` to infer the success type from the value, or
-`err[ValueType](error)` to infer the error type. Each creates a complete Result
-and consumes its payload. This follows [Cats' `asRight` and `asLeft`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/syntax/either.scala#L473):
-you only name the side that has no value to infer from.
+Call `ok[ErrorType](value)` to infer the success type from `value`, or
+`err[ValueType](error)` to infer the error type from `error`. Each builds a
+complete `Result` and consumes its payload. Like
+[Cats' `asRight` and `asLeft`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/syntax/either.scala#L473),
+you only name the side Mojo can't infer on its own.
 
 <!-- example: docs/examples/result_constructors.mojo -->
 
-Both factories infer `Result[Int, String]` in the example, and those values
-enter `pipeline` directly. Literals, move-only values, and borrowed origins
-keep their native types. Name the missing side's type explicitly—the factories
-never pick an arbitrary default.
+Both factories produce `Result[Int, String]` in that example and feed straight
+into `pipeline`. Literals, move-only values, and borrowed origins keep their
+native types. You always name the missing side explicitly—the factories never
+guess a default type.
 
 When a function already declares `-> Result[T, E]`, returning `Ok(value)` or
-`Err(error)` remains the concise form. Those uppercase constructors describe
-one case; the lowercase factories return the complete Result immediately.
+`Err(error)` is still shorter: the uppercase constructors build one branch
+while the lowercase factories give you a full `Result` immediately.
 
 ## Turn optional input into a Result
 
-Use `pipeline(optional^).to_result(make_error)` when absence should become a
-stored error. A present payload becomes `Ok`; an empty Optional invokes the
-zero-argument factory and stores its returned error in `Err`. Both payload and
-error types are inferred, so the next Result operations need no type annotation:
+Use `pipeline(optional^).to_result(make_error)` when an empty `Optional` should
+become a stored error. A present value becomes `Ok`; `None` calls your
+zero-argument factory and wraps its error in `Err`. Both payload and error
+types are inferred, so later `Result` steps need no type annotations:
 
 <!-- example: docs/examples/optional_result.mojo -->
 
-This follows [Cats OptionT's `toRight`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/data/OptionT.scala#L495),
-named `to_result` for this library's Result type. Pass the factory itself so
-error construction stays lazy. `.to_optional()` converts back, discarding any
-stored error; `.swap()` can exchange the cases afterward.
+This matches [Cats OptionT's `toRight`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/data/OptionT.scala#L495),
+named `to_result` for this library's `Result` type. Pass the factory itself so
+the error is built only when `optional` is empty. Call `.to_optional()` to go
+the other way (discarding any stored error), or `.swap()` to flip the branches.
 
-Both the source and a library factory are consumed, including cleanup of a
-skipped factory. Native captured factories are borrowed and remain reusable.
-Move-only payloads, error values, and borrowed origins are preserved. A factory's
-raised native error propagates unchanged; it does not become an `Err`. Select
-native callback errors with `.raising[MyError]()` before conversion, as with
-other pipeline operations. The selected native error remains available for
-subsequent callbacks.
+Both the `Optional` and any owned library factory are consumed (including
+cleaning up a skipped factory). Native captured factories are borrowed and stay
+reusable. Move-only payloads, error values, and borrowed origins are preserved.
+If the factory raises a native error, it propagates unchanged rather than
+becoming an `Err`. Select custom closure errors with `.raising[MyError]()`
+before converting, and that error selection stays active for later steps.
 
 ## Finish with a value
 
-Use `get_or(value)` for an already available default, `get_or_else(make_default)`
-to compute one lazily, or `value_or(on_err)` when the fallback depends on the
-error. All return a plain success value. Callbacks run only on `Err`;
-`get_or(value)` evaluates its argument normally before the call.
-Use `to_optional()` when you want to discard error information and keep only
-the success in Mojo's native `Optional`.
+When you're ready to unwrap a `Result` back into a plain value, pick the
+terminal that fits your fallback:
+
+- `get_or(value)` uses a default you already have in hand.
+- `get_or_else(make_default)` calls a zero-argument factory only on `Err`.
+- `value_or(on_err)` builds the fallback from the stored error.
+- `to_optional()` drops the error and keeps only the success in Mojo's native
+  `Optional`.
+- `raise_on_err()` returns the success value or raises the stored error as a
+  native exception.
 
 <!-- example: docs/examples/result_values.mojo -->
 
-The same methods finish a `pipeline` directly: no `.get()` or private payload
-access is needed. Each consumes its Result, so use `result^` for a named
-local. Move-only payloads work without copying. A skipped owned library callback is
-destroyed. Native callbacks and named shared default factories stay borrowed
-and can be reused.
+All of these finish a `pipeline` directly—you don't need `.get()` or manual
+unwrapping. Each consumes its `Result`, so move named locals with `result^`.
+Move-only payloads work without copying. A skipped library callback is
+destroyed; native callbacks and named shared factories stay borrowed and
+reusable.
 
-When both branches need formatting, finish with `.fold(describe, describe_error)`.
-Each handler borrows its payload, and the pipeline releases that payload after
-the handler returns. The example formats either branch as a String without
-copying the stored error or adding `var` to the handler. Use `fold_owned`
-instead when a handler needs to consume or return its input. Both pipeline
-terminals consume their Result; direct `result.fold(...)` is available when
-you want to keep the original Result.
+If you want to format or collapse *both* branches into a single type, finish
+with `.fold(describe, describe_error)`. Each handler borrows its payload, and
+the pipeline frees that payload once the handler returns—so you can format
+either branch into a `String` without copying errors or writing `var`
+parameters. Use `fold_owned` when a handler needs to consume or return its
+payload. Both pipeline terminals consume the `Result`; call direct
+`result.fold(...)` if you want to keep the original `Result` around.
 
-These operations follow [Cats Either's `valueOr`, `getOrElse` and `toOption`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/syntax/either.scala).
-Mojo uses snake_case and an explicit zero-argument factory for a lazy default.
-For constants, `get_or(0)` avoids a factory. It consumes the default value
-even on success; an unused default is destroyed. See the
-[eager and lazy default example](pipelines.md#choose-a-constant-or-lazy-default).
-The callback must return exactly `T`, including its origins; the library does
-not widen the success type. Unlike `recover`, `value_or` returns `T` rather
-than `Result[T, E]`. Use `raise_on_err()` to return `T` or raise the stored error.
-It also finishes a pipeline directly: `pipeline(result^).raise_on_err()`.
-This follows [Cats EitherT's `rethrowT`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/data/EitherT.scala#L251),
-using Mojo's native exception mechanism. The stored `E` is preserved, independent
-of the pipeline's selected callback error. A stored Never keeps extraction pure.
+These methods match
+[Cats Either's `valueOr`, `getOrElse`, and `toOption`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/syntax/either.scala),
+using snake_case and an explicit zero-argument factory for lazy defaults. For
+constants, `get_or(0)` skips the factory (it consumes the default even on `Ok`
+and destroys it if unused; see the
+[eager and lazy default example](pipelines.md#choose-a-constant-or-lazy-default)).
+Your fallback must return the exact type `T` including origins—no implicit
+widening. Unlike `recover`, `value_or` returns `T` instead of `Result[T, E]`.
+`raise_on_err()` matches
+[Cats EitherT's `rethrowT`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/data/EitherT.scala#L251)
+using Mojo's native `raises`: it raises the stored `E` independently of the
+pipeline's callback error type, and a stored `Never` keeps extraction pure.
 
-A native error raised by a fallback propagates unchanged. Plain functions infer
-their error; non-raising closures and closures raising `Error` or `Never` work
-directly. For a closure with a custom error, select it before the callback:
-`pipeline(result^).raising[MyError]().get_or_else(factory)`, or the corresponding
-`value_or(handler)`. This is the existing pipeline error context, independent
-of the stored `E`. Library callables keep their declared error automatically.
-Selecting a closure's error first also ensures incompatible callbacks get clear
-compiler diagnostics.
+If a fallback callback raises a native error, it propagates unchanged. Plain
+functions announce their own error type, and non-raising closures (or closures
+raising `Error` or `Never`) work directly. For a closure raising a custom
+error, select it first: `pipeline(result^).raising[MyError]().get_or_else(factory)`
+or `.value_or(handler)`. That selection is independent of the stored `E` and
+gives clearer compiler errors when callback types don't line up. Library
+callables carry their own declared error automatically.
 
 ## Replace or discard a successful value
 
-Use `result^.fill(value)` to replace an Ok payload, or `result^.void()` to
-keep only success or failure. The example above replaces a count with
-`"accepted"`; discarding a successful count still produces Ok, and discarding
-a failed count keeps `"negative count"` as its error. These methods need no
-Pipeline or callback.
+Call `result^.fill(value)` to swap out an `Ok` payload, or `result^.void()` to
+keep only the pass/fail outcome. In the example above, `fill` replaces a count
+with `"accepted"`, while `void` turns a successful count into `Ok(None)` and
+keeps `"negative count"` untouched on failure. Neither needs a `Pipeline` or a
+callback.
 
-This follows [Cats `Functor.as` and `Functor.void`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/Functor.scala).
-The library uses `fill` consistently for replacement. It infers the new value's
-type and returns `Result[U, E]`; `void` returns `Result[NoneType, E]`. Both
-consume the original Result without raising a stored error.
+These correspond to
+[Cats `Functor.as` and `Functor.void`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/Functor.scala).
+Across `fp_mojo`, replacement is always named `fill`. It infers the new type
+and returns `Result[U, E]`; `void` returns `Result[NoneType, E]`. Both consume
+the `Result` without raising a stored error.
 
-The replacement is evaluated before `fill`, including on Err. It moves into
-Ok without copying, or is destroyed on Err. Move-only replacements work;
-borrowed replacements and stored errors keep their original owners. Use
-`map` when computing the replacement should happen only on success. For a
-selected chain, `pipeline(result^).fill(value)` and `.void()` remain available.
+Remember that Mojo evaluates `value` before calling `fill`, even on `Err`: it
+moves into `Ok` without copying or gets destroyed on `Err`. Move-only values
+and borrowed origins work cleanly. Use `map` when you only want to compute the
+replacement on `Ok`. Both `pipeline(result^).fill(value)` and `.void()` work on
+pipelines too.
 
 ## Work with the error as a value
 
-`swap()` exchanges the two Result cases: `Ok(value)` becomes `Err(value)` and
-`Err(error)` becomes `Ok(error)`. The type changes from `Result[T, E]` to
-`Result[E, T]`. This follows [Cats EitherT's `swap`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/data/EitherT.scala#L104)
-and its underlying Either operation.
+`swap()` flips the two cases: `Ok(value)` becomes `Err(value)` and `Err(error)`
+becomes `Ok(error)`, turning `Result[T, E]` into `Result[E, T]` (like
+[Cats EitherT's `swap`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/data/EitherT.scala#L104)).
 
-Use `.swap().to_optional()` to extract only the error, as the example above
-does, or `.swap().map(transform).swap()` to work through the success API on
-the error side. For a simple error transformation, `map_err` remains shorter.
-Swapping twice restores the original case and type. Payloads move without
-copies, including move-only errors and values with borrowed origins.
+Call `.swap().to_optional()` when you only want the error, or
+`.swap().map(transform).swap()` to apply success-side helpers to the error
+channel (for a single error transform, `map_err` is shorter). Swapping twice
+restores the original branch and type. Payloads move without copies, including
+move-only values and borrowed origins.
 
-`pipeline(result^).swap()` selects the exchanged Result family, so subsequent
-`map` and `flat_map` operate on the former error channel. Its native error
-selection stays unchanged: a stored error is never raised by `swap`.
+On a pipeline, `pipeline(result^).swap()` switches the active `Result` family
+so subsequent `map` and `flat_map` calls operate on the former error channel.
+Your native error selection stays intact, and `swap` never raises a stored
+error.
 
 ## Transform only the active branch
 
@@ -139,282 +144,284 @@ selection stays unchanged: a stored error is never raised by `swap`.
 
 `positive(21)` returns `Ok(21)`, and `map(twice)` turns it into `Ok(42)`.
 `positive(-1)` returns `Err`, so `twice` never runs. `fold` borrows whichever
-payload is present and calls `success` or `failure`, which gives `"ok: 42"` and
+payload is active and calls `success` or `failure`, producing `"ok: 42"` and
 `"domain: expected a positive value"`.
 
-`positive` returns `Ok(value)` or `Err(...)` directly; both convert to the
-declared `Checked` result. `map` consumes its `Result`. For a named local, write
-`value^.map(callback)`; the temporary that `positive(...)` returns is consumed
-directly. A callback that changes the type produces `Result[U, E]`, and an
-`Err` passes through unchanged.
+`positive` returns `Ok(value)` or `Err(...)` directly, converting to the
+declared `Checked` alias. `map` consumes its `Result`, so move named locals
+with `value^.map(callback)` (temporaries like `positive(...)` move on their
+own). Returning a different type produces `Result[U, E]`, while an `Err` passes
+through untouched.
 
-These transformations can be chained. Each calls its callback only for the
-case it handles:
+You can chain transformations so each step runs only on the branch it handles:
 
-- `flat_map` is monadic bind: it passes a successful value to a callback that
-  returns another `Result`, keeping the stored error type.
-- `map_err` changes the error payload.
-- `or_else` recovers from an error with another `Result`.
+- `flat_map` sequences another step that returns a `Result` with the same
+  stored error type.
+- `map_err` transforms the error payload.
+- `or_else` recovers from an `Err` with another `Result`.
 
-Code that is generic over algebra instances reaches the same methods through
+Generic code over algebra families reaches the same operations via
 `map[ResultFamily[E]]`.
 
 ## Compose validation and recovery
 
-Use `ensure` to validate a successful value, `flat_tap` to sequence a Result
-computation while keeping that value, and `tap_err` to inspect a failure.
-`recover` turns a stored error into a success without an extra callback that
-wraps `Ok`:
+Use `ensure` to validate a success value, `flat_tap` to run a fallible side
+check while keeping that value, `tap_err` to log or inspect a failure, and
+`recover` to turn a stored error back into a success without wrapping `Ok` by
+hand:
 
 <!-- example: docs/examples/result_combinators.mojo -->
 
-For `4`, the predicate succeeds and `double` produces `8`. `record` prints the
-value and returns `Ok(9)`; `flat_tap` keeps `8`. For `-2`, `invalid` constructs
-the error, both success callbacks are skipped, and `log_error` prints the error
+For `4`, the predicate passes and `double` yields `8`. `record` prints `8` and
+returns `Ok(9)`, while `flat_tap` keeps `8`. For `-2`, `invalid` builds the
+error, both success callbacks are skipped, and `log_error` prints the failure
 before `fallback` recovers it as `0`.
 
-All these methods consume the Result and execute immediately. The borrowing
-callbacks in `ensure`, `flat_tap`, `flat_pair_with` and `tap_err` leave the
-payload available for the operation to move; move-only payloads work without
-copies. `recover` passes ownership of the error to its callback and returns
-`Result[T, E]`, keeping both declared types. Native callback errors propagate
-unchanged instead of being recovered as stored errors.
+Every method here consumes the `Result` and runs immediately. Because `ensure`,
+`flat_tap`, `flat_pair_with`, and `tap_err` borrow the payload for your
+callback, the original value stays ready to move onward—move-only types need no
+copies. `recover` moves the error into your callback and returns `Result[T, E]`,
+keeping both declared types. Native callback exceptions propagate straight out
+instead of turning into stored errors.
 
-When the next step needs no input, use `followed_by(make_next)` to keep its
-result or `before(make_next)` to keep the preceding success. Pass the factory
-itself: it is invoked only on `Ok`. `flat_pair_with(project)` instead keeps
-both the original and projected successes in a tuple. A failure returned by
-any of these callbacks becomes the resulting `Err`.
+When the next step doesn't need the previous value, use
+`followed_by(make_next)` to keep the next result or `before(make_next)` to keep
+the previous success. Pass the factory itself so it runs only on `Ok`. Use
+`flat_pair_with(project)` to keep both the original and projected successes in
+a tuple. Any `Err` returned by these callbacks becomes the final `Err`.
 
-The example starts with `pipeline(ok[String](value))`: the value supplies its
-success type, and `String` supplies the stored error type. The pipeline keeps
-that context through validation and recovery. `raise_on_err()` finishes with
-the successful `Int`, raising any stored error that remains. Use `.get()` only
-when the caller needs the complete Result for later handling.
+Notice how the example starts with `pipeline(ok[String](value))`: `value` sets
+the success type, and `String` sets the stored error type for the whole chain.
+`raise_on_err()` unwraps the final `Int` or raises any leftover stored error;
+reach for `.get()` only when you want the complete `Result` value back.
 
-Pass native callbacks directly. For a captured callback that raises a custom
-native error, select `.raising[MyError]()` before that callback; this is
-independent of the stored `String` error. The direct Result methods remain
-available when a pipeline is unnecessary.
+Pass native callbacks directly. If a capturing closure raises a custom native
+error, add `.raising[MyError]()` ahead of it (completely independent of the
+stored `String` error). Direct `Result` methods offer the exact same operations
+when you don't need a pipeline.
 
 ## Recover selected errors
 
-Use `recover_if(predicate, recover)` when only some stored errors have a
-fallback value. Use `or_else_if(predicate, recover)` when recovery can itself
-return an error. Both predicates borrow the error; a matching recovery receives
-ownership of it. A non-matching error passes through unchanged, and `Ok` skips
-both callbacks.
+Use `recover_if(predicate, recover)` when only certain stored errors have a
+fallback value, or `or_else_if(predicate, recover)` when recovery itself can
+return an `Err`. Both predicates borrow the error; if the predicate returns
+`True`, recovery takes ownership of the error. Unmatched errors pass through
+untouched, and `Ok` skips both callbacks.
 
 <!-- example: docs/examples/selective_recovery.mojo -->
 
-The `retry` error becomes `42`, the `missing` error becomes `0`, and `fatal`
-remains an error. Each observer runs before its predicate. After recovery
-succeeds, subsequent error callbacks are skipped.
+Here, `retry` recovers to `42`, `missing` recovers to `0`, and `fatal` stays an
+error. Each observer runs ahead of its predicate, and once recovery succeeds,
+later error handlers are skipped.
 
-`flat_tap_err` sequences an observer returning `Result[U, E]`. An observer's
-`Ok` discards `U` and keeps the original error; an observer's `Err` replaces
-the original error. This lets recording failures participate in the chain.
-All three methods preserve the success and stored error types. In particular,
-`or_else_if` cannot change `E`, because an unmatched error still needs that type.
-For a reusable threshold, matching rule or observer, bind its leading arguments
-with `partial`. The same named partial works in selected pipelines and direct
-Result methods; see [reusable Result handlers](../reference/data.md#reuse-result-predicates-and-observers).
-No wrapper lambda is needed to forward the remaining borrowed argument.
+`flat_tap_err` runs an observer returning `Result[U, E]`: if the observer
+returns `Ok`, `U` is discarded and the original error stays; if the observer
+returns `Err`, the observer's error replaces the original one so logging or
+audit failures can participate in the chain. All three methods keep both `T`
+and `E` fixed—in particular, `or_else_if` can't change `E` because unmatched
+errors still need to fit in the return type. For reusable thresholds, matching
+rules, or observers, bind leading arguments with `partial`. The same named
+`partial` works in pipelines and direct `Result` methods with no wrapper lambda
+needed (see [reusable Result handlers](../reference/data.md#reuse-result-predicates-and-observers)).
 
-Raised errors propagate as native errors, including errors from predicates.
+Native raised errors propagate unchanged, including errors raised by predicates.
 
-The pipeline starts with `err[Int](message)`, selecting the missing success
-type once. After recovery, `.fold_owned(success, failure)` renders either
-branch as a plain String. It consumes the Result, moves its active payload
-into the corresponding handler, and returns that handler's value. Both
-handlers return the same type, but only one runs. No intermediate `.get()` or
-manual case extraction is needed, and the callbacks need no family or payload
-type annotations. The order matches Result's `fold_owned`: success first,
-error second.
+The pipeline starts with `err[Int](message)` to name the missing success type
+once, and finishes with `.fold_owned(success, failure)` to render either branch
+as a `String`. `fold_owned` consumes the `Result`, moves its active payload
+into the matching handler (success first, error second), and returns that
+handler's result—no `.get()`, manual unpacking, or extra type annotations.
 
-Native handlers are borrowed, and named shared Kleisli chains remain reusable.
-Other library handlers are consumed, including cleanup of the skipped handler;
-each uses its declared shared, mutable or consuming receiver mode. Returned
-values and raised errors keep their exact types and origins. Select a custom
-native closure error with `.raising[E]()` before folding, as with other
-callbacks. A library handler keeps its own declared error.
+Native handlers are borrowed and named shared Kleisli chains stay reusable.
+Other owned library handlers are consumed (even the skipped one) using their
+declared shared, mutable, or consuming receiver mode. Return types and raised
+errors keep their exact types and origins. Select a custom native closure error
+with `.raising[E]()` before folding; library handlers carry their own error
+type.
 
 ## Compose either outcome
 
-Use `map_both(on_ok, on_err)` to translate both payload types in one step.
-`redeem(on_ok, on_err)` instead turns either payload into a success value;
-both handlers return the same type, which is wrapped in `Ok`. To continue with
-a computation that returns a Result, use `redeem_with(on_ok, on_err)`. Its
-handlers return the same Result type and may change both the success and
-stored error types.
+When you want to handle both branches in one step:
 
-The argument order matches `fold_owned`: success first, error second. Each
-method consumes the source and runs only the handler for its original branch.
-An `Err` returned by a success handler stays an error; it does not invoke the
-other handler. Native raised errors also propagate unchanged.
+- `map_both(on_ok, on_err)` maps the success to `U` or the error to `V`,
+  returning `Result[U, V]`.
+- `redeem(on_ok, on_err)` turns either branch into the same success type `U`,
+  wrapped in `Ok`.
+- `redeem_with(on_ok, on_err)` runs a handler returning a `Result[U, V]` for
+  whichever branch was active, letting you change both success and error types.
+
+Arguments always go `(on_ok, on_err)`, matching `fold_owned`. Each method
+consumes the `Result` and runs only the handler for its original branch—an
+`Err` returned by `on_ok` never triggers `on_err`. Native raised errors still
+propagate unchanged.
 
 <!-- example: docs/examples/result_outcomes.mojo -->
 
-The first input keeps its invoice. The missing invoice receives a default,
-while the fatal error becomes a readable failure message. `redeem` makes all
-three final messages successful Results. Use `fold_owned` when the next step
-needs the unwrapped value instead.
+The first input keeps its invoice; the missing invoice falls back to a default;
+the fatal error turns into a readable failure message. `redeem` wraps all three
+final messages in `Ok` (use `fold_owned` instead when you want the unwrapped
+value right away).
 
-`attempt_tap(audit)` borrows the whole Result once, regardless of its branch.
-An observer's `Ok` discards the observer's payload and keeps the original
-outcome; an observer's `Err` replaces it. The observer must keep the stored
-error type, including its origins, because an original error may survive.
-Move-only payloads and consuming library observers need no copies.
+`attempt_tap(audit)` borrows the whole `Result` once regardless of branch. If
+`audit` returns `Ok`, its payload is discarded and the original outcome is
+kept; if `audit` returns `Err`, that error replaces the original outcome.
+Because an original error may survive, `audit` must use the same stored error
+type (including origins). Move-only payloads and consuming library observers
+need no copies.
 
-These native handlers are passed directly, and their return types determine
-the next Result types. `raise_on_err()` finishes the example with its String.
-Use `kleisli` when you need to build and reuse a composed callback; it is not
-required to pass a single function. See [function composition](../reference/functions.md)
-for reusable chains, [Generic wrappers](../guides/generic-wrappers.md) for
-generic forwarding, and [Support and limitations](../guides/status.md) for
-compiler boundaries.
+You pass these native handlers directly, and their return types determine the
+next `Result` types. `raise_on_err()` finishes the example with its `String`.
+You only need `kleisli` when you want to compose and reuse a multi-step
+callback—not for a single function. See
+[function composition](../reference/functions.md) for reusable chains,
+[Generic wrappers](../guides/generic-wrappers.md) for generic forwarding, and
+[Support and limitations](../guides/status.md) for compiler boundaries.
 
 ## Keep raised errors raised
 
-`may_raise` is declared `raises String` and raises for `21`. Calling
-`positive(21).map(may_raise)` propagates that error to the `except` block, which
-prints `raised: callback failed`. The shared `String` error type does not turn
-the raised error into a stored `Err`.
+`may_raise` declares `raises String` and raises on `21`. Calling
+`positive(21).map(may_raise)` lets that exception jump straight to the `except`
+block and print `raised: callback failed`—even though the `Result` also uses
+`String` for its stored error, raised exceptions never silently become `Err`.
 
-To convert it on purpose, call `Capture[String].args(21).run(may_raise)`. It returns
-`Err("callback failed")` with the declared `String` error type.
-`raise_on_err` consumes that `Result` and raises the error again. These two
-operations let you choose where failures move between values and exceptions.
+To convert an exception into a `Result` explicitly, call
+`Capture[String].args(21).run(may_raise)`. That catches `"callback failed"`
+into `Err("callback failed")`. Going the other way, `raise_on_err` consumes a
+`Result` and raises its stored error. Together, they give you clean, explicit
+boundaries between values and exceptions.
 
 ## Bind arguments before the callback
 
-For a zero-argument callback use `Capture().run(callback)` or
-`Capture[Failure]().run(callback)`. Construction fixes the context before the
-callback is matched. `Capture.args().run(callback)` is the equivalent empty
-argument bundle. Direct `run` and `stateful` calls require a context instance.
-Save `var capture = Capture[E]()` when reusing direct `run` or `stateful`
-calls. The context stays reusable after a failure. When only binding
-arguments, use the type-level factories shown below, such as
-`Capture[E].args(...)`; no saved context is needed.
+For a zero-argument callback, call `Capture().run(callback)` or
+`Capture[Failure]().run(callback)` (or the equivalent empty bundle
+`Capture.args().run(callback)`). Constructing `Capture[E]()` pins down the
+error type before matching the callback. Save `var capture = Capture[E]()` if
+you want to reuse direct `run` or `stateful` calls—the context stays reusable
+even after a failure. When you're binding arguments, use the type-level
+factories like `Capture[E].args(...)` directly without creating an instance.
 
-`Capture[E]` selects the native error type before callback inference. `args`
-binds zero to eight consumed operands; `borrow`, `mutable` and `take` bind
-individual operands with their native ownership. Finish with `run(callback)`.
-The callback is borrowed and called once. Pure and explicitly `raises Never`
-callbacks return `Result[R, Never]`, even in a context selecting another error.
-Closures raise the selected error, `Error` by default. Under the default
-context a raising plain function keeps its own error, so
-`Capture().run(parse)` returns `Result[Int, ParseError]`; a context selecting
-another error requires plain functions to match it.
+`Capture[E]` picks the native error type up front:
 
-The example binds `7` and `factor=3` with
-`Capture.args(7).kwargs(factor=3).run(scale)`. Expanding a typed dictionary
-through `kwargs(**options^)` also works. A mutable/owned call uses
-`Capture[String].mutable(balance).take(amount).run(debit)`. Its mutations stay
-visible even when the callback raises.
+- `args(...)` binds 0 to 8 owned arguments in one call.
+- `borrow`, `mutable`, and `take` bind individual arguments with their exact
+  native conventions.
+- `run(callback)` borrows `callback` and runs it once.
+
+Pure and `raises Never` callbacks always return `Result[R, Never]`, even under
+a context selecting another error type. Closures raise the selected error
+(`Error` by default). Under `Capture()`, a raising plain function keeps its own
+error type—so `Capture().run(parse)` returns `Result[Int, ParseError]`—while a
+context naming a specific error requires plain functions to match it.
+
+In the example below, `Capture.args(7).kwargs(factor=3).run(scale)` binds `7`
+and `factor=3` (expanding a typed dictionary with `kwargs(**options^)` works
+too). For a mutating call,
+`Capture[String].mutable(balance).take(amount).run(debit)` borrows `balance`
+mutably and moves `amount`—and any changes made to `balance` stay visible even
+if `debit` raises.
 
 <!-- example: docs/examples/capture_native.mojo -->
 
-A pending bundle owns consumed arguments and keyword values and keeps the
-origins of borrowed arguments. Moving it transfers that responsibility; an
-unused bundle destroys its owned values without calling anything. A bundle
-runs once. Conflicting borrows and use after consumption are compile errors.
+A pending bundle owns its moved arguments and keyword values and tracks the
+origins of borrowed arguments. Moving the bundle transfers that ownership, and
+dropping it unused frees its owned arguments without calling anything. Each
+bundle runs once; conflicting borrows and use-after-consume are caught at
+compile time.
 
-For an ordinary consuming function, bind all arguments in one `args(...)` call.
-Their types and positions are inferred, including move-only values. An all-owned
-bundle can also grow with `.take(value^)` up to eight operands. No wrapper
-closure is needed for these calls:
+For an ordinary consuming function, pass all arguments together in `args(...)`—
+types and positions are inferred, including move-only values—or chain
+`.take(value^)` up to 8 arguments with no wrapper closure needed:
 
 <!-- example: docs/examples/capture_arguments.mojo -->
 
-The invoice receives four arguments and returns either its receipt or the exact
-String it raises. `value_or(explain)` renders either outcome as a plain String.
-Argument binding does not invoke the callback; `run` does.
+Here, `invoice` takes four arguments and returns either a receipt or the exact
+`String` it raised, and `value_or(explain)` renders either outcome as a plain
+`String`. Nothing runs while you're binding arguments; `run` executes the call.
 
-The purchase binds three different conventions: exclusive access to the
-balance, shared access to the price, and ownership of the item name. Keyword
-fees follow those operands. A raised error is captured without rolling back
-changes the callback already made to the balance.
+The purchase call mixes three conventions—mutable access to `balance`, shared
+access to `price`, and ownership of the item name—followed by keyword fees. If
+the callback raises mid-way, changes already written to `balance` are not
+rolled back.
 
-Mixed borrow/mutable conventions support up to three positional operands. A
-homogeneous native keyword pack can follow at most three positional operands. An empty pack needs `kwargs[K=Int]()` or a typed dictionary,
-because there is no value from which to infer K. Fixed named parameters,
-omitted defaults and calls beyond these limits use a zero-argument closure or
-an existing `OnceThunk`. Returning a Result nests it inside Ok; capture does
-not flatten stored errors.
+A few limits to know up front:
 
-`Capture().stateful(step, state^)` owns explicit state for repeated calls through
-a plain `def(mut State, var Input)` function. `run(value^)` captures each call;
-`state()` borrows the state and `into_state()` consumes the owner. Pure and
-explicitly `raises Never` steps keep `Never`, even when the context
-selects another error type.
-This representation preserves mutable owned state without requiring a user
-callable struct or mutation through a native closure's owned captures.
+- Mixed `borrow`/`mutable` bundles take up to 3 positional arguments, and a
+  homogeneous keyword pack can follow at most 3 positional arguments.
+- An empty keyword pack needs `kwargs[K=Int]()` or a typed dictionary so Mojo
+  knows the value type `K`.
+- Fixed named parameters, omitted defaults, or more arguments belong in a
+  zero-argument closure or a `OnceThunk`.
+- Capturing a function that returns a `Result` nests it inside `Ok`—capture
+  doesn't flatten stored errors.
 
-Stored native function pointers work with the same argument bundles and
-stateful owners. Register and memory argument/result types keep their native
-calling conventions; callers need no callback-type bindings. A stateful owner
-stores its pointer by value, so reassigning the original pointer does not change
-the saved operation. Generic wrappers with symbolic native signatures remain
-supported.
+For stateful repeated calls through a plain `def(mut State, var Input)`
+function, use `Capture().stateful(step, state^)`: `run(value^)` captures each
+call, `state()` borrows the state, and `into_state()` consumes the owner. Pure
+and `raises Never` steps keep `Never` even under another context error. This
+gives you mutable owned state without writing a custom callable struct or
+mutating through a closure capture.
 
-For a stored pointer with a homogeneous keyword pack, name that pack `kwargs`
-in its explicit type, for example `def(var **kwargs: Int) thin -> Int`.
-The callback declaration itself may use another name. Mojo includes the pack
-name in a stored pointer's type and cannot convert between names, even outside
-this library. Direct function declarations and captured callbacks keep their
-existing keyword spelling.
+Stored native function pointers work with both argument bundles and stateful
+owners—keeping native register/memory calling conventions with no callback type
+annotations needed. A stateful owner stores its pointer by value, so
+reassigning the original variable doesn't change it. Generic wrappers with
+symbolic native signatures work too. Note one Mojo quirk: for a stored pointer
+taking a homogeneous keyword pack, its explicit pointer type must name the pack
+`kwargs` (for example, `def(var **kwargs: Int) thin -> Int`), even if the
+function declaration itself uses a different name. Direct function calls and
+captured callbacks keep their original keyword spelling.
 
-`Capture` replaces the former `attempt` functions, convention selectors and
-borrowed adapters; the [convention table](../reference/data.md#select-a-native-argument-convention)
-maps each callback shape to its binding.
+`Capture` replaces the older `attempt` functions, convention selectors, and
+borrowed adapters; see the
+[convention table](../reference/data.md#select-a-native-argument-convention) to
+map any callback signature to its binding.
 
 ## Aggregate a sequence
 
-`collect_results` consumes `Result` values in order. When the source runs out,
-it returns `Ok(List[T])`. At the first `Err` it returns that error straight
-away, without pulling another input, and native cleanup releases the successful
-prefix and the owned source. The [configuration processor](application.md) uses
+`collect_results` walks a sequence of `Result` values in order. If every entry
+is `Ok`, you get `Ok(List[T])`. At the first `Err`, it stops immediately
+without pulling any more inputs, returns that error, and drops the collected
+prefix and source cleanly. The [configuration processor](application.md) uses
 this to separate parsing from validation.
 
 ## Generic transaction helpers
 
-`submit` and `transaction` are generic functions whose results keep the
-callback's exact success and error types. The caller holds the `Result` after
-both helpers return and decides how to handle it.
+`submit` and `transaction` are generic helpers that keep the callback's exact
+success and error types. After both return, you hold the `Result` and decide
+how to handle it.
 
 <!-- example: docs/examples/attempt_generic.mojo -->
 
-The balance starts at 10. The first debit consumes a payment of `6` plus `fee=1`,
-leaves the balance at 3, and returns the receipt `"3"`. The second charges
-a payment of `5`, leaves the balance at -2, and returns `Declined(-2)`. Catching the
-error does not roll back the debit. The same callback serves both calls, each
-transaction invokes it once, and the keyword values pass through both helpers.
-The inner helper binds `Capture[X].mutable(state).take(payment^)`, then
-forwards the dictionary through `kwargs(**options^)` before admitting the callback.
-The second call demonstrates an empty keyword pack.
+The balance starts at `10`. The first debit takes `6` plus `fee=1`, leaves the
+balance at `3`, and returns `"3"`. The second takes `5`, leaves the balance at
+`-2`, and returns `Declined(-2)`—catching the error never rolls back the debit.
+Both calls reuse the same callback once each and forward the keyword options
+through both helpers. Inside the inner helper,
+`Capture[X].mutable(state).take(payment^)` forwards the dictionary via
+`kwargs(**options^)` before calling `run`, and the second call shows an empty
+keyword pack.
 
 ## Generic transformations
 
 `mapped` and `forwarded` consume a `Result` and borrow the same reusable
-callback. Each raising helper forwards `X` explicitly. The caller then chooses
-whether to sequence a successful value, translate a stored error, or recover.
+callback, forwarding the native error type `X` explicitly so you can chain
+success transforms, error translations, or recovery.
 
 <!-- example: docs/examples/result_transform_generic.mojo -->
 
-The three inputs produce `accepted`, `notice 107` and `raised 90`:
+The three inputs produce `accepted`, `notice 107`, and `raised 90`:
 
 - `Ok(6)` becomes `12` through `process`, and `accepted` returns
   `Ok("accepted")`.
-- `Err(Domain(7))` skips `process` and `accepted`. `map_err(explain)` turns it
-  into a `Notice` with code 107, and `or_else(recover)` recovers it.
-- `Ok(-1)` makes `process` raise `ProcessingFailure(90)`. The error leaves the
-  chain at once and reaches `except`; `map_err` and `or_else` do not see it.
+- `Err(Domain(7))` skips `process` and `accepted`; `map_err(explain)` turns it
+  into `Notice(107)`, and `or_else(recover)` recovers it.
+- `Ok(-1)` causes `process` to raise `ProcessingFailure(90)`, which exits the
+  chain straight to `except`—`map_err` and `or_else` never see it.
 
-The counter ends at two, because only the two `Ok` inputs call `process`. The
-branch types that `flat_map` and `or_else` leave unchanged are part of their
-native callback signatures.
+The counter ends at `2` because only the two `Ok` inputs ran `process`. The
+unchanged branch types in `flat_map` and `or_else` are fixed by their native
+callback signatures.
 
-Next, select among structured values with [data types and matching](matching.md).
-For every operation, its ownership mode and exact error signature, see
-[fp.data](../reference/data.md).
+Next, model structured choices and inspect them exhaustively in
+[data types and matching](matching.md). For every operation's exact ownership
+mode and error signature, see [fp.data](../reference/data.md).

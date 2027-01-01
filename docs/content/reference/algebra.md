@@ -59,7 +59,7 @@ calls (`map(values^, f)`, `filter(values^, pred)`, `traverse(values^, f)`):
 
 ### Fill absence and repeat effectful steps { #fill-absence-and-repeat-effectful-steps }
 
-`or_else_absent` and `get_or_else_effect` supply lazy fallbacks for `Optional`
+`or_else_absent` and `get_or_else_effect` provide lazy fallbacks for `Optional`
 layers, while `tail_rec_m` loops in constant stack over any `Monad`:
 
 <!-- example: docs/examples/absence_and_looping.mojo -->

@@ -1,150 +1,146 @@
 # 8. Functors, applicatives and monads
 
-Mathematical abstractions like Functors, Applicatives, and Monads unify common
-data-transformation patterns across diverse container and effect types. Mapping
-applies equally to values inside `Optional`, elements within a `List`, success payloads
-in a `Result`, and deferred computations in `IO`. The `fp.algebra` package defines
-these shared interfaces, enabling generic programming over arbitrary computational
-contexts without compromising type safety or performance.
+You've already seen `map`, `flat_map`, and `traverse` show up on `List`,
+`Optional`, `Result`, and `IO`. They aren't separate coincidences—they are the
+same few operations applied to different containers and effects. `fp.algebra`
+defines those shared interfaces so you can write generic helpers once and run
+them on any container or effect without boxing or extra runtime wrappers.
 
-This chapter introduces the core typeclass hierarchy, explores applicative combination
-versus monadic sequencing using e-commerce orders, and concludes with structural
-traversals (`traverse` and `sequence`).
+This chapter walks through the core typeclasses, contrasts independent
+combination (`map2`, `ap`) against dependent sequencing (`flat_map`) using a
+small order-pricing example, and shows how `traverse` and `sequence` invert
+nested containers.
 
 ## Choose an instance
 
-An *instance* supplies the operations for a particular family of values. Each
-operation infers it from the value it receives: `map(value, f)` maps an
-`Optional` with `OptionalFamily`, and `map(values^, f)` maps a list with
-`ListFamily`. The values keep their native types; the instance does not wrap
-them in another container. Name an instance in square brackets when the value
-has no family of its own (`map[IdentityFamily](3, f)`) or to choose another
-policy for the same carrier.
+An *instance* tells an algebra operation how to work with a family of values.
+For built-in containers, the family is inferred straight from the value:
+`map(value, f)` uses `OptionalFamily` on an `Optional`, and `map(values^, f)`
+uses `ListFamily` on a `List`. Values keep their exact native types—nothing
+gets wrapped. Pass an explicit instance in square brackets only when the value
+has no built-in family (`map[IdentityFamily](3, f)`) or when you want a
+different policy for the same type.
 
-| Instance | A value in that family | What `map` transforms |
+| Instance | Value type | What `map` transforms |
 |---|---|---|
-| `IdentityFamily` | `Int`, `String` or another bare value | The value itself |
-| `OptionalFamily` | `Optional[T]` | A present value; absence skips the callback |
-| `ResultFamily[E]` | `Result[T, E]` | An `Ok` payload; `Err` passes through |
-| `ListFamily` | `List[T]` | Every element, in order |
+| `IdentityFamily` | `Int`, `String`, or any bare value | The value itself |
+| `OptionalFamily` | `Optional[T]` | Present value (`None` skips the callback) |
+| `ResultFamily[E]` | `Result[T, E]` | `Ok` payload (`Err` passes through untouched) |
+| `ListFamily` | `List[T]` | Every element in order |
 
-The type holding the payload is often called the *carrier*. For example,
-`Optional[Int]` is a carrier of `OptionalFamily`. The family is chosen at
-compile time, and the call infers its payload and result types.
+The container holding a payload is called its *carrier* (for instance,
+`Optional[Int]` is a carrier of `OptionalFamily`). Families resolve at compile
+time, and payload and return types are inferred from your value and callback.
 
 <!-- example: docs/examples/algebra_core.mojo -->
 
-`twice` turns `3` into `6` in each context. For the list, it transforms all three
-elements into `2`, `4` and `6`. `pure[ResultFamily[Error]](3)` introduces `3`
-as an `Ok`; `pure[OptionalFamily](3)` would make a present `Optional`, and
-`pure[ListFamily](3)` a one-element list. Here, `pure` names an operation that
-introduces a value into a context. It does not assert that other callbacks are
-free of side effects.
+Above, `twice` turns `3` into `6` in every context, and turns `[1, 2, 3]` into
+`[2, 4, 6]`. `pure[ResultFamily[Error]](3)` wraps `3` as `Ok(3)` (just as
+`pure[OptionalFamily](3)` creates a present `Optional` and `pure[ListFamily](3)`
+creates `[3]`). Note that `pure` here means "lift a plain value into this
+family"—it isn't claiming your callbacks have no side effects.
 
-When a function already works specifically with `Result`, its methods remain
-convenient: `value^.map(f)` uses the same implementation as
-`map[ResultFamily[E]](value^, f)`. Use the family interface when the context is
-a parameter of your code or when combining it with other algebra operations.
+When your code already works specifically with `Result`, calling `value^.map(f)`
+directly uses the exact same implementation as `map[ResultFamily[E]](value^, f)`.
+Reach for the free algebra operations when the container family is a generic
+parameter or when combining several algebra steps.
 
 ## Choose the operation by what the next step needs
 
-| Interface | Operation | Use it when |
+| Interface | Operations | Use it when |
 |---|---|---|
-| Functor | `map` | A callback transforms a payload into an ordinary value |
-| Applicative | `pure`, `map2`, `ap` | You introduce a value or combine computations whose inputs are already specified |
-| Monad | `flat_map` | The next computation depends on the previous payload and returns a value in the same family |
-| Traversable | `traverse`, `sequence` | You collect effectful results while preserving the source's shape |
-| Monoid | `empty`, `combine` | Values have an associative combination and an identity, such as concatenation and an empty string |
+| `Functor` | `map` | Your callback turns a payload into a plain value |
+| `Applicative` | `pure`, `map2`, `ap` | You lift a value or combine computations whose inputs don't depend on each other |
+| `Monad` | `flat_map` | The next step depends on the previous payload and returns another value in the same family |
+| `Traversable` | `traverse`, `sequence` | You run an effect over every element while keeping the container's shape |
+| `Monoid` | `empty`, `combine` | Values have an associative combine operation and a neutral identity (like string concatenation and `""`) |
 
-Each Monad is also an Applicative and a Functor. Choose the operation that
-describes the dependency between your steps: a price calculation may only need
-`map`, while a stock check can return an absent value and needs `flat_map`.
+Every `Monad` is also an `Applicative` and a `Functor`. Pick the weakest
+operation that expresses your step's real dependency: computing a subtotal only
+needs `map`, whereas checking stock can return `None` and needs `flat_map`.
 
 <!-- example: docs/examples/algebra_choices.mojo -->
 
 ### Transform a payload with map
 
-`pure[OptionalFamily](3)` represents a quantity of three. Partially applying
-`subtotal` to a unit price of 12 gives a function that prices that quantity.
-`map` calls it and returns a present total of 36.
+`pure[OptionalFamily](3)` represents a quantity of `3`, and `partial(subtotal, 12)`
+fixes the unit price to `12`. Calling `map` applies that function inside the
+`Optional` and returns a present `36`.
 
-Mapping preserves the outer context. `in_stock(8)` returns an empty
-`Optional`, so `map(Optional(8), in_stock)` produces a present
-`Optional` containing that empty `Optional`. Its type is
-`Optional[Optional[Int]]`.
+Because `map` always keeps the outer wrapper, returning an `Optional` from a
+`map` callback nests two layers: `in_stock(8)` returns `None`, so
+`map(Optional(8), in_stock)` yields a *present* `Optional` containing `None`
+(`Optional[Optional[Int]]`).
 
 ### Sequence a dependent computation with flat_map
 
-`flat_map` is monadic bind. It passes the payload to a callback and uses the
-callback's result as the next value in the same family. With `in_stock` and
-quantity 8, the result is an empty `Optional[Int]`, without another layer.
-An absent input skips `in_stock` entirely.
+`flat_map` avoids that extra nesting. It unwraps the payload, passes it to your
+callback, and returns the callback's container directly. On `in_stock(8)`, you
+get a flat empty `Optional[Int]`; on an already-empty input, `in_stock` never
+even runs.
 
-For `ResultFamily[E]`, the same operation passes an `Ok` payload to the next
-computation and stops on `Err`. Stored errors keep their type `E`; a native
-error raised by a callback still propagates as an exception.
+On `ResultFamily[E]`, `flat_map` feeds `Ok` into the next step and stops on
+`Err`. Stored errors stay in `E`, while a native exception raised by a callback
+still propagates as an exception.
 
 ### Combine independent inputs with map2 and ap
 
-The price and quantity can be available independently. `map2` combines their
-payloads only when both optionals are present: 12 times 3 gives 36. An absent
-quantity gives an absent total.
+When price and quantity arrive independently, `map2` combines them if—and only
+if—both `Optional`s are present (`12 * 3 = 36`, or `None` if either is absent).
 
-`map2` takes a library `Binary` callable. `partial(subtotal)` binds no arguments
-and adapts the two-argument function to that protocol. This is why the example
-passes a partial rather than the native function directly.
+Notice that `map2` takes a library `Binary` callable, which is why the example
+adapts `subtotal` with `partial(subtotal)`.
 
-`ap` uses a function that is itself inside a context. Here,
-`Optional(partial(subtotal, 12))` holds the pricing function, and applying it to
-`Optional(3)` also gives a present 36. An absent function or argument produces
-an absent result. The wrapped function must be a library `Unary` callable;
-`partial(subtotal, 12)` supplies one.
+Use `ap` when the function *itself* lives inside a context:
+`Optional(partial(subtotal, 12))` applied to `Optional(3)` also gives `36`,
+while absence on either side gives `None`. The wrapped function must be a
+library `Unary` callable (provided here by `partial(subtotal, 12)`).
 
-Independent inputs do not imply parallel execution. Arguments to `map2` are
-computed before the call. If producing the right input should be skipped when
-the left has failed, use [`map2_lazy`](../reference/algebra.md#map2_lazy), whose
-right operand is a `Thunk` called at most once.
+Independent inputs don't mean parallel threads—Mojo evaluates both arguments
+before calling `map2`. If you want to skip computing the right operand when the
+left already failed, use [`map2_lazy`](../reference/algebra.md#map2_lazy),
+which takes a `Thunk` called at most once.
 
-The instance determines how combination works. With `ListFamily`, `map2`
-forms every pair, in left-major order. Prices `[10, 20]` and quantities
-`[1, 2]` produce `[10, 20, 20, 40]`; they are not zipped together.
+Each family decides what combination means. On `ListFamily`, `map2` takes the
+Cartesian product in left-major order—not element-by-element zipping—so prices
+`[10, 20]` and quantities `[1, 2]` produce `[10, 20, 20, 40]`.
 
 ## Collect results with traverse and sequence
 
-`traverse[OptionalFamily, ListFamily]` transforms a list of inputs into one
-optional list of outputs. The first family names the context returned by the
-callback; the second names the source shape.
+`traverse[OptionalFamily, ListFamily]` turns a list of inputs into one optional
+list of outputs: the first family is the effect returned by your callback, and
+the second is the source container.
 
 <!-- example: docs/examples/algebra_traversal.mojo -->
 
-For `[1, 3, 5]`, every quantity is available, so `traverse` returns a present
-list with those three values. For `[1, 8, 3]`, `available(8)` returns absence.
-Traversal stops after two calls, and the last quantity is never checked.
-An empty source succeeds with a present empty list and makes no callback calls.
+On `[1, 3, 5]`, every quantity is in stock, so `traverse` returns a present
+list of all three values. On `[1, 8, 3]`, `available(8)` returns `None`, so
+traversal stops after two calls and never checks `3`. An empty source returns a
+present empty list without calling the callback.
 
-Use `sequence` when the optional results already exist. It turns
-`List[Optional[Int]]` into `Optional[List[Int]]`: `[Optional(1), Optional(3)]`
-becomes a present `[1, 3]`, while any absent element makes the result absent.
-It cannot undo work performed while constructing those results. Use `traverse`
-when you want a failure to prevent later callback calls.
+Use `sequence` when you already have a `List[Optional[Int]]` and want to flip
+it into `Optional[List[Int]]`: `[Optional(1), Optional(3)]` becomes a present
+`[1, 3]`, while any `None` makes the whole result `None`. Because those
+`Optional`s were already built beforehand, `sequence` can't prevent their work—
+use `traverse` whenever you want a failure to stop later calls.
 
-The same pattern with `ResultFamily[E]` returns the first stored error. These
-operations stop at failure; they do not accumulate validation errors.
+With `ResultFamily[E]`, `traverse` and `sequence` return the first stored `Err`
+and stop (they don't accumulate multiple errors—chapter 10 covers validation).
 
 ## Ownership and callback effects
 
-Algebra operations consume their carriers. Move a list or named `Result` with
-`^`, or copy it explicitly if you need to keep it. Implicitly copyable values,
-such as the `Optional[Int]` quantities above, can be passed directly.
+Algebra operations consume their carriers. Move lists and named `Result`s with
+`^` (or `.copy()` first if you still need the original). Implicitly copyable
+values like `Optional[Int]` pass straight in.
 
-`map`, `flat_map` and `traverse` borrow native functions and closures. In the
-examples here they call them before returning. Library callable values, such
-as partials, are consumed by the operation. A callback that may run more than
-once must support repeated calls.
+`map`, `flat_map`, and `traverse` borrow native functions and closures and run
+them before returning (for eager containers). Owned library callables like
+`partial` are consumed. Any callback that can run on multiple elements must
+support repeated calls.
 
-Callbacks may have side effects, as the traversal counter shows. The
-[algebraic laws](../architecture/laws.md) apply under their stated purity,
-termination and ownership assumptions. Reader and State add another timing
-rule: their callbacks run later, when the computation is run. The
-[next chapter](effects.md) explains that rule through configuration, state
-and logging examples.
+Callbacks are allowed to have side effects, like the call counter in the
+traversal example. The [algebraic laws](../architecture/laws.md) hold under
+their stated purity, termination, and ownership assumptions. Deferred families
+like `Reader` and `State` introduce one extra timing rule: their callbacks wait
+until you run the computation. [Chapter 9](effects.md) puts them to work on
+configuration, state, and logging.

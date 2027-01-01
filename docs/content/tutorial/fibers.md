@@ -1,269 +1,264 @@
 # 13. Concurrency with fibers
 
-A *fiber* is a lightweight, cooperatively scheduled unit of execution that runs an
-`IO` computation concurrently alongside its parent task. The `fp.effects.async_runtime`
-package guarantees **structured concurrency**: a child fiber can never outlive its
-enclosing scope or parent task. When an owner finishes or fails, the runtime
-automatically cancels any live child fibers, waiting for their finalizers to finish
-cleanly before completing the parent.
+A *fiber* is a lightweight concurrent task that runs an `IO` alongside its
+parent. `fp.effects.async_runtime` enforces **structured concurrency**: a child
+fiber can never outlive the scope that started it. When a parent finishes or
+fails, the runtime cancels any still-running children and waits for their
+finalizers before completing the parent.
 
-By default on 64-bit Linux, `run` utilizes a high-throughput work-stealing pool where ready
-fibers execute in parallel across OS worker threads. On single-core environments, on macOS,
-or during deterministic testing, the current-thread executor processes fibers in turn
-([chapter 14](running.md)). The examples in this chapter produce identical,
-deterministic results across both execution profiles.
+By default on 64-bit Linux, `run` schedules ready fibers in parallel on a
+work-stealing thread pool. On single-core machines, macOS, or deterministic
+tests, it runs fibers one turn at a time on the current thread
+([chapter 14](running.md)). Every example in this chapter produces the exact
+same output on both profiles.
 
-Because async tasks can be dispatched across worker threads, IO callbacks must strictly
-own their state. Plain functions qualify directly; closures capturing local stack
-references are rejected at compile time. Steps requiring parameters from earlier stages
-(such as a child fiber handle) are expressed as lightweight structs implementing `OnceUnary`.
+Because a fiber can resume on a different worker thread, every `IO` callback
+must own its state. Plain functions work directly; closures that capture local
+stack references are rejected at compile time. When a step needs a value from
+earlier in the program—like a child `Fiber` handle—hold it in a small struct
+implementing `OnceUnary`.
 
 ## Start a fiber, then join or cancel it
 
-`io.start()` is an `IO[Fiber[T, E], E]`. Running it starts `io` as a child
-fiber and produces a handle to it. The child has the same error type `E` as
-its owner. `fiber^.join()` consumes the handle and waits until the child and
-its cleanup have finished. It then produces the child's `Outcome[T, E]` as a
-value. A failed child does not make the join fail: the owner receives the
-failure and decides what to do with it.
+`io.start()` returns an `IO[Fiber[T, E], E]`. Running it spawns `io` as a child
+fiber with the same error type `E` and gives you its handle. Calling
+`fiber^.join()` consumes the handle, waits until the child and all of its
+cleanup have finished, and hands you the child's `Outcome[T, E]` as a regular
+value. A child failure doesn't automatically fail the parent—you inspect the
+`Outcome` and decide how to respond.
 
 <!-- example: docs/examples/async_fibers.mojo -->
 
-The first program starts `IO[Int, Int].pure(6).map(times_seven)` and passes
-the handle to `Join`. `Join` joins the child, and `TakeValue` takes the
-success out of the child's outcome, so the program prints `joined: 42`.
+In the first program, `IO[Int, Int].pure(6).map(times_seven)` runs on a child
+fiber, `Join` waits for it, and `TakeValue` unwraps the success to print
+`joined: 42`.
 
-`fiber.cancel()` borrows the handle. It requests cancellation and then waits
-for the child to finish; the wait itself cannot be canceled.
-`fiber.request_cancel()` only makes the request. In `cancel_running`, the
-child completes the `Deferred` `started`, then waits in `IO.never()` under a
-`guarantee` finalizer. `CancelOnceStarted` waits on `started` before
-canceling. That wait matters: a child canceled before its first step runs
-nothing, not even its finalizers. Here the child is already inside its
-guarded region, so `child cleanup ran` prints. The join that follows produces
-an absent outcome, the cancellation, and the program prints
-`canceled: True`.
+`fiber.cancel()` borrows the handle, requests cancellation, and waits (itself
+uncancelably) for the child to finish. If you only want to send the signal
+without waiting, call `fiber.request_cancel()`. In `cancel_running`, the child
+signals a `Deferred` (`started`) and then blocks in `IO.never()` under a
+`guarantee` finalizer. `CancelOnceStarted` waits on `started` before canceling.
+That step matters: a fiber canceled before its very first step never starts at
+all, so its finalizers never run. Here, the child is already inside its
+`guarantee`, so `child cleanup ran` prints, the follow-up `join()` returns a
+canceled outcome, and the program prints `canceled: True`.
 
-To join and continue with a plain value, use one of the other joins:
+When you want to unwrap a child straight into a plain value instead of handling
+`Outcome` by hand, pick one of the shorthand joins:
 
 | Join | Child succeeded | Child failed | Child was canceled |
 |---|---|---|---|
 | `join()` | `Outcome` holding the value | `Outcome` holding the failure | Absent `Outcome` |
 | `join_with(fallback)` | The value | Fails with the child's errors | Runs `fallback` |
 | `join_with_never()` | The value | Fails with the child's errors | Waits until the joiner is canceled |
-| `join_with_unit()`, for `T = NoneType` | `None` | Fails with the child's errors | `None` |
+| `join_with_unit()` (for `T = NoneType`) | `None` | Fails with the child's errors | `None` |
 
-Dropping a handle neither stops the child nor detaches it. The child keeps
-running until it ends or its owner's program finishes. A child that the owner
-never joins does not change the owner's outcome. A fiber that joins its own
-handle aborts.
+Dropping a `Fiber` handle neither cancels nor detaches the child—it keeps
+running until it finishes or its owner finishes, and an unjoined child never
+changes its owner's outcome. (A fiber trying to join its own handle aborts.)
 
 ## Report a failure that nobody joins
 
-Each fiber failure is either joined or reported, exactly once. A failure is
-reported when nothing can join it any more: when its handle is dropped, or,
-if the child is still running then, when the child completes. An unjoined
-success is destroyed. The reporter is `IORuntimeConfig.reporter`, a plain
-function that receives one formatted line. By default it writes to standard
-error, and `report_unhandled_fiber_errors = False` turns reporting off.
+Every fiber failure is either joined or reported, exactly once. As soon as
+nothing can join a child anymore—either when you drop its handle or, if it's
+still running, when it finishes—the runtime reports any failure and drops any
+unjoined success. `IORuntimeConfig.reporter` is a plain function taking one
+formatted message line; by default it writes to `stderr`, and setting
+`report_unhandled_fiber_errors = False` disables it.
 
 <!-- example: docs/examples/fibers_unjoined.mojo -->
 
-The child fails with `"disk full"`. Its `guarantee` finalizer then completes
-`failed`, so the owner knows that the failure has happened. `DropAfterFailure`
-destroys the handle without joining it and waits on `failed`. When the owner's
-program ends, the failure has no claim left, so `print_report` receives
-`unhandled fiber failure: disk full`. The owner's own outcome is unchanged:
-its value is the `1` read from `failed`, which prints as `owner: ok 1`.
+Here the child fails with `"disk full"` and signals `failed` inside its
+`guarantee` finalizer so the parent knows the failure happened.
+`DropAfterFailure` drops the fiber handle without joining and waits on
+`failed`. When the parent ends, nobody can join that failure, so `print_report`
+receives `unhandled fiber failure: disk full`—while the parent's own outcome
+stays `owner: ok 1`.
 
-The report always arrives before `run` returns, because the owner does not
-complete until its children have. The reporter may be called from any thread
-that settles a fiber, and from several threads at once on the work-stealing
-profile, so it must be safe to call there. When `E` is `Writable`, the line
-lists the errors, separated by `; `. Otherwise it gives their count and type.
-A failure that recorded cancellation ends with ` (canceled)`.
+Reports always run before `run` returns because the parent waits for all of its
+children. Your reporter can be called from any worker thread—and concurrently
+from several threads on `work_stealing`—so make sure it's thread-safe. If `E`
+implements `Writable`, the line lists the errors separated by `; `; otherwise
+it prints their count and type. Failures that also recorded cancellation end
+with ` (canceled)`.
 
 ## Run two programs at once with both
 
-`a.both(b)` starts both programs as fibers and produces
-`IO[Tuple[T, U], E]` once both have succeeded. In `async_fibers.mojo`, the
-two sides produce `20` and `22`, and `add_pair` prints `both: 42`.
+`a.both(b)` runs both programs concurrently as fibers and produces
+`IO[Tuple[T, U], E]` once both succeed. In `async_fibers.mojo`, the two sides
+produce `20` and `22`, and `add_pair` prints `both: 42`.
 
-When one side ends unsuccessfully, `both` cancels the other side, waits for
-it to finish, and fails. The failure lists the left side's errors before the
-right side's. Canceling the other side does not mark the failure canceled, so
-`handle_error_with` can recover it, as in Cats Effect. Both sides need the same error type `E`; their value types may
-differ, and move-only values are supported.
+If either side fails or cancels, `both` cancels the other side, waits for its
+cleanup, and fails—listing the left side's errors before the right side's.
+Canceling the sibling does not mark the failure as canceled, so
+`handle_error_with` can still recover it, matching Cats Effect. Both sides must
+share the error type `E`, while their value types can differ and can be
+move-only.
 
 ## Take the first result with race
 
-`a.race(b)` starts both sides as fibers and produces
-`IO[RaceResult[T, U], E]` from the first side whose outcome is not
-cancellation-only. `RaceResult` is a `Choice` of `Left[T]` and `Right[U]`, so
-you can tell the sides apart even when `T` and `U` are the same type. The
-losing side is canceled and drained before the race completes. A losing
-success is destroyed. A losing failure is kept: the race then fails, and
-the loser's errors follow any errors of the winner. A failure can also win:
-`race` selects the first outcome, not the first success.
+`a.race(b)` starts both sides as fibers and returns `IO[RaceResult[T, U], E]`
+for the first side that finishes with a value or failure (not
+cancellation-only). `RaceResult` is a `Choice` of `Left[T]` and `Right[U]`, so
+you can tell which side won even when `T` and `U` are the same type. Before
+returning, `race` cancels and drains the losing side. A losing success is
+discarded; a losing failure is kept, making the race fail with the loser's
+errors appended after any winner errors. Note that a failure can win—`race`
+picks the first completed outcome, not the first success.
 
-In the example, the left side sleeps for 1 ms and produces `1`. The right
-side, `IO[Int, Int].never()`, never finishes. The left side must win, so
-`left_won` returns `True` and the program prints `left won the race: True`.
-The right side is canceled and drained.
+In `async_fibers.mojo`, the left side sleeps 1 ms and returns `1`, while the
+right side is `IO[Int, Int].never()`. Left wins (`left won the race: True`) and
+the right side is canceled and drained.
 
-The race is set up so that only one side can finish. When both sides finish
-at nearly the same moment, the winner depends on the profile. The
-current-thread profile reports the left side. On the work-stealing profile,
-the sides may finish on different workers, and the first completion
-observed wins. If one side ends canceled, `race` waits for the other side's
-result. `race_first` instead selects the first terminal outcome, including a
-cancellation. `race_pair` produces the first outcome together with the other
-side's fiber, which you can join or cancel yourself.
+When both sides finish at nearly the same instant, the profile decides the
+winner: `current_thread` reports the left side, while `work_stealing` reports
+whichever worker finishes first. If one side cancels, `race` waits for the
+other side. Need a different policy? `race_first` returns the first terminal
+outcome *including* cancellation, and `race_pair` returns the winner's outcome
+alongside the loser's `Fiber` handle so you can join or cancel it yourself.
 
 ## Bound a program with a timeout
 
-`io.timeout_to(duration, fallback)` runs `io` as a fiber against a deadline.
-The deadline starts when the timeout is entered. When the deadline passes,
-the timeout requests cancellation of `io` and waits for it to finish. If `io`
-still produced a success or a failure, that result is kept. The fallback runs
-only when `io` ended canceled. `io.timeout(duration, error)` fails with
-`error` in that case instead.
+`io.timeout_to(duration, fallback)` runs `io` on a fiber against a deadline
+starting when the timeout enters. If the deadline expires first, it requests
+cancellation of `io` and waits for it to finish. If `io` still produces a value
+or failure while winding down, that outcome wins; `fallback` runs only if `io`
+finishes canceled. Use `io.timeout(duration, error)` when you just want to fail
+with `error` on timeout.
 
 <!-- example: docs/examples/fibers_timeout.mojo -->
 
-Each timeout in the example allows 20 ms. `IO[Int, String].pure(7)` finishes
-at once, so the first timeout keeps `7` and the unopened fallback is
-destroyed. `IO.never()` is still running at the deadline. It is canceled, and
-then the fallback produces `-1`. The third program uses `timeout` with the
-error `"lookup timed out"`, so its outcome is that failure.
+Each timeout above allows 20 ms:
 
-The fallback must have the same value and error types as the source. It is
-not opened while the source drains, and it is skipped if the source's cleanup
-fails or the enclosing program is canceled. A deadline only requests
-cancellation: it cannot stop masked work or cleanup, and the timeout waits
-for them. `timeout_after(duration, fallback)` uses the deadline-first policy
-instead. Once the deadline wins, it runs the fallback after draining, even
-when masked work in the source went on to succeed.
+- `IO[Int, String].pure(7)` finishes immediately, so it keeps `7` and drops the
+  unused fallback.
+- `IO.never()` is still waiting at 20 ms, gets canceled, and runs the fallback
+  to return `-1`.
+- The third program uses `timeout` with `"lookup timed out"`, failing with that
+  message.
+
+The fallback must match the source's value and error types. It never starts
+while the source is draining, and it is skipped if the source's cleanup fails
+or the outer fiber is canceled. Because a deadline only *requests*
+cancellation, it still waits for masked work and finalizers. If you want the
+deadline to win even when masked work in `io` finishes with a value, use
+`timeout_after(duration, fallback)` instead—once the timer fires, it waits for
+drain and then always runs `fallback`.
 
 ## Process a collection concurrently
 
-`par_traverse(source, f)`, from `fp.algebra`, runs the `IO` that `f` builds
-for each element as a child fiber of the running fiber.
-`par_sequence(programs)` does the same for a collection of `IO` values. The
-`Async[E]` family is inferred from the callback's result.
+`par_traverse(source, f)` (from `fp.algebra`) builds an `IO` for each element
+and runs all of them concurrently as child fibers; `par_sequence(programs)`
+does the same for a collection of `IO`s you already built. Both infer the
+`Async[E]` family from the callback's return type.
 
 <!-- example: docs/examples/async_par_traverse.mojo -->
 
-`square_later` cedes once before producing its square, so the elements finish
-in whatever order the scheduler runs them. The results still keep source
-order: `squares: 1 4 9 16`. The callback itself runs on the running fiber, in
-source order, when the program runs. `par_traverse_n(2, ...)` keeps at most
-two elements running at once. A finished element frees its place for the
-next one, and the program prints `bounded: 25 36 49`. `par_sequence` gives
+`square_later` yields once (`cede`) before squaring, so fibers finish out of
+order—yet results always come back in source order (`squares: 1 4 9 16`). Note
+that `f` itself runs on the calling fiber in source order as tasks are spawned.
+`par_traverse_n(2, ...)` caps concurrency at two fibers at a time (`bounded: 25
+36 49`), launching the next item as soon as a slot opens. `par_sequence` prints
 `sequenced: 10 20`.
 
-The first element that ends unsuccessfully stops the others. Every child that
-started finishes, cleanup included, before the program completes. The
-failure carries every error observed by then, in element order. Elements not
-yet pulled from the source are never started. In the example, `reject_odd`
-fails only for `3`, so the failure holds `3`. An empty source produces an
-empty result and starts no fiber.
+At the first failed or canceled child, all other running children are canceled
+and drained (cleanup included) before the program finishes, and the failure
+collects every error observed so far in element order. Elements not yet pulled
+from the source never start—above, `reject_odd` fails on `3` alone. An empty
+source succeeds immediately with an empty list and starts zero fibers.
 
-The last line shows the other `par_traverse`. With a callback that returns a
-`Result`, it is error-accumulating validation: it starts no fibers and
-collects the errors of both `-3` and `-5`.
+The last line shows the other `par_traverse` overload: when your callback
+returns a `Result` instead of an `IO`, it performs error-accumulating
+validation—starting no fibers and collecting both `-3` and `-5`.
 
 ## Keep fibers alive past a scope with a supervisor
 
-A started fiber belongs to the fiber that started it.
-`Supervisor[E].scoped(body)` lends `body` a `Supervisor`, and
-`supervisor.supervise(io)` starts `io` as a fiber owned by the supervisor
-instead. That fiber can outlive the fiber that called `supervise`. When the
-body ends, a masked release cancels the supervised fibers that are still
-running and waits for them. With `await_on_release=True`, it waits for them
-to finish instead.
+Normally a child fiber belongs to the fiber that called `start()`. When a fiber
+needs to outlive its starter—for example, a background worker spawned inside a
+request handler—wrap the enclosing scope in `Supervisor[E].scoped(body)`. It
+lends `body` a `Supervisor`, and `supervisor.supervise(io)` spawns fibers owned
+by the supervisor instead. When `body` finishes, a masked release cancels any
+still-running supervised fibers and waits for them (pass
+`await_on_release=True` to wait for them to finish naturally instead of
+canceling).
 
 In `async_fibers.mojo`, `SuperviseAndJoin` supervises
-`IO[Int, Int].pure(6).map(times_seven)` and joins the handle, so the program
-prints `supervised: 42`. Copies of a supervisor share it, so any fiber that
-holds a copy can supervise. Release closes the supervisor first. A
-`supervise` that runs after release has begun returns a fiber that is already
-canceled; its program never runs.
+`IO[Int, Int].pure(6).map(times_seven)` and joins it (`supervised: 42`). Copies
+of a `Supervisor` share the same handle, so any fiber holding a copy can
+supervise tasks. Release closes the supervisor before draining—any `supervise`
+call after release starts returns an already-canceled fiber whose `IO` never
+runs.
 
 ## Share state between fibers
 
-Fibers share mutable state through the library's synchronized owners. Each
-operation on them is an `IO` that runs when reached. Copies of a `Ref`,
-`Deferred`, `Queue` or `Semaphore` share the same state.
+When fibers need to coordinate or share mutable state, use the runtime's
+synchronized primitives. Every operation returns an `IO` that runs when
+reached, and copying a `Ref`, `Deferred`, `Queue`, or `Semaphore` gives you
+another handle to the exact same underlying state.
 
 <!-- example: docs/examples/async_coordination.mojo -->
 
-- **`Ref(value)`** is a shared cell. An update runs once under the cell's
-  guard and never suspends, so it is atomic with respect to other fibers. In
-  `counted`, two fibers run `update(increment)` on one cell through `both`,
-  and the read afterwards prints `counter: 2`. Updates cannot raise, because
-  a failed update would lose the consumed state. `get`, `get_and_update` and
-  `update_and_get` copy the state; `set`, `get_and_set`, `update`, `modify`
-  and `inspect` also work for move-only state.
-- **`Deferred[T]()`** is assigned once. `complete(value)` produces whether
-  this assignment won. `get()` waits for the assignment, and each waiting
-  reader receives its own copy, so `T` must be `Copyable`. In `awaited`, two
-  readers each receive `42`, which prints `deferred readers: 84`.
-- **`Queue[T](capacity)`** is a bounded FIFO. `offer` waits for room and
-  `take` waits for a value; `try_offer` and `try_take` return at once. With
-  a capacity of two, the producer in `queued` waits while the queue is full.
-  The values still leave in order: `queue: 1 2 3 4`. Move-only values are
-  supported.
-- **`Semaphore(permits)`** hands out permits. `with_permit(program)`
-  acquires a permit, where the wait can still be canceled, runs the program,
-  and releases the permit on success, failure or cancellation. The example
-  prints `with permit: 7`, and `available()` prints `permits after: 1`.
+- **`Ref(value)`** is a shared mutable cell. Updates run once under the cell's
+  lock and never suspend, making them atomic across fibers. In `counted`, two
+  fibers run `update(increment)` via `both` and read `counter: 2`. Updates
+  can't raise (a raising update would drop the moved state). `get`,
+  `get_and_update`, and `update_and_get` copy the value; `set`, `get_and_set`,
+  `update`, `modify`, and `inspect` work with move-only state too.
+- **`Deferred[T]()`** is a write-once promise. `complete(value)` returns `True`
+  if your write won and `False` if it was already completed. `get()` suspends
+  until a value arrives, giving each waiting reader its own copy (`T` must be
+  `Copyable`). In `awaited`, both readers receive `42`, totaling `84`.
+- **`Queue[T](capacity)`** is a bounded FIFO queue. `offer` waits for space and
+  `take` waits for an item; `try_offer` and `try_take` return immediately. With
+  capacity `2`, the producer in `queued` pauses when full, and items still come
+  out in order (`queue: 1 2 3 4`). Move-only items work directly.
+- **`Semaphore(permits)`** controls concurrency limits with permits.
+  `with_permit(program)` acquires a permit (cancelable while waiting), runs
+  `program`, and always releases the permit on success, failure, or
+  cancellation. Above, it prints `with permit: 7` and `permits after: 1`.
 
-Values leave a `Queue` in FIFO order, and every waiting `Deferred` reader
-receives the value. Which waiting fiber a `Queue`, `Semaphore` or `Ref`
-serves first is unspecified. Callbacks given to these owners follow the IO
-rule: plain functions or owned library callables. Keep callbacks that run
-under a guard, such as `Ref.update`, short, and do not use the same owner
-from inside them.
+`Queue` always preserves FIFO item order, and every `Deferred` reader receives
+the value, while the wakeup order among multiple waiting fibers is unspecified.
+Callbacks passed to these primitives follow the `IO` rule (plain functions or
+owned library callables). Keep callbacks inside `Ref.update` or `modify` quick,
+and never touch the same `Ref` again from inside its own callback.
 
 ## Share only what may cross threads
 
-On the work-stealing profile, a fiber can stop on one worker thread and
-resume on another. Every value the runtime holds for a program may therefore
-move to another thread, be used there and be destroyed there. That includes
-the callbacks and values stored in an `IO`, fiber state between steps,
-outcomes waiting to be joined, and the values in a `Ref`, `Deferred` or `Queue`. Plain data
-such as `Int`, `String`, `List` and structs of these qualifies.
+On `work_stealing`, a fiber can pause on one worker thread and resume on
+another—so every value the runtime stores (`IO` callbacks and values,
+in-flight fiber state, pending `Outcome`s, and anything inside a `Ref`,
+`Deferred`, or `Queue`) may move across threads, run there, and be destroyed
+there. Plain owned values like `Int`, `String`, `List`, and structs built from
+them are safe.
 
-Mojo has no `Send` or `Sync` traits yet, so the library checks what
-reflection can see. A payload is rejected at compile time when its fields
-reach a raw or borrowed `Pointer` through a struct that does not conform to
-`ThreadTransferable`, from `fp.effects`. Conforming to the trait is your
-claim that a type is safe anyway. `assert_thread_transferable[T]()` is a
-stricter opt-in check that also rejects `ArcPointer` outside a conforming
-struct.
+Because Mojo doesn't have `Send`/`Sync` traits yet, `fp_mojo` checks what
+compile-time reflection can inspect: if a struct's fields reach a raw or
+borrowed `Pointer` without conforming to `ThreadTransferable` (from
+`fp.effects`), the build rejects it. Implementing `ThreadTransferable` tells
+the compiler you've synchronized access yourself. For a stricter opt-in check
+that also rejects bare `ArcPointer` fields outside a conforming struct, call
+`assert_thread_transferable[T]()`.
 
 <!-- example: docs/examples/async_thread_safety.mojo -->
 
-`Counter` shares an `ArcPointer[Atomic[Int]]`, so every access to its target
-is atomic, and it conforms to `ThreadTransferable`. A thousand fibers each
-add one, and the program prints `atomic counter: 1000`. The same count
-through a `Ref` prints `ref counter: 1000`. An `ArcPointer` to plain mutable
-data would be a data race: its reference count is atomic, but its target is
-not.
+Above, `Counter` wraps an `ArcPointer[Atomic[Int]]` and conforms to
+`ThreadTransferable` because every read and write is atomic. One thousand
+fibers increment it to `1000`, matching the `Ref` version right next to it.
+(By contrast, putting an `ArcPointer` around plain mutable data would be a
+data race: the reference count is atomic, not the payload.)
 
-Both checks are heuristics, not proofs. They cannot see values captured
-inside a closure, `Dict` values, or the payloads of `Variant`, `Tuple` and
-`OwnedPointer`. The [async runtime guide](../guides/async-runtime.md#share-state-across-threads)
-states the full thread-safety contract.
+Treat both checks as guardrails, not formal proofs—reflection can't inspect
+values inside closures, `Dict`s, `Variant`s, `Tuple`s, or `OwnedPointer`s. Read
+the full contract in the
+[async runtime guide](../guides/async-runtime.md#share-state-across-threads).
 
 ## Write concurrent code generic over the family
 
-The operations in this chapter are `IO` methods, but generic code can ask for
-only the capabilities it uses, as the functions in
-[chapter 11](capabilities.md) ask for `Ask` or `Stateful`. Each async
-capability is a compile-time dictionary that forwards to an existing
-operation:
+Everything in this chapter is available directly on `IO`, but generic code can
+ask for just the async capabilities it actually needs—just as
+[chapter 11](capabilities.md) asks for `Ask` or `Stateful`. Each capability is
+a compile-time dictionary forwarding to the underlying operation:
 
 | Capability | Operations |
 |---|---|
@@ -272,24 +267,22 @@ operation:
 | `Timing` | `monotonic[I]()`, `real_time[I]()`, `timed[I](program)` |
 | `Temporal` | `sleep[I]`, `timeout_to[I]`, `timeout_after[I]`, `timeout[I]`, `delay_by[I]`, `and_wait[I]` |
 
-`Async[E]` provides all four for `IO[T, E]`. The synchronous `SyncIO[E]`
-provides `Timing` but none of the others, because it has no fibers and cannot
-suspend. A function written as `def f[I: Spawn & Temporal](...)` runs on any
-provider of both, and a provider that lacks one is rejected at the call.
+`Async[E]` implements all four for `IO[T, E]`. Synchronous `SyncIO[E]`
+implements `Timing` and none of the others, because it can't spawn fibers or
+suspend. A function written `def f[I: Spawn & Temporal](...)` works with any
+provider implementing both and rejects anything missing one at compile time.
 
 <!-- example: docs/examples/async_capabilities.mojo -->
 
-The example fixes `A = Async[Int]` and calls each capability through it.
-`make_ref[A](41)` creates a cell, and `BumpThenRead` updates it with
-`update_ref` and reads it with `get_ref`, so the program prints `ref: 42`.
-`start[A]` starts a child and `join[A, Int]` joins it, giving `joined: 7`.
-`timed[A](sleep[A](...))` measures a 5 ms sleep on the monotonic clock, and
-`real_time[A]()` reads the wall clock described in [chapter 12](io.md).
-Generic signatures state their constraints in `where` clauses through each
-provider's associated types; the
+That example sets `A = Async[Int]` and exercises each capability: `make_ref[A](41)`
+and `BumpThenRead` increment and read `ref: 42`, `start[A]` + `join[A, Int]`
+give `joined: 7`, `timed[A](sleep[A](...))` measures a 5 ms sleep on the
+monotonic clock, and `real_time[A]()` reads the wall clock from
+[chapter 12](io.md). Generic functions express their type constraints in
+`where` clauses using each provider's associated types—see the
 [async runtime guide](../guides/async-runtime.md#write-programs-generic-over-the-family)
-gives the full contract, including `Defer`, `Raise`, `Cancel`, `Blocking` and
-`EvalOn`.
+for the complete capability list, including `Defer`, `Raise`, `Cancel`,
+`Blocking`, and `EvalOn`.
 
 ## Where to go next
 

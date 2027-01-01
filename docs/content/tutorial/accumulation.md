@@ -1,116 +1,118 @@
 # 10. Accumulating errors
 
-In user-facing validation—such as processing user input or ingest schemas—failing
-at the very first invalid field leads to poor user experiences. While monadic
-`flat_map` ([chapter 3](results.md)) is ideal for dependent steps that must
-short-circuit, independent validations should run to completion and aggregate
-all discovered errors.
+When you validate a signup form or an incoming config file, stopping at the
+first bad field forces users to fix one error, resubmit, hit the next error,
+and repeat. Monadic `flat_map` ([chapter 3](results.md)) is right when step two
+depends on step one's output, but independent checks should all run and report
+every problem together.
 
-This chapter demonstrates how to combine independent `Result` values so that errors
-accumulate into a monoid (such as `List[String]`), select the `ValidationFamily`
-applicative, and pair successful computations with non-fatal warnings using `Writer`.
+This chapter shows how to combine independent `Result`s so errors accumulate
+into a `List[String]` or `NonEmptyList`, when to switch to `ValidationFamily`,
+and how to keep non-fatal warnings alongside a valid result with `Ior`.
 
-| Combinator | Execution Strategy | Error Behavior |
+| Combinator | How it runs | Error behavior |
 |---|---|---|
-| `flat_map` | Sequential; dependent steps execute only on previous success | Short-circuits on first `Err` |
-| `map_n`, `product_n` | Eager evaluation of all operands | Short-circuits on first `Err` (receiver priority) |
-| `accumulate_errors().map_n`, `accumulate_errors().product_n` | Eager evaluation of all operands | Aggregates all `Err` values via monoid |
-| `traverse` (into `ResultFamily`) | Sequential collection processing | Short-circuits on first `Err` |
-| `par_traverse` | Complete collection traversal | Aggregates all `Err` values in encounter order |
+| `flat_map` | Sequential; runs the next step only if the previous succeeded | Stops at the first `Err` |
+| `map_n`, `product_n` | Evaluates all operands up front | Keeps the first `Err` (receiver first) |
+| `accumulate_errors().map_n`, `accumulate_errors().product_n` | Evaluates all operands up front | Combines every `Err` using a semigroup |
+| `traverse` (into `ResultFamily`) | Walks a collection step by step | Stops at the first `Err` |
+| `par_traverse` | Checks every element in the collection | Collects every `Err` in source order |
 
 ## Report the first error or every error
 
-Each check in this example returns `Result[T, List[String]]`: the field as
-`Ok`, or a one-element list of problems as `Err`. The form under test has an
-empty name, a five-byte password and an age of 12, so all three checks fail.
+In this example, each field validator returns `Result[T, List[String]]`: `Ok`
+with the clean value, or `Err` with a one-item list of problems. The test form
+has an empty name, a five-byte password, and age `12`, so all three checks
+fail.
 
 <!-- example: docs/examples/accumulate_signup.mojo -->
 
-`map_n` combines the three Results with the Result Applicative from chapter 8.
-Mojo evaluates the arguments before the call, so all three checks have
-already run. `map_n` keeps the receiver's error, `name is empty`, destroys
-the other two, and never calls `signup`. The first line reports one problem.
+Plain `map_n` uses the normal `Result` `Applicative` from chapter 8. Because
+Mojo evaluates function arguments before the call, all three checks have
+already run—yet `map_n` keeps only the receiver's error (`name is empty`),
+drops the other two, and skips `signup`.
 
-`accumulate_errors().map_n` takes the same arguments and concatenates the stored lists in
-receiver-first order, so the second line reports all three problems. Had
-every operand been `Ok`, it would move the three payloads into `signup`
-and call it once. `product_n` and `accumulate_errors().product_n` are the tuple forms of
-these methods: for a valid name and age, `accumulate_errors().product_n` returns
-`Ok(("ana", 30))`, which `show_fields` borrows and prints as `ana, 30`.
+`accumulate_errors().map_n` takes the exact same arguments and concatenates all
+three error lists in receiver-first order, reporting every problem at once.
+When every operand is `Ok`, it moves all three values into `signup` once.
+`product_n` and `accumulate_errors().product_n` do the same thing without a
+combiner callback, returning a tuple: for a valid name and age,
+`accumulate_errors().product_n` returns `Ok(("ana", 30))`, which `show_fields`
+prints as `ana, 30`.
 
-Both methods consume their operands immediately on the current thread.
-`accumulate_errors()` selects the policy for one combination. The resulting
-pipeline returns to the original family. It borrows `signup` for the call
-and moves the successful payloads into it.
+Both methods run immediately on the current thread. `accumulate_errors()`
+switches the policy for that one combination, then returns the pipeline to its
+original `Result` family. It borrows `signup` for the call and moves the
+successful payloads into it.
 
 ### Select the validation family
 
-`accumulate_errors().map_n` is `map_n` under another Applicative instance.
-`ValidationFamily[S]` keeps the native `Result` carrier and changes one rule:
-when two operands fail, their errors are combined with `S`. The example
-selects `ValidationFamily[ListMonoid[String]]` with `pipeline[Validation]`,
-and its `map_n` produces the same three problems. The assertion compares
-the two texts. For `List[E]` errors `accumulate_errors()`
-infers `ListMonoid[E]`, so you name the family only in generic code or to
-choose another policy.
+Under the hood, `accumulate_errors().map_n` is just `map_n` with a different
+`Applicative` instance. `ValidationFamily[S]` uses the exact same `Result`
+type, changing only one rule: when two operands fail, it combines their errors
+with `S`. Above, `pipeline[Validation]` selects
+`ValidationFamily[ListMonoid[String]]` explicitly and gets the exact same three
+errors. Because `accumulate_errors()` infers `ListMonoid[E]` automatically for
+`List[E]` errors, you only need to name `ValidationFamily` in generic code or
+when picking another combiner.
 
 ## Run a dependent check after the independent ones
 
-`ValidationFamily` has no `flat_map`: it is an Applicative, not a Monad. A
-dependent step needs the previous value, and when a field fails there is no
-form to pass to it, so the step cannot run and there is no second error to
-combine. `register` therefore combines the fields with `accumulate_errors().map_n` and then
-continues with `flat_map(distinct)`. The pipeline still holds a `Result` in
-`ResultFamily`, so this is the monadic bind from chapter 3.
+`ValidationFamily` is an `Applicative`, not a `Monad`—it intentionally has no
+`flat_map`. A dependent step needs the output of earlier steps, and if any
+field failed there is no form to inspect and no second error to combine. So
+`register` combines the three independent checks with
+`accumulate_errors().map_n` and then chains `flat_map(distinct)` right on the
+resulting `Result` pipeline:
 
-- `"ana"`, `"correct-horse"` and 30 pass every field check. `distinct` runs,
-  prints its line, and returns `Ok`, so the result is `welcome ana, age 30`.
-- `"ana"`, `"ana-secret"` and 30 also pass the field checks, but `distinct`
-  finds the name inside the password and returns
+- `"ana"`, `"correct-horse"`, and `30` pass all three field checks. `distinct`
+  runs, prints its line, and returns `welcome ana, age 30`.
+- `"ana"`, `"ana-secret"`, and `30` pass all three field checks too, then
+  `distinct` catches the name inside the password and returns
   `password contains the name`.
-- `""`, `"short"` and 12 fail all three field checks. `flat_map` skips
-  `distinct`, so no `comparing` line precedes `skipped:`, and the result keeps
-  the three accumulated problems.
+- `""`, `"short"`, and `12` fail all three field checks. `flat_map` skips
+  `distinct` completely (no `comparing` line prints) and keeps all three
+  accumulated errors.
 
-Order the checks this way in your own validators: accumulate the checks that
-need only their own input, then sequence the checks that need a combined value.
+Structure your own validators the same way: accumulate independent field checks
+first, then chain cross-field checks with `flat_map`.
 
 ## Validate every element of a source
 
-`par_traverse` applies a validator to every element of a finite source and
-keeps every stored error in source order. `par_sequence` does the same for
-Results that already exist.
+`par_traverse` runs a validator on every element of a finite collection and
+collects every stored error in source order. `par_sequence` does the same for a
+collection of `Result`s you already have.
 
 <!-- example: docs/examples/parallel_validation.mojo -->
 
-`positive` fails for values that are not positive. The first two lines repeat
-the n-ary case: 2, 3 and 4 give `total: 9`, while -2 and -4 are both reported.
+`positive` rejects non-positive numbers. The first two lines recap n-ary
+combination: `2, 3, 4` produce `total: 9`, while `-2` and `-4` are both
+reported.
 
-`check` is a Kleisli chain that validates a value and then squares it.
-`pipeline(List[Int]([2, -3, 4, -5])).par_traverse(check)` calls it for all four
-elements and reports -3 and -5 together. The squares of 2 and 4 are computed,
-but a failed traversal returns only its errors. With `traverse` and
-`ResultFamily`, the traversal would have stopped at -3 and never checked 4
-or -5. `iterated(range(1, 4)).par_traverse(check)` consumes an iterator over
-1, 2 and 3 and collects a List; every check passes, and the result holds 1, 4
-and 9. The same chain is borrowed by both calls. `accumulate_errors().product_n` keeps the
-pair `2 3`, and `par_sequence` collects three finished Results and reports
-both of their failures.
+`check` is a Kleisli chain that validates a number and squares it.
+`pipeline(List[Int]([2, -3, 4, -5])).par_traverse(check)` runs on all four
+numbers and reports `-3` and `-5` together (it squares `2` and `4` along the
+way, then returns only the collected errors because the traversal failed). By
+contrast, `traverse` with `ResultFamily` would have stopped at `-3` and never
+checked `4` or `-5`. On a lazy iterator,
+`iterated(range(1, 4)).par_traverse(check)` collects `1`, `4`, and `9` into a
+`List`, reusing the exact same `check` chain by borrow. Finally,
+`accumulate_errors().product_n` keeps `(2, 3)`, and `par_sequence` gathers both
+errors from three already-computed `Result`s.
 
-A List or iterator source calls the validator once per element, so the
-validator must support repeated calls. An Optional or Result source calls it
-at most once. An empty source succeeds with an empty collection and calls
-nothing. If the validator raises a native error, the traversal stops at once
-and the error keeps its type; raised errors never become stored validation
-errors.
+`List` and iterator sources need a repeatable validator; `Optional` and
+`Result` sources call it at most once. An empty source succeeds with an empty
+collection without calling the validator. If the validator raises a native
+error, traversal stops immediately and propagates that exact exception—raised
+errors never turn into stored validation errors.
 
 ## Choose how errors combine
 
-The error policy is a *semigroup*: an associative `combine` of two values,
-with no identity. Validation needs nothing more, because it combines errors
-only when two failures meet; it never needs an empty error to start from.
-`ListMonoid[E]` concatenates lists and is the inferred policy for `List[E]`
-errors. Pass any other policy explicitly:
+Error accumulation only requires a *semigroup*: an associative `combine` over
+two values, with no empty identity needed. Validation only ever combines errors
+when two failures meet, so it never needs to invent an empty error.
+`ListMonoid[E]` concatenates `List[E]` automatically; for any other error
+combiner, pass it explicitly:
 
 ```text
 .accumulate_errors[Policy]().map_n((second, third), construct)
@@ -120,119 +122,115 @@ errors. Pass any other policy explicitly:
 traverse[ValidationFamily[Policy], SourceFamily](source^, validate)
 ```
 
-The last form is the generic `traverse` with an explicit source family. A
-policy is a struct conforming to `Semigroup`, with a `Value` type and a static
-`combine(left, right)` that consumes both values. `StringMonoid`, for example,
-concatenates scalar String errors. If `combine` can raise, it declares a native
-`Error` type, and that error propagates instead of becoming stored. Order is
-kept: the receiver's error comes first. Associativity guarantees that grouping
-the failures differently gives the same result.
+A policy is any struct conforming to `Semigroup` with a `Value` type and a
+consuming `combine(left, right)`—for instance, `StringMonoid` concatenates
+plain `String` errors. If `combine` can raise, its declared `Error` type
+propagates natively rather than becoming a stored error. Order is always
+preserved (receiver first), and associativity guarantees you get the same
+result no matter how failures are grouped.
 
 ## Guarantee at least one error with NonEmptyList
 
-A `List[String]` error has one value that means nothing: `Err` with an empty
-list. That value type-checks, and `accumulate_errors().map_n` keeps it an `Err`, so a caller
-can receive a rejection with no reasons. `report` in the first example would
-print `rejected: ` and stop.
+`List[String]` has one awkward loophole: you can return `Err(List[String]())`—a
+failure with zero error messages. That compiles, and `accumulate_errors().map_n`
+keeps it as an `Err`, so `report` above would print `rejected: ` with nothing
+after it.
 
-`NonEmptyList[T]` rules that value out. Its constructors take a first element:
-`NonEmptyList(first)` or `NonEmptyList(first, rest)`. To check an existing
-List, `NonEmptyList[T].from_list(values^)` returns an `Optional` that is empty
-for an empty List, and `NonEmptyList[T](values=values^)` raises `Error`.
-Nothing removes elements. In exchange, `first()` returns a reference rather
-than an `Optional`, and `len` is at least one.
+`NonEmptyList[T]` closes that loophole at the type level. Every constructor
+requires a first element (`NonEmptyList(first)` or `NonEmptyList(first, rest)`).
+To convert an ordinary `List`, `NonEmptyList[T].from_list(values^)` returns an
+`Optional` (`None` if empty) and `NonEmptyList[T](values=values^)` raises
+`Error` on empty input. Because nothing can remove all elements, `first()`
+returns a direct reference instead of an `Optional` and `len` is always at
+least `1`.
 
-`NonEmptyListSemigroup[E]` concatenates two non-empty lists in order, moving
-every element. It is a semigroup and not a monoid: a monoid needs an identity,
-and an empty `NonEmptyList` does not exist. Because validation needs only a
-semigroup, the two fit together. The `par_` methods infer a policy only for
-List errors, so you pass this one explicitly:
+`NonEmptyListSemigroup[E]` concatenates two non-empty lists in order by moving
+their elements. It's a semigroup, not a monoid (there's no empty
+`NonEmptyList`), which fits validation cleanly. Since `accumulate_errors()` and
+`par_*` only infer `ListMonoid` automatically, pass `NonEmptyListSemigroup`
+explicitly:
 
 <!-- example: docs/examples/non_empty_validation.mojo -->
 
-`positive` returns `Err(NonEmptyList(message))`, a singleton. With
-`accumulate_errors[Errors]().map_n`, both -1 and -2 fail, so `show_errors` receives two
-messages. It consumes the collection with `for error in errors^`, moving each
-message out. NonEmptyList iteration consumes the collection.
+Here `positive` returns `Err(NonEmptyList(message))`. With
+`accumulate_errors[Errors]().map_n`, both `-1` and `-2` fail, and `show_errors`
+consumes the list with `for error in errors^` to print both messages.
 
-The traversal names both families: first the Applicative the validator
-returns into, `ValidationFamily[Errors]`, then the source,
-`NonEmptyListFamily`. Every input is positive, so the result is `Ok` holding
-a `NonEmptyList[Int]`: a successful traversal keeps the non-empty shape, and
-its first element is 2.
-Reductions such as `reduce_non_empty` and `minimum_by_non_empty` use the same
-guarantee to work without a starting value; see
-[non-empty sources](../reference/iteration.md#use-a-non-empty-source-guarantee).
+The traversal names both families—`ValidationFamily[Errors]` as the target and
+`NonEmptyListFamily` as the source. Since every element is positive, you get
+back `Ok(NonEmptyList[Int])`, keeping the non-empty guarantee so `first()`
+returns `2` directly. Reductions like `reduce_non_empty` and
+`minimum_by_non_empty` use the same guarantee to skip an initial seed (see
+[non-empty sources](../reference/iteration.md#use-a-non-empty-source-guarantee)).
 
 ## Keep a value with its warnings
 
-Some inputs can be repaired. A name with surrounding spaces can be trimmed,
-and the caller should still hear about it. `Ior[E, A]`, an inclusive-or, has
-three constructors:
+Sometimes bad input can be cleaned up rather than rejected—say, trimming
+whitespace around a username or clamping an out-of-range age—while still
+recording a warning for the caller. `Ior[E, A]` (inclusive-or) models all three
+outcomes:
 
-| Constructor | Holds | Meaning in this chapter |
+| Constructor | Holds | Meaning here |
 |---|---|---|
-| `Left(E)` | Diagnostics without a value | The input was rejected |
-| `Right(A)` | A value without diagnostics | The input was accepted unchanged |
-| `Both(E, A)` | Diagnostics and a value | The input was accepted with warnings |
+| `Left(E)` | Diagnostics only | Input rejected |
+| `Right(A)` | Value only | Input accepted cleanly |
+| `Both(E, A)` | Diagnostics and value | Input accepted with warnings |
 
-Ior has two families and neither is inferred, so name one for algebra and
-`pipeline` operations:
+Because `Ior` has two distinct families, neither is inferred—name the one you
+want on `pipeline` or algebra calls:
 
-| Family | When a step has no value | When it has a value and diagnostics |
+| Family | On a `Left` (no value) | On `Both` (value + warnings) |
 |---|---|---|
-| `IorFamily[S]` | Skips dependent steps and stops a traversal | Continues and keeps the diagnostics |
-| `IorValidationFamily[S]` | Still evaluates the remaining operands | Keeps a value only if every operand has one |
+| `IorFamily[S]` | Skips dependent steps and stops a traversal | Continues and carries warnings forward |
+| `IorValidationFamily[S]` | Keeps checking remaining operands | Produces a value only if every operand has one |
 
-Both families combine two present diagnostics with `S` and never need an
-empty value, so `NonEmptyListSemigroup` works here as well.
+Both families combine diagnostics with a `Semigroup` `S`, so
+`NonEmptyListSemigroup` plugs straight in here too.
 
 <!-- example: docs/examples/accumulate_warnings.mojo -->
 
-`checked_name` trims its input: `"ana"` gives `Right`, `" ana "` gives `Both`
-with the warning `name trimmed`, and `" "` gives `Left`. `checked_age` lowers
-150 to 120 with a warning and rejects -4. `review` combines the two outcomes
-with `map_n` under `IorValidationFamily`:
+`checked_name` trims whitespace (`"ana"` -> `Right`, `" ana "` -> `Both` with
+`name trimmed`, `" "` -> `Left`). `checked_age` clamps `150` down to `120` with
+a warning and rejects `-4`. Combining both under `IorValidationFamily`:
 
-- `"ana"` and 30 both give `Right`, so `profile` runs once and the result is
+- `"ana"` and `30` both return `Right`, so `profile` runs once and returns
   `Right`: `accepted ana, 30`.
-- `" ana "` and 150 both give `Both`. `profile` receives `"ana"` and 120, and
-  the two warnings are combined in order: two warnings, the first being
-  `name trimmed`.
-- `" ana "` and -4 leave no age. `profile` is not called and the trimmed name
-  is destroyed, but its warning is combined with the age error, so the `Left`
-  holds both.
-- `" "` and -4 are both `Left`, and both errors are reported.
+- `" ana "` and `150` both return `Both`: `profile` gets `"ana"` and `120`, and
+  both warnings accumulate in order (`name trimmed` first).
+- `" ana "` and `-4` have no valid age: `profile` never runs and the trimmed
+  name is dropped, yet the name warning still merges with the age error inside
+  `Left`.
+- `" "` and `-4` are both `Left`, reporting both errors together.
 
-`describe` tests the constructor with `isa`. The `Left` branch consumes the
-outcome with `unwrap` and moves the diagnostics out with `into_payload`. The
-other branches borrow fields through constructor indexing, as in
-`outcome[Both[Notes, Profile]]`; `first()` then borrows the first warning
-without an `Optional` check. You can also match the three constructors
-exhaustively with `fp.match`, as in [chapter 4](matching.md).
+`describe` checks the active branch with `isa`. The `Left` branch unwraps and
+moves the diagnostics out via `into_payload`, while the other branches borrow
+fields with constructor indexing (`outcome[Both[Notes, Profile]]`) and read
+`first()` with no `Optional` check. You can also match all three cases
+exhaustively with `fp.match` (see [chapter 4](matching.md)).
 
 ### Stop at the first rejection or check every input
 
-The two families differ most over a collection:
+The contrast between the two `Ior` families shows up most clearly when
+traversing a collection:
 
 <!-- example: docs/examples/ior_validation.mojo -->
 
-`checked(0)` returns `Both` with the warning `zero accepted`. Mapping it under
-`IorFamily` applies `twice` to 0 and keeps the warning. Traversing `[0, -2, -3]`
-with `IorValidationFamily` visits all three inputs and returns `Left` with
-three diagnostics: the warning and both errors. `IorFamily` stops after the
-first `Left`, at -2, so its `Left` holds the warning and one error, and -3 is
-never checked. When every input has a value, either family returns `Both`
-with the collected warnings, or `Right` if there were none.
+`checked(0)` returns `Both` with `zero accepted`; mapping it under `IorFamily`
+doubles `0` while keeping the warning. Traversing `[0, -2, -3]` under
+`IorValidationFamily` checks all three values and returns `Left` holding all
+three diagnostics (the warning plus both errors). Under `IorFamily`, traversal
+stops at the first `Left` (`-2`), keeping only the warning and the first error
+and never checking `-3`. When every element produces a value, both families
+return `Both` with all collected warnings—or `Right` if there were none.
 
-`IorFamily` also provides `flat_map`: a dependent step runs on `Right` or
-`Both`, and earlier diagnostics come before later ones. `IorValidationFamily`
-is an Applicative only, for the same reason as `ValidationFamily`. A native
-error raised by a check stops either family at once; it never becomes `Left`
-or `Both`. Ior cannot be a traversal source, and it has no error recovery
-such as the `recover` and `or_else` operations from chapter 3. See
+`IorFamily` also implements `flat_map` (running dependent steps on `Right` or
+`Both` and keeping earlier diagnostics before later ones), while
+`IorValidationFamily` is an `Applicative` only for the same reason as
+`ValidationFamily`. Native raised errors stop either family immediately and
+never become `Left` or `Both`. `Ior` can't be a traversal source and doesn't
+implement error recovery like `recover` or `or_else`. See
 [success with warnings](../reference/data.md#success-with-warnings) for the
 full contract.
 
-Next, continue with chapter 11,
-[Programming against capabilities](capabilities.md).
+Next, chapter 11 shows how to write effectful logic once without hardcoding a
+transformer stack in [Programming against capabilities](capabilities.md).

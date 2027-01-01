@@ -1,168 +1,168 @@
 # 9. Reader, State and Writer
 
-Real-world computations often require contextual configuration, mutable state
-transitions, or diagnostic logging alongside primary calculation results. Rather
-than relying on global variables or parameter drilling, the `Reader`, `State`,
-and `Writer` monads reify these cross-cutting concerns as pure, composable values.
-You can sequence them using the algebraic interfaces introduced in [chapter 8](algebra.md).
+Passing configuration structs through six layers of helper functions, threading
+counters by hand, and plumbing log lists everywhere quickly clutters business
+logic. `Reader`, `State`, and `Writer` turn those three patterns into ordinary
+values you can compose with the `map`, `flat_map`, and `pipeline` operations
+from [chapter 8](algebra.md).
 
-| Effect Monad | Propagated Context | Evaluation & Terminal Extraction |
+| Effect | What it threads for you | How you run it |
 |---|---|---|
-| `Reader[R]` | Shared, read-only environment `R` | `.run(environment)` borrows the context and returns the computed payload |
-| `State[S]` | Threaded state `S`, transformed by each step | `.run(state)` consumes the initial state and returns `(payload, final_state)` |
-| `Writer[W]` | Diagnostic log combined via monoid `W` | `.run()` extracts the accumulated `(log, payload)` pair |
+| `Reader[R]` | Shared, read-only configuration `R` | `.run(environment)` borrows `R` and returns the result |
+| `State[S]` | Evolving state `S` passed from step to step | `.run(state)` consumes the initial state and returns `(value, final_state)` |
+| `Writer[W]` | Log accumulated with monoid `W` | `.run()` returns `(log, value)` |
 
-`Reader` and `State` represent deferred computations: assembling stages performs
-no work until `.run(...)` is invoked at the execution boundary. `Writer` evaluates
-eagerly over the default `IdentityFamily`, or mirrors the deferred evaluation of its
-underlying base effect when layered in a transformer stack.
+`Reader` and `State` are lazy recipes: building and chaining steps does no work
+until you call `.run(...)`. `Writer` runs eagerly over the default
+`IdentityFamily`, or inherits deferred execution when stacked on a deferred
+base like `Reader` or `State`.
 
 ## Read configuration with Reader
 
-A Reader computation uses the same environment throughout a run. This example
-prices three items from a configuration containing a unit price and shipping
-charge.
+A `Reader` shares one read-only environment across every step of a run. Below,
+we price three items from a `TutorialPricing` struct holding unit price and
+shipping.
 
 <!-- example: docs/examples/effects_reader.mojo -->
 
-`PricingReader` is an alias for `Reader[TutorialPricing]`.
-`asks[PricingReader](quote)` projects a price directly from the borrowed
-configuration. The configuration only needs `Movable`; neither the projection
-nor Reader's `run` copies it. Use `ask` when the payload should be a copy of
-the whole environment.
+`PricingReader` aliases `Reader[TutorialPricing]`. `asks[PricingReader](quote)`
+borrows the configuration and computes a price directly—the config only needs
+to be `Movable`, because neither `asks` nor `run` copies it. Use `ask` instead
+when you want a copy of the whole environment as your payload.
 
-Building `standard` leaves `calls` at zero. Running it with a unit price of 12
-and shipping of 5 calls `quote` once and returns `12 * 3 + 5 = 41`.
+Building `standard` leaves `calls` at `0`. Running it with unit price `12` and
+shipping `5` calls `quote` once and returns `12 * 3 + 5 = 41`.
 
-`local` runs a computation with a temporary environment. `free_shipping` keeps
-the unit price and changes shipping to zero, so the promotional quote is 36.
-The original configuration still has shipping of 5. The temporary environment
-exists only for that run; `local` rejects a base whose result would keep it.
+Need to override configuration for just one sub-computation? `local` runs a
+computation under a temporary modified environment. Here `free_shipping` sets
+shipping to `0` for a promotional quote of `36`, leaving the original config at
+shipping `5`. The temporary environment lives only for that call—`local`
+rejects computations whose result would hold a borrow to it.
 
 ### Keep captured references alive until the run
 
-`asks` owns its callback value, including the callback's concrete captures.
-Here `quote` captures a reference to `calls`, so both runs finish while that
-counter is alive and stable. Owning a callback does not extend the life of
-anything it borrows. Transfer a callback with owned captures using `^`.
+`asks` owns its callback and any owned captures inside it, while `quote` here
+captures a reference to `calls`—so both runs finish while `calls` is alive and
+unmoved. Owning a callback never extends the lifetime of a borrowed reference
+inside it. Move callbacks with owned captures using `^`.
 
-Native closures passed to `.map`, `flat_map` and `traverse` over deferred
-Reader or State instances are borrowed until execution; plain functions are
-copied. Keep a closure alive and unmoved, or store it by value with `as_unary`; `as_unary(f^)` transfers
-owned captures. Captured references keep their origin restrictions in either
-case. These are caller obligations; the pinned compiler does not reject every
-invalid owner reassignment.
-
-See [ownership and errors](../start/ownership.md) for the shared conventions.
+When you pass a native closure to `.map`, `flat_map`, or `traverse` on a
+deferred `Reader` or `State`, the closure stays borrowed until `run` executes
+(plain functions are copied). Keep the closure alive and unmoved until then, or
+store it by value with `as_unary(f^)`. Any borrowed references captured inside
+still follow normal lifetime rules. Because Mojo 1.3 doesn't flag every invalid
+reassignment of a captured owner, treat this as a strict rule. See
+[Ownership and errors](../start/ownership.md) for the full lifetime rules.
 
 ## Pass an evolving counter through State
 
-State separates the value a step returns from the state passed to the next
-step. Reading a counter to format a ticket need not change that counter;
-allocating the next number does.
+`State` separates what a step *returns* from the state it *passes onward*.
+Formatting a ticket label reads the counter without changing it; issuing the
+next ticket increments it.
 
 <!-- example: docs/examples/effects_state.mojo -->
 
-`inspect[CounterState](ticket)` borrows the current state to format a ticket.
-It returns the payload `"ticket 10"` and moves the unchanged state onward, so
-`run` returns `("ticket 10", 10)`. This projection also works for move-only
-state. Use `get` when the payload should be a copy of the whole state.
+`inspect[CounterState](ticket)` borrows the current state to build `"ticket 10"`
+and passes the state onward untouched, so `run(10)` returns `("ticket 10", 10)`.
+Because `inspect` borrows, it works on move-only state too; use `get` when you
+want a copy of the whole state.
 
-`modify(increment)` changes the state and returns `None`.
-`.product_r(get[CounterState]())` combines that transition with a state read
-and keeps the read's payload. Both recipes exist before combination, but their
-execution remains deferred until `.run(10)`, which returns `(11, 11)`.
-Use `.followed_by(factory)` when constructing the next recipe must also wait.
+`modify(increment)` updates the state and returns `None`. Chaining
+`.product_r(get[CounterState]())` runs the update and then reads the new state.
+Both recipes are constructed up front, yet nothing runs until `.run(10)`, which
+returns `(11, 11)`. (Use `.followed_by(factory)` if building the second recipe
+should also wait until execution.)
 
-`put(0)` replaces the state. Sequencing another `get` after it returns `(0, 0)`.
-Each call to `run` in this example starts a separate computation from state 10;
-there is no global counter. To continue from a previous run, pass its final
-state as the next run's initial state.
+`put(0)` overwrites the state, so following it with `get` returns `(0, 0)`.
+Notice that each `run` starts fresh from its initial state—there's no hidden
+global counter. To continue where one run left off, pass its returned final
+state into the next run.
 
-State's `run` consumes both the computation and the initial state. An `Int`
-can be copied implicitly; move a state with owned resources using `^`.
-
-When only one output matters, finish with `.run_value(initial_state)` for the
-payload or `.run_state(initial_state)` for the final state. These keep the
-base effect and consume the unused output without copying it. See
-[State execution outputs](../reference/effects.md#choose-a-state-execution-output)
-for a complete example, including Optional state computations.
+`State.run` consumes both the computation and the initial state (`Int` copies
+implicitly; move owned state with `^`). When you only want one half of the
+pair, call `.run_value(initial_state)` for the payload or
+`.run_state(initial_state)` for the final state—both keep the base effect and
+drop the unused half without copying it (see
+[State execution outputs](../reference/effects.md#choose-a-state-execution-output)).
 
 ## Accumulate output with Writer
 
-Writer pairs a payload with output that can be combined. `StringMonoid` uses
-the empty string as its identity and concatenation as its combination, so logs
-are appended in execution order.
+`Writer` pairs each result with a log combined through a `Monoid`. With
+`StringMonoid`, the identity is `""` and combination appends text in execution
+order.
 
 <!-- example: docs/examples/effects_writer.mojo -->
 
-`tell("ready")` records a log with a `None` payload. It does not print anything;
-the example selects the log with `.run_log()` and prints it. Use `.run_value()`
-when only the payload is needed, or `.run()` for both outputs. These keep the
-base effect and move the selected output without copying the other one.
+`tell("ready")` records a log entry with a `None` payload without printing
+anything; `.run_log()` pulls out the log so you can print it (use `.run_value()`
+for just the payload, or `.run()` for `(log, payload)`—all three move what you
+ask for without copying the rest).
 
-`writer` constructs a Writer value from `(log, payload)`. The initial value has
-log `"start; "` and payload 3. `.map(add_fee)` changes the payload to 5,
-and `.tell("fee +2")` appends output, producing log `"start; fee +2"`.
-The callback is an ordinary `Int`-to-`Int` function. Use `flat_map` when the
-next computation itself produces both a payload and a log.
+`writer` builds a `Writer` from `(log, payload)`. Starting with `("start; ", 3)`,
+`.map(add_fee)` updates the payload to `5` and `.tell("fee +2")` appends to
+the log, giving `"start; fee +2"`. Notice `add_fee` is an ordinary `Int -> Int`
+function—you only need `flat_map` when the next step produces both a new
+payload and its own log.
 
-`listen` keeps that log and pairs the payload with a copy of it. `censor` then
-formats the outer log with brackets. The final result is:
+Next, `listen` pairs the payload with a copy of the log so far, and `censor`
+wraps the outer log in brackets, producing:
 
 ```text
 ("[start; fee +2]", (5, "start; fee +2"))
 ```
 
-The log copied by `listen` records the text before `censor` changed the outer
-log. Copying requires a `Copyable` log type. `ListMonoid[T]` is another built-in
-choice when the output should be a list of records rather than text.
+Because `listen` copied the log *before* `censor` ran, the inner copy stays
+unbracketed. Copying requires a `Copyable` log; use `ListMonoid[T]` when you
+want a structured list of events instead of one concatenated string.
 
 ## Combine effects with monad transformers
 
-A monad transformer adds an effect to a base Monad. `StateT[M, S]` adds state
-to `M`; `ResultT[M, E]` adds a stored error. `State[S]` is shorthand for
-`StateT[IdentityFamily, S]`, with analogous definitions for Reader and Writer.
-Use `lift` to embed an existing base computation in a transformer layer.
+A monad transformer layers one effect on top of another `Monad`: `StateT[M, S]`
+adds state to `M`, and `ResultT[M, E]` adds stored errors. Plain `State[S]`,
+`Reader[R]`, and `Writer[W]` are just `StateT`, `ReaderT`, and `WriterT`
+stacked on `IdentityFamily`. Call `lift` to promote a base computation up into
+the transformer layer.
 
-The order of layers determines the shape of the result and what survives a
+Stack order matters—it decides both the return shape and what survives a
 failure:
 
 <!-- example: docs/examples/state_result.mojo -->
 
-Both computations set the state to 15 and then fail with `Err("rejected")`.
-`product_r` sequences the two recipes and keeps the failure's result. StateT
-recipes infer their family; `pipeline[Keep]` explicitly selects the erased
-ResultT layer before combining it with another computation of that layer.
-`ResultT[State[Int], String]` returns `(Err("rejected"), 15)`, so the caller can
-inspect the state reached before failure. Its outer Result is a value inside
-State's computation; run it with `run[State[Int]]`.
+Both computations set the state to `15` and then fail with `Err("rejected")`.
+`product_r` sequences the two steps and keeps the failure (`StateT` recipes
+infer their own family, while `pipeline[Keep]` selects the erased `ResultT`
+layer explicitly):
 
-`StateT[ResultFamily[String], Int]` returns only `Err("rejected")`. A successful
-result would hold `(payload, state)` inside `Ok`, but an error has neither. Run
-this computation with its StateT instance. Neither ordering rolls back external
-mutations performed by callbacks.
+- **`ResultT[State[Int], String]`** puts `Result` *inside* `State` and runs
+  with `run[State[Int]]`, returning `(Err("rejected"), 15)`—so you still see
+  the state reached before failure.
+- **`StateT[ResultFamily[String], Int]`** puts `State` *inside* `Result` and
+  runs with `StateT`, returning just `Err("rejected")`—a success would have
+  held `Ok((payload, state))`, while failure drops the state entirely.
+
+Neither order rolls back external side effects made inside callbacks.
 
 ## Handle errors when a computation runs
 
-A stored `Err` belongs to the Result layer. A native error raised by a callback
-still propagates as an exception with its original type. For Reader and State,
-that happens when `run` executes the callback, not when `map` or `flat_map`
-constructs the computation.
+Stored `Err` values live in your `Result` layer, while native `raises` errors
+still propagate as exceptions with their exact type. For deferred `Reader` and
+`State`, a callback exception fires when `run` executes—not while you're
+building the pipeline with `map` or `flat_map`.
 
-Catch a raising deferred computation inside `try`/`except`; a plain
-`raises` on the enclosing function cannot propagate its error alias. The
-[troubleshooting guide](../guides/troubleshooting.md#symptoms) describes the
-diagnostic. Reusing a computation also requires an explicit copy when its type
-supports one; a consumed computation cannot be run again.
+Catch exceptions from a raising deferred computation with `try`/`except` inside
+the function that runs it—a plain `raises` annotation on an enclosing function
+can't propagate its error alias (see
+[Troubleshooting](../guides/troubleshooting.md#symptoms) for the exact compiler
+message). Because `run` consumes the computation, `.copy()` it first if you
+want to run a copyable recipe more than once.
 
-For other transformer combinations and their result shapes, see
-[fp.effects](../reference/effects.md), and see
-[fp.algebra](../reference/algebra.md) for the shared operations.
+See [fp.effects](../reference/effects.md) for all transformer combinations and
+return shapes, and [fp.algebra](../reference/algebra.md) for shared operations.
 
 ## Where to go next
 
-Next, [Accumulating errors](accumulation.md) collects every independent error
-instead of stopping at the first one. Chapter 11 writes these effects once,
-against capabilities, and chapters 12 to 14 turn to asynchronous programs,
-starting with [Programs with IO](io.md).
+Next, [Accumulating errors](accumulation.md) collects every independent
+validation error at once instead of stopping at the first failure. Chapter 11
+shows how to write effectful code against capabilities instead of fixed stacks,
+and chapters 12–14 move to asynchronous programs starting with
+[Programs with IO](io.md).

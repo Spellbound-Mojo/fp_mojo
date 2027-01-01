@@ -1,367 +1,339 @@
 # 2. Folds and lazy iteration
 
-Lazy iteration provides memory-efficient, on-demand sequence processing. Transformations
-such as `map`, `filter`, and `scan_left` compose without executing callbacks or allocating
-intermediate buffers. Work occurs only when a consumer—such as `fold_left`, `to_list()`,
-or a native `for` loop—pulls elements through the iterator pipeline.
+When you want to filter, transform, or scan a sequence without allocating an
+intermediate `List` after every step, use lazy iteration. `map`, `filter`, and
+`scan_left` on `iterated(...)` do zero work up front—elements flow through one
+at a time only when a terminal like `fold_left`, `to_list()`, or a `for` loop
+pulls them.
 
-Because lazy adapters execute during iteration pulls, their transformation callbacks
-cannot raise native errors. To signal failures without interrupting stream consumption,
-yield a `Result[T, E]` element and handle recovery at the terminal boundary.
+Because lazy adapters run inside iterator pulls, their callbacks can't raise
+native exceptions. When a lazy step can fail, return `Result[T, E]` elements
+and handle errors at the terminal (for example with `collect_results` or
+`traverse`).
 
-Reusable predicates can be defined using `partial(predicate, threshold)` and passed
-by name across multiple filter or prefix operations. The
-[callback guide](../start/ownership.md#reuse-callbacks-by-name) details how to share
-callbacks between eager and lazy operations, or transfer them explicitly with `^`.
+You can also bind reusable predicates once with `partial(predicate, threshold)`
+and pass them by name across multiple filters or prefixes. See
+[Reuse callbacks by name](../start/ownership.md#reuse-callbacks-by-name) for
+sharing callbacks across eager and lazy calls or transferring them with `^`.
 
 ## Chain operations with methods
 
-Start with `iterated(source)`, add transformations and choose how to
-consume the stream. The first chain below keeps `3` and `4`, squares
-them and adds `9 + 16` to get `25`. The fold starts at zero, so an
-empty input would give zero.
+Start a lazy chain with `iterated(source)`, add transformations, and end with a
+terminal. Below, the first chain keeps `3` and `4`, squares them, and sums
+`9 + 16 = 25` (starting from `0`, so empty input yields `0`).
 
 <!-- example: docs/examples/iteration_chaining.mojo -->
 
-The predicate borrows each integer and returns `Bool`. Mojo infers both
-types. The mapper declares `-> Int` because it could produce a different
-type. The fold can omit the types because its accumulator and elements
-are both `Int`.
+The predicate borrows each `Int` and returns `Bool` (both inferred). The mapper
+declares `-> Int` because `map` can change types, while `fold_left` infers its
+types because the accumulator and elements are both `Int`.
 
-The second chain consumes `words`, expands each word into codepoints, and
-collects ten values. It has the same behavior as
-`collect_list(flat_map(words^, codepoints_of))`: each word's codepoint list is
-built only when that word is reached. The helper still materializes an inner
-list. Returning a borrowing codepoint iterator from a temporary owned string
-would require a different ownership contract.
+The second chain consumes `words`, expands each word into its codepoints, and
+collects all ten values—matching `collect_list(flat_map(words^, codepoints_of))`.
+Each word's codepoint list is built only when that word is pulled. (The helper
+still returns an owned inner list; yielding a borrowing codepoint iterator from
+a temporary owned `String` would require a different ownership model.)
 
-`Iter` also offers `.take(n)`, `.drop(n)`, `.enumerate(start=0)`, variadic
-`.zip(...)` and `.chain(...)`. Captured prefix predicates and consuming
-searches are covered in the [iterator reference](../reference/iteration.md#prefixes-indexed-mapping-and-consuming-terminals).
+`Iter` also gives you `.take(n)`, `.drop(n)`, `.enumerate(start=0)`, variadic
+`.zip(...)`, and `.chain(...)`. Prefix predicates and consuming searches are
+covered in the
+[iterator reference](../reference/iteration.md#prefixes-indexed-mapping-and-consuming-terminals).
 
-`Iter` implements native `Iterator` and `IterableOwned`, so `enumerate`
-consumes it directly. The returned standard adapter can pass through
-`iterated(numbered^)` to resume chaining. Native `next`, consuming `for` loops,
-`zip`, `chain` and compatible `std.itertools` adapters work the same way.
-Each standard operation keeps its own type and ownership requirements.
+Because `Iter` implements Mojo's native `Iterator` and `IterableOwned`, you can
+plug it straight into `enumerate`, `for` loops, `next`, `zip`, `chain`, and
+compatible `std.itertools` adapters—and wrap standard adapters right back in
+`iterated(numbered^)` to keep chaining. Each standard operation keeps its own
+type and ownership rules.
 
 Pass `iterated(values^)` to consume a collection, or `iterated(iter(values))`
-to borrow it. Keep borrowed owners alive and unmoved for the duration of the
-chain. Borrowed sources follow the native iterator's element-copy rules;
-wrapping does not make them yield owned move-only elements.
+to borrow it (keeping the owner alive and unmoved until the chain finishes;
+borrowed iterators follow native element-copy rules and can't yield owned
+move-only items).
 
-Every transformation and terminal consumes its receiver. With a named stream,
-write `stream^.map(f)` or `stream^.to_list()`. A partially consumed iterator
-continues at its current position. The wrapper adds no buffering or allocation,
-and lazy methods do not run callbacks until an element is requested.
+Every `Iter` step consumes its receiver, so move named streams with
+`stream^.map(f)` or `stream^.to_list()`. Partially consumed iterators resume
+right where they left off. Wrapping in `Iter` adds no buffer or heap
+allocation, and nothing runs until a value is pulled.
 
-A lazy `.filter_map(project)` infers the present value's type from the
-callback's Optional result. Named partials and shared unary adapters can be
-reused across chains; keep them alive until their iterators finish, or transfer
-them with `project^`. A present Result error is an ordinary output, not a
-failure of iteration.
+A few handy details when chaining:
 
-The method names and callback arguments match the free functions, with the
-source coming from the receiver. Use `stream^.fold_left(initial, step)` when you have a seed.
-`scan_left` still yields the initial snapshot before reading the source.
-Use `stream^.to_list()` to collect a chain or `collect_list(source)` to
-collect a source directly. Both consume the remaining elements in order.
-
-Plain functions, closures, and library callables keep their existing
-constraints. Move a closure with owned state into a lazy method with
-`callback^`. Generic raising terminal wrappers pass the error explicitly,
-as in `stream^.fold_left[E=E](initial^, step)`.
-
-Named unary partials can also be passed directly to `.count_where(predicate)`,
-`.for_each(sink)` and `.collect_fold[M=Monoid](project)`. These terminals finish
-using the callback before returning, so it can be reused immediately. The sink
-returns None; the optional fold skips absent results and combines present ones.
+- `.filter_map(project)` infers the output type from your callback's `Optional`
+  result. Returning `Result.Err` inside `Some` counts as a normal element, not
+  an iteration failure.
+- Named `partial`s and shared unary adapters can be reused across chains—keep
+  them alive while the iterator runs, or transfer them with `project^`.
+- Method names match the free functions in `fp.iteration`, taking the source as
+  the receiver. `scan_left` yields the initial snapshot before pulling any
+  input. Both `stream^.to_list()` and `collect_list(source)` collect all
+  remaining elements in order.
+- Move closures that own state into lazy methods with `callback^`. Generic
+  raising terminal wrappers pass the error explicitly:
+  `stream^.fold_left[E=E](initial^, step)`.
+- Named unary partials also work directly in `.count_where(predicate)`,
+  `.for_each(sink)`, and `.collect_fold[M=Monoid](project)` and stay reusable
+  right after the call returns (`for_each` returns `None`; `collect_fold` skips
+  `None` and combines present values).
 
 ## Build a lazy chain and collect it
 
-This program keeps the positive values of `[-1, 1, 3]`, doubles them and
-records running totals. Captured counters show when each callback runs. A
-second chain filters `Optional` results and expands each remaining value into a
-`List`, and the end of the program shows an order-sensitive fold and an empty
-reduction.
+This example keeps positive values from `[-1, 1, 3]`, doubles them, and tracks
+running totals while captured counters show exactly when each callback fires.
+A second chain filters `Optional`s and expands each match into a `List`, and
+the end contrasts an order-sensitive fold with an empty reduction.
 
 <!-- example: docs/examples/iteration.mojo -->
 
-`filter(values^, positive)` consumes the list as its source. A range such as
-`range(1, 4)` is already an iterator, and `iter(values)` would borrow the list
-instead.
+`filter(values^, positive)` consumes the list; `range(1, 4)` is already an
+iterator, and `iter(values)` borrows without consuming.
 
-Creating `filter`, `map` and `scan_left` pulls nothing, so all three counters
-are still `0` afterwards. `collect_list` then pulls every snapshot:
+Building `filter`, `map`, and `scan_left` pulls nothing—all three counters stay
+at `0`. Then `collect_list` drives the chain:
 
-1. The first snapshot is a copy of the initial `0`, before any input is pulled.
-2. The next pull skips `-1`, doubles `1`, and yields `2`.
-3. The last pull doubles `3` to `6` and yields the total `8`.
+1. First, `scan_left` yields a copy of the initial `0` before pulling any input.
+2. Next, it skips `-1`, doubles `1`, and yields `2`.
+3. Finally, it doubles `3` to `6` and yields `8`.
 
-Collecting makes three predicate calls, two map calls and two scan steps, and
-the first chain prints `0`, `2` and `8`. If a consumer abandons the chain early,
-native cleanup destroys the current adapter state and the rest of the owned
-source; the tail is never evaluated.
+In total, the first chain makes 3 predicate calls, 2 map calls, and 2 scan
+steps, printing `0`, `2`, and `8`. If you stop pulling early and drop the
+iterator, Mojo cleans up the adapter and remaining source without ever running
+callbacks on the tail.
 
-The second chain makes three `odd` calls on `range(1, 4)` and two `pair`
-expansions, and yields `[1, 11, 3, 13]`.
+The second chain runs `odd` three times on `range(1, 4)` and `pair` twice,
+yielding `[1, 11, 3, 13]`.
 
-The final scans reuse `step = partial(weighted, 2)` with different initial
-totals, producing `[0, 2, 6, 12]` and `[10, 12, 16]`. Passing `step^` transfers
-the callback to the empty scan, which yields just its initial snapshot `[5]`.
-The same reuse works with shared binary compositions and binary `flip` wrappers.
+The final scans reuse `step = partial(weighted, 2)` across different seeds to
+produce `[0, 2, 6, 12]` and `[10, 12, 16]`, then move `step^` into an empty
+scan that yields just its initial `[5]`. Shared binary compositions and binary
+`flip` wrappers reuse the same way.
 
-A projection bound with `partial(price, unit_price)` can be reused by name in
-`.sum_by(cost)` and `.max_by(cost)`, as well as eager Pipeline reductions.
-The [reusable projection example](../reference/iteration.md#reuse-projections-in-reductions)
-shows the same callback across these forms.
+Similarly, a projection like `partial(price, unit_price)` works by name in
+`.sum_by(cost)`, `.max_by(cost)`, and eager `Pipeline` reductions (see the
+[reusable projection example](../reference/iteration.md#reuse-projections-in-reductions)).
 
 ## Choose the terminal operation
 
-| Need | Operation | Empty input |
+| What you need | Operation | On empty input |
 |---|---|---|
-| A known initial accumulator | `fold_left` | Returns the initializer |
-| Same input/accumulator type, no initializer | `reduce` | Raises a distinct empty-reduction error |
-| Absence instead of an empty error | `reduce_optional` | Returns native Optional absence |
-| Explicit early termination | `fold_until` | Returns `Continue(initial)` |
+| Known starting accumulator | `fold_left` | Returns the seed |
+| Same input/output type, no seed | `reduce` | Raises an empty-reduction error |
+| Same without raising on empty | `reduce_optional` | Returns `None` |
+| Explicit early stop | `fold_until` | Returns `Continue(initial)` |
 
-`fold_left(range(1, 4), 10, subtract)` computes `((10 - 1) - 2) - 3 = 4`. Folds
-run in order: they do not reassociate operations, assume numeric types, or
-reduce SIMD lanes for you. `reduce_optional(range(0), add)` returns an empty
-`Optional`.
+`fold_left(range(1, 4), 10, subtract)` evaluates `((10 - 1) - 2) - 3 = 4`.
+Folds always run strictly left to right—they never reassociate operations,
+assume numeric types, or collapse SIMD lanes. `reduce_optional(range(0), add)`
+returns `None`.
 
-A stateful library callback can be passed directly: the example's
-`.fold_left(0, IncreasingWeight(1))` returns `14` without a separate callback
-adapter. A moved or temporary step is owned by the fold and uses its mutable
-receiver when available. Named shared callbacks remain borrowed and reusable.
-The same ownership choice works with `reduce_optional`, `reduce`, and
-`fold_until`; callbacks that can only be consumed once cannot serve a fold.
+Stateful library callbacks plug straight in: `.fold_left(0, IncreasingWeight(1))`
+returns `14` with no adapter needed. Moving or passing a temporary step gives
+the fold ownership so it can call a mutable receiver; named shared callbacks
+stay borrowed and reusable. `reduce_optional`, `reduce`, and `fold_until` work
+the same way (one-shot callbacks aren't accepted since folds run repeatedly).
 
-`find`, `any` and `all` stop at the first result that decides the answer.
-`fold_until` stops on `Break`, with no extra pull from the source. Lazy
-`flatten` handles empty inner iterators, and exhausts an inner source before it
-pulls the next outer value.
+`find`, `any`, and `all` stop as soon as the answer is known, and `fold_until`
+stops on `Break` without pulling another element. Lazy `flatten` skips empty
+inner iterators and drains each inner iterator before pulling the next outer
+item.
 
 ## Get several answers from one stream
 
-Pass several consumers to `fold` to receive a flat tuple of answers.
-The first example reads four integers once and returns their sum,
-count and bounds. Use `&` when you want to treat two consumers as
-one, for example to filter both together. A pair passed as a single
-argument stays a pair in the result.
+Pass multiple consumers to `fold` to compute several answers in a single pass,
+returned as a flat tuple. Below, the first example reads four integers once and
+returns their sum, count, and min/max bounds. Combine two consumers with `&`
+when you want to treat them as one unit (for example, to filter both together);
+a pair passed as one argument stays nested as a pair in the result.
 
 <!-- example: docs/examples/composable_folds.mojo -->
 
-The second example stops testing for negative numbers at -4. The even
-test continues until 5, where it fails. Both consumers are done, so
-the stream never pulls 8. At each step, the left consumer runs first.
-An error skips all later work, including the other consumer's unfinished
-steps. `fold(source, consumer)` is the equivalent free function.
+In the second example, the negative check stops at `-4` and the even check
+stops at `5`; once both consumers are done, `8` is never pulled. On each item,
+the left consumer runs before the right, and any error aborts the whole fold
+immediately. `fold(source, consumer)` is the free-function equivalent.
 
-The orders example computes two answers from move-only records.
-`count[Order]()` sees every order. Its sibling sees only paid orders.
-Read the input transformations from the outside in.
+The orders example computes two answers over move-only records:
+`count[Order]()` counts every order, while its sibling looks only at paid
+orders. Read consumer adapters from the outside in:
 
-1. [`filter(is_paid)`](../reference/iteration.md#Fold.filter) tests the borrowed order.
-2. [`contramap(amount)`](../reference/iteration.md#Fold.contramap) projects an accepted order to an integer.
-   Both `sum()` and `count()` see that same amount.
-3. [`map(summarize)`](../reference/iteration.md#Fold.map) converts the finished pair to a string once.
-   If no orders qualify it receives `(0, 0)`.
+1. [`filter(is_paid)`](../reference/iteration.md#Fold.filter) borrows each order to test it.
+2. [`contramap(amount)`](../reference/iteration.md#Fold.contramap) extracts the amount once and shares it with both `sum()` and `count()`.
+3. [`map(summarize)`](../reference/iteration.md#Fold.map) turns the finished `(sum, count)` pair into a `String` once (receiving `(0, 0)` if no orders matched).
 
-For a standalone consumer, give a lambda its parameter and return
-types. For example, `sum().filter(lambda (x: Int) -> Bool: x > 1)`
-borrows each value. A final mapper such as
-`.map(lambda (var n: Int) -> Int: 2 * n)` takes the owned answer.
-Mojo 1.3 needs these annotations here even when it can infer a
-predicate in an iterator chain.
+On standalone consumers, annotate lambda parameter and return types explicitly—
+Mojo 1.3 needs them here even when iterator chains can infer them. For example,
+`sum().filter(lambda (x: Int) -> Bool: x > 1)` borrows each value, while a final
+`.map(lambda (var n: Int) -> Int: 2 * n)` consumes the finished answer.
 
-A filter on the iterator would restrict **both** branches. Put it on
-the consumer to restrict just one. Keep a shared projection outside
-the pair to run it once. Putting it on each side requests two calls
-while both are live. A failed test, projection or finish propagates its
-native error and stops the fold. Combined errors must be identical or
-`Never` on one side.
+Put a `.filter` on the *iterator* when you want to filter every consumer, or on
+a *consumer* when you want to restrict just one branch. Keep shared projections
+outside a pair so they run once per item instead of twice. Any raised error
+propagates and stops the fold immediately; combined consumers must share one
+error type (or be `Never` on one side).
 
-Use `pipeline(xs^).fold(consumer^).get()` inside a pipeline.
-`pipeline(table^).values().fold(consumer^)` applies the same consumer
-to dictionary values in insertion order. Dictionary preparation moves
-out all values before the first callback, even for a short search.
+Inside a pipeline, call `pipeline(xs^).fold(consumer^).get()` (or
+`pipeline(table^).values().fold(consumer^)` for dictionary values in insertion
+order—note that `.values()` moves all values out up front even for early-exit
+folds).
 
 ### Limit one answer or route each item
 
-A limit applies where you put it. On the integers 1 through 7,
-`sum().take(2).filter(even)` sums the first two even numbers, 2 and
-4. Moving the limit outside, `sum().filter(even).take(2)`, tests
-only 1 and 2 and returns 2. A nonpositive limit starts and finishes
-the child with no steps.
+Where you place `.take(n)` changes what it counts. On `1..7`:
+
+- `sum().take(2).filter(even)` takes the first two *even* numbers (`2 + 4 = 6`).
+- `sum().filter(even).take(2)` takes the first two *inputs* (`1` and `2`),
+  filters them, and returns `2`.
+
+A nonpositive limit initializes and finishes the inner consumer with zero steps.
 
 Use [`partition(even, sum().take(2), count())`](../reference/iteration.md#partition)
-to compute separate answers for even and odd inputs. Each number
-is classified once. The even sum stops at 6 after seeing 2 and 4,
-while the odd count keeps going and finishes at 4. Neither side
-queues items. To **pull the two streams independently**, use
-`partition(source, predicate, buffer=...)` instead.
+to route items into two separate consumers without buffering: each number is
+classified once, the even sum stops at `6` after `2` and `4`, and the odd count
+continues to `4`. (If you instead need to pull two separate streams at their
+own pace, use `partition(source, predicate, buffer=...)`.)
 
-When a projection can fail to produce a value, use
-[`filter_map`](../reference/iteration.md#Fold.filter_map).
-The halves example skips odd inputs and shares each present result
-between the sum and count. A missing value skips a step. A raised
-error ends the entire fold.
+When a projection might skip an item, use
+[`filter_map`](../reference/iteration.md#Fold.filter_map). The halves example
+skips odd inputs and feeds each present result into both `sum` and `count`;
+`None` skips the step, and a raised error stops the fold.
 
 ### Compute a result per key
 
-[`group_by(remainder, totals)`](../reference/iteration.md#group_by)
-calls `totals()` once for each distinct remainder. For key 1, the
-inputs are 1, 4 and 7. The returned dictionary stores their sum
-12 and count 3. Groups start on first use and finish in first-seen
-order. Empty input creates no groups.
+[`group_by(remainder, totals)`](../reference/iteration.md#group_by) calls your
+zero-argument `totals()` factory once per distinct key so each group owns its
+own state. For key `1`, inputs `1, 4, 7` give `(12, 3)`. Groups initialize on
+first sight and finish in first-seen order; empty input produces an empty
+dictionary.
 
-Pass a zero-argument factory so each group can own its state.
-For instance, a factory returning `sum().take(2)` would sum the
-first two inputs **of each group**. The key function still runs
-on every input because new keys can appear. To limit the entire
-stream, put `.take(n)` on the grouped fold or its source.
+A factory returning `sum().take(2)` sums the first two items *per group* (while
+the key function still checks every input in case a new key arrives). To bound
+the whole stream instead, put `.take(n)` on the grouped fold or its source.
+Because the dictionary keeps one consumer per distinct key, bound or limit
+unbounded key streams. On Mojo 1.3, annotate standalone factory lambdas like
+`lambda () -> type_of(count()): count()`.
 
-The table holds a consumer and its state for each distinct key.
-Use a finite source or apply a limit when keys can grow without
-bound. A standalone factory lambda needs a return type in Mojo 1.3,
-as in `lambda () -> type_of(count()): count()`.
-
-On Mojo 1.3 at O3, a factory that returns a fold with a native
-result mapper can fail to compile. For a named function `inc`,
-import `as_unary` from `fp.callables` and write
-`sum().map(as_unary(inc)).filter(even)` inside the factory.
+One Mojo 1.3 workaround at `-O3`: a factory returning a fold with a native
+result mapper can fail to compile; wrap the named function with `as_unary` from
+`fp.callables`—for example, `sum().map(as_unary(inc)).filter(even)`.
 
 ### Choose a consumer
 
-On an empty stream, both extrema are absent. Each copies only a new
-winner and keeps the earlier value on ties. The zero-argument forms
-above default to `Int`. Use `count[String]()` to count strings or
-`sum[DType.float32, 1]()` for an ordered Float32 sum. A custom monoid
-can participate as `combine_all[M]()` when its value is copyable.
-It consumes a copy for the right operand of each combination.
+Extrema consumers return `None` on empty input, copy only when a new winner
+beats the current one, and keep the earlier item on ties. Zero-argument forms
+default to `Int`; pass types explicitly for others, like `count[String]()` or
+`sum[DType.float32, 1]()`. Any `Copyable` monoid works via `combine_all[M]()`
+(copying each item for the right side of `combine`).
 
-For a custom step, start with
-[`accumulating(seed, step)`](../reference/iteration.md#accumulating).
-The last example appends one decimal digit at a time. The step takes
-the previous number with `var` and borrows the digit. The fold returns
-the seed unchanged on empty input and propagates a step error immediately.
-A seed can be move-only. Move a named consumer with `^` when composing
-or running it.
+For custom stateful logic, start with
+[`accumulating(seed, step)`](../reference/iteration.md#accumulating). Above,
+the decimal-digit fold consumes the running total (`var`) and borrows each
+digit, returning `seed` unchanged on empty input and propagating any error
+immediately. `seed` can be move-only; move named consumers with `^` when
+composing or running them.
 
-Implement [`Fold`](../reference/iteration.md#Fold) to supply your own
-consumer. Choose the input and accumulator types, initialize once in
-`start` and return the next accumulator from `step`. Each step borrows
-the item, even for move-only inputs. Use `fold_left` or `fold_until`
-when a step needs to take ownership of the input itself. For independent
-stopping, define a pure `live` test on the accumulator. Override `Out`
-and `finish` to produce a different answer type. Finishing runs once
-on success, including empty input.
+For complete control—like custom early-exit stopping—implement
+[`Fold`](../reference/iteration.md#Fold). Pick your input and accumulator types,
+initialize in `start`, and borrow each element in `step` (use `fold_left` or
+`fold_until` if you need to *consume* elements). Add a pure `live` check when
+you want early stopping, and override `Out` and `finish` when the final answer
+has a different type from the accumulator (`finish` runs once on success, even
+on empty input).
 
 ## Know what snapshots and errors cost
 
-For `n` input values, a fully consumed scan yields `n + 1` snapshots. Each one
-is a copy of the accumulator, made with its native `Copyable` implementation,
-so keeping every snapshot of a growing `List` can cost much more than a
-terminal fold. Only the accumulator needs to be copyable; source elements can
-move.
+For `n` inputs, a complete `scan_left` yields `n + 1` snapshots, copying the
+accumulator each time with its native `Copyable` implementation. Scanning a
+growing `List` costs much more than a terminal `fold_left`. Only the
+accumulator needs to be `Copyable`; elements themselves can move.
 
-Callbacks in lazy adapters cannot raise. To report a failure from inside a lazy
-chain, return `Result` elements and finish with `collect_results`. Terminal
-folds and searches have separate raising overloads, and a callback's error is
-never mistaken for the end of the iterator.
+Lazy adapter callbacks can't raise. To signal errors mid-stream, yield `Result`
+values and finish with `collect_results`. Terminal folds and searches provide
+separate raising overloads, and a callback error is never confused with
+iterator exhaustion.
 
 ## Return adapters from generic functions
 
-Use `MapIterator` and `ScanIterator` in return annotations, and build their
-values with `map` and `scan_left`. The helper's `I` parameter is the native
-iterator type, including any source origin. Keeping the exact callback type
-`F` preserves its captured state and origins when the adapter is returned.
+When returning a lazy iterator from a generic helper, name `MapIterator` or
+`ScanIterator` in the return type and build it with `map` or `scan_left`.
+Keeping the iterator parameter `I` preserves source origins, and keeping the
+exact callback type `F` preserves captured state and origins.
 
 <!-- example: docs/examples/iteration_generic.mojo -->
 
-`mapped` and `scanned` name their element, result and source types, and call
-sites infer them; nothing is discovered at run time. After construction both
-counters are `0`. The first `next` returns the initial snapshot `0` without
-pulling from the source. The next two return `2` and `6`, after two map calls
-and two scan steps. The program then drops the iterator, so the third value is
-never mapped, and the borrowed list is still `[1, 2, 3]`. Keep borrowed sources
-and the owners of captured state alive and unmoved while the iterator is in
-use.
+`mapped` and `scanned` declare their element, result, and source types while
+call sites infer everything at compile time. Neither counter moves on
+construction. The first `next` returns the initial `0` without pulling the
+source; the next two return `2` and `6` (2 map calls, 2 scan steps). Dropping
+the iterator skips the third element completely and leaves the borrowed list at
+`[1, 2, 3]`. Always keep borrowed sources and captured owners alive and unmoved
+while the iterator lives.
 
-On the pinned compiler, keep the `T`/`U` and `A`/`T` callback parameter names
-and the minimal constraints shown here. Separate wrappers compose at a concrete
-call site, but a single generic factory that combines a map and a scan loses
-callback metadata in Mojo, so keep them in separate wrappers (see
+On Mojo 1.3, keep the `T`/`U` and `A`/`T` callback parameter names and minimal
+constraints shown above. Separate generic wrappers compose cleanly at concrete
+call sites, whereas a single generic factory combining `map` and `scan_left`
+loses callback metadata in the compiler—keep them in separate wrappers (see
 [Support and limitations](../guides/status.md)).
 
 ## Return filtering adapters
 
-This generic chain keeps the positive values of `[0, 1, 2, 3, 4, 5]`, turns the
-even ones into `String` labels, and expands each label into two outputs. Each
-helper returns an ordinary lazy adapter with its exact native type and origins.
-The flat-map factory checks the inner iterator's conformance at compile time,
-after type inference; the helpers do not inspect callback metadata.
+This generic chain keeps positive numbers from `[0, 1, 2, 3, 4, 5]`, turns even
+ones into `String` labels, and expands each label into two outputs. Each helper
+returns a standard lazy adapter with exact native types and origins; the
+`flat_map` factory checks the inner iterator's conformance at compile time
+after inference without inspecting callback metadata.
 
 <!-- example: docs/examples/iteration_filtering_generic.mojo -->
 
-Construction calls none of the callbacks. Reading `"2"` and `"2!"` pulls the
-source up to `2`: three predicate calls, two label calls and one expansion.
-Reading `"4"` pulls up to `4` and leaves both the second output `"4!"` and the
-source value `5` unevaluated. Dropping the adapter releases its current inner
-state and remaining owned values without evaluating them, and the borrowed
-source stays available.
+Construction calls zero callbacks. Pulling `"2"` and `"2!"` advances the source
+just through `2` (3 predicate calls, 2 label calls, 1 expansion). Pulling `"4"`
+advances through `4` and leaves both `"4!"` and `5` untouched. Dropping the
+adapter frees its active inner state without evaluating the rest, and the
+borrowed source stays intact.
 
-- `FilterIterator` yields the original value it selected.
-- `FilterMapIterator` skips only absent `Optional` results; a present
-  `Result` holding `Err` is still an output.
-- `FlatMapIterator` keeps the returned inner iterator's origins and ownership
-  until that inner iterator is exhausted or abandoned.
+- `FilterIterator` yields each accepted element untouched.
+- `FilterMapIterator` skips only `None` (a present `Result.Err` is still
+  yielded).
+- `FlatMapIterator` preserves the inner iterator's origins and ownership until
+  it finishes or is dropped.
 
 See [Support and limitations](../guides/status.md) and the
 [Generic wrappers guide](../guides/generic-wrappers.md) for generic forwarding
-guidelines.
+patterns.
 
 ## Generic terminal calls
 
-A terminal wrapper consumes an explicit iterator and borrows the callback. Its
-raising signature names `E`, and each forwarding call passes `[E=E]`;
-accumulator and element types are still inferred. These native signatures keep
-the error type through precompiled imports, with no result cast or callable
-promotion.
+A generic terminal wrapper consumes an iterator, borrows the callback, names
+its error parameter `E`, and forwards `[E=E]` while letting Mojo infer element
+and accumulator types—keeping exact error types across precompiled imports with
+no casts or callable wrappers.
 
 <!-- example: docs/examples/terminal_generic.mojo -->
 
-`forwarded(append, String("entries:"), range(3))` returns `"entries:012"` after
-three calls. Over `[4, -7, 9]`, `append` raises `InvalidEntry(-7)` on the
-second value. That exact error crosses both wrappers, and `9` is never pulled,
-so the call count ends at five. `find(range(3, 8), even)` returns `4`.
+`forwarded(append, String("entries:"), range(3))` builds `"entries:012"` in 3
+calls. On `[4, -7, 9]`, `append` raises `InvalidEntry(-7)` on the second item;
+that exact error crosses both wrappers and `9` is never pulled (5 calls total).
+`find(range(3, 8), even)` returns `4`.
 
-Use the non-raising overload when the callback does not raise. The same
-forwarding rule applies to `reduce_optional`, both `reduce` forms, `fold_until`,
-`find`, `any` and `all`.
+Use the non-raising overload when your callback doesn't raise. The exact same
+`[E=E]` forwarding pattern applies to `reduce_optional`, both `reduce` forms,
+`fold_until`, `find`, `any`, and `all`.
 
 ## Reuse an independent computation
 
-An iterator consumes its source. To repeat the same independent work on
-several lists, start a job with `indexed()` from `fp.arrays`. For example, a job that keeps positive
-readings and adds five can run on today’s readings and again on tomorrow’s.
-Pass the current input when calling `job.run`.
+An iterator consumes its source once. When you want to run the same
+position-independent transform across multiple lists—say, filtering positive
+readings and adding `5` on today's data and again on tomorrow's—build a
+reusable job with `indexed()` from `fp.arrays` and pass each list to `job.run`:
 
 <!-- example: docs/examples/array_job.mojo -->
 
-For a single read, `indexed(xs).map[transform]().at(i)` borrows the
-list and returns an optional result. The static function is the same one
-you would pass to `indexed().map[transform]()`.
+For a quick single-index read, `indexed(xs).map[transform]().at(i)` borrows the
+list and returns an `Optional` using the exact same static function.
 
-Try `job^.count().run(xs)` after reading the values.
-It returns two and skips the addition. A count still
-needs any earlier map that a later predicate depends on. Use the
-[array reference](../reference/arrays.md) to see how to zip lists and
-run supported jobs on NuMax tensors. Keep a stream as an iterator when
-the order of calls or stopping after the first match matters.
+Calling `job^.count().run(xs)` returns `2` and skips adding `5` (counting still
+runs earlier maps only if a later filter depends on them). See the
+[fp.arrays reference](../reference/arrays.md) to zip inputs or run supported
+jobs on NuMax tensors. Stick with `iterated` whenever call order or stopping at
+the first match matters.
 
-Next, keep success and failure as values with
-[Result transformations](results.md). For every operation, see
-[fp.iteration](../reference/iteration.md) and
-[ControlFlow](../reference/data.md#ControlFlow).
+Next, model explicit failures as values in [Results and recovery](results.md).
+For every iterator and fold signature, see [fp.iteration](../reference/iteration.md)
+and [`ControlFlow`](../reference/data.md#ControlFlow).

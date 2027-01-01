@@ -25,7 +25,7 @@ standard output against `docs/examples.json`.
 | `chained_pipeline.mojo` | Ten-stage pipeline mixing plain functions, closures, and `partial`s | [fp.functions](../reference/functions.md#chain-ten-stages-with-pipeline) |
 | `selected_pipeline.mojo` | Select native errors once while keeping stored `Result` errors independent | [fp.functions](../reference/functions.md#inference-for-effect-recipes) |
 | `selected_workflow.mojo` | Checkout with typed handlers for validation and transport errors | [fp.functions](../reference/functions.md#handle-checkout-errors) |
-| `selected_error_mapping.mojo` | Map stored errors while retaining the destination family's policy | [fp.functions](../reference/functions.md#selected-error-mapping-recovery-and-observation) |
+| `selected_error_mapping.mojo` | Map stored errors while keeping the destination family's policy | [fp.functions](../reference/functions.md#selected-error-mapping-recovery-and-observation) |
 | `selected_recovery.mojo` | Recover within a selected family and continue the fluent pipeline | [fp.functions](../reference/functions.md#selected-error-mapping-recovery-and-observation) |
 | `selected_conditional_recovery.mojo` | Recover matching stored errors without leaving the selected family | [fp.functions](../reference/functions.md#selected-error-mapping-recovery-and-observation) |
 | `selected_error_observation.mojo` | Observe selected failures while preserving deferred and accumulating policies | [fp.functions](../reference/functions.md#selected-error-mapping-recovery-and-observation) |

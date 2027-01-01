@@ -7,7 +7,7 @@ Start with how you need to read the data.
 - **`iterated(source)`** pulls a sequence in order. Use it to stop at
   the first match or carry state between elements.
 - **`indexed`** describes independent positions. Use `indexed(xs)` to
-  borrow a list or span now, or `indexed()` to supply inputs later.
+  borrow a list or span now, or `indexed()` to pass inputs later.
 
 Import `pipeline`, `iterated` and `indexed` from `fp`.
 For [NuMax tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors),

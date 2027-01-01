@@ -1,11 +1,11 @@
 # FP Mojo
 
 FP Mojo is a functional programming library and structured asynchronous runtime
-for Mojo. It gives you fluent pipelines, zero-allocation lazy iterators, typed
-`Result` error handling, compile-time exhaustive pattern matching, pure effects
-(`Reader`, `State`, `Writer`), and a pure-Mojo async concurrency runtime with
-cancelable fibers, work-stealing scheduling, and virtual-time testing—all while
-preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
+for Mojo. Build fluent pipelines, zero-allocation lazy iterators, typed `Result`
+workflows, compile-time exhaustive pattern matching, pure effects (`Reader`,
+`State`, `Writer`), and cancelable async fibers with work-stealing scheduling
+and virtual-time tests. Every API keeps Mojo's native ownership (`var`, `ref`,
+`mut`) and exact typed errors intact.
 
 ![Mojo 1.3.0](https://img.shields.io/badge/Mojo-1.3.0-orange)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20x86--64%20%7C%20macOS%20arm64-blue)

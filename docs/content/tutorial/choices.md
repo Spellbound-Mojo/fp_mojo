@@ -1,68 +1,68 @@
 # 5. Algebraic data types stored in place
 
-`Choice[F]` provides stack-allocated, in-place storage for non-recursive algebraic
-sum types. Backed by a native Mojo `Variant`, a `Choice` avoids heap allocation
-and pointer indirections entirely. Constructors are declared using `Cases`—exactly
-as shown in [chapter 4](matching.md)—and matched exhaustively with `fp.match`.
+When your sum type doesn't refer to itself, store it directly on the stack with
+`Choice[F]`. Backed by Mojo's native `Variant`, `Choice` adds zero heap
+allocations and zero pointer chasing. You declare constructors with `Cases`—just
+like in [chapter 4](matching.md)—and match them exhaustively with `fp.match`.
 
-`Choice` shares the exact same pattern-matching syntax as `Node`. The difference
-lies in memory layout: `Node` uses reference counting to support recursive/inductive
-graphs and immutable sharing, whereas `Choice` holds its active constructor inline.
-With a bare `Variant`, `fp.match` passes the whole value to a clause.
-Choose `Choice` to select clauses by their constructor types.
+`Choice` and `Node` share the exact same pattern-matching syntax; the only
+difference is memory layout. `Node` uses reference counting so it can represent
+recursive trees and shared subgraphs, whereas `Choice` stores the active
+constructor inline. (Unlike a bare `Variant`, where `fp.match` hands the whole
+value to a clause, `Choice` dispatches clauses by constructor type.)
 
 ## Store a value in a Choice
 
 <!-- example: docs/examples/foundations.mojo -->
 
-`fold_left(range(1, 6), 0, add)` returns `15` after five calls to `add`.
-`Pair(total, 7)` converts to `Choice[Term]`, and the match calls the `Pair`
-clause, which returns `15 + 7 = 22`. `Capture[InvalidCount]().run(checked)` wraps that answer in
-`Ok`, and `raise_on_err` returns `22` without raising. The program prints
+`fold_left(range(1, 6), 0, add)` returns `15` after 5 calls to `add`.
+`Pair(total, 7)` converts to `Choice[Term]`, and `fp.match` runs the `Pair`
+clause to compute `15 + 7 = 22`. `Capture[InvalidCount]().run(checked)` wraps
+that answer in `Ok`, and `raise_on_err` unwraps `22`, printing
 `fold = 15 ; match = 22 ; callbacks = 5`.
 
-`Term` lists its constructors in `Cases`, and a constructor converts implicitly
-to `Choice[Term]`. Copying a `Choice` copies that constructor, so `Choice` is
-`Copyable` only when every constructor is. It can also store a constructor that
-is only `Movable`; `unwrap[C]()` moves the constructor out again.
+`Term` lists its constructors in `Cases`, and each constructor converts
+implicitly to `Choice[Term]`. Copying a `Choice` copies the active constructor,
+so `Choice` is `Copyable` when every constructor is—and still works for
+move-only constructors (`unwrap[C]()` moves the stored constructor back out).
 
-A match clause borrows the stored constructor without copying it. A clause
-taking the whole `Choice[Term]` acts as a catch-all. For direct inspection, use
-`value.isa[Pair]()`, `value[Pair]` or `value == Pair(15, 7)`.
+Every match clause borrows the active constructor without copying, and a clause
+taking `Choice[Term]` acts as a catch-all. For quick direct checks, you also
+have `value.isa[Pair]()`, `value[Pair]`, and `value == Pair(15, 7)`.
 
-A type with a recursive field cannot be a `Choice`. The compiler reports
-`Choice: field left of Plus is recursive; a value of a recursive data type is a
-Node`. Recursive data is the subject of the [next chapter](recursion.md).
+Try to put a recursive field in a `Choice` and the compiler catches it with:
+`Choice: field left of Plus is recursive; a value of a recursive data type is a Node`.
+The [next chapter](recursion.md) covers recursive `Node` types.
 
 ## Match Result, Optional and ControlFlow
 
 <!-- example: docs/examples/optional.mojo -->
 
-`sum_or_missing` returns `42` for the list `[10, 12, 20]` and `-1` for `None`.
-`describe` returns `"large"` for `Ok(42)`, `"small"` for `Ok(7)` and
+`sum_or_missing` returns `42` for `[10, 12, 20]` and `-1` for `None`.
+`describe` returns `"large"` for `Ok(42)`, `"small"` for `Ok(7)`, and
 `"failed: no data"` for `Err("no data")`.
 
-- **Result** holds `Ok[T]` or `Err[E]` in place, and clauses take those
-  constructors. The guarded clause in `describe` applies only to values above
-  40. The methods `map`, `flat_map`, `fold` and the rest work as before; a match
-  is the form that checks every case and allows guards.
-- **Optional** is the standard type. A clause takes the value's type for a
-  present value and `NoneType` for an absent one, or `Optional[T]` as a
-  catch-all. The match borrows, so the list is still in `subject` afterwards.
-- **ControlFlow**, the result of `fold_until`, is a `Choice` of `Break[B]` and
+- **`Result`** stores `Ok[T]` or `Err[E]` inline, and clauses match those
+  constructors directly (in `describe`, the guarded clause matches values above
+  40). All of `Result`'s methods (`map`, `flat_map`, `fold`) still work; use
+  `fp.match` when you want exhaustiveness checks and guards.
+- **`Optional`** is Mojo's standard `Optional[T]`. Write a clause taking `T`
+  for present values and `NoneType` for `None`, or `Optional[T]` as a catch-all.
+  Matching borrows, so `subject` keeps its list afterward.
+- **`ControlFlow`** (returned by `fold_until`) is a `Choice` of `Break[B]` and
   `Continue[C]`.
 
-Every kind of value can take part in a match of several values:
-`fp.match((result, optional), ...)` covers every combination of `Ok` or `Err`
-with present or absent. The tuple holds its values, so copy a value that is not
-implicitly copyable into it with `.copy()`, or move it with `^`.
+You can mix any of these in multi-value matches too:
+`fp.match((result, optional), ...)` checks every combination of `Ok`/`Err` with
+present/`None`. Copy non-implicitly-copyable values into the tuple with
+`.copy()`, or move them in with `^`.
 
 ## Take a value out
 
-Matching only borrows. To take a value out, use the consuming methods of the
-type: `Result.fold_owned` or `raise_on_err`, `Optional.take()`, or
-`Choice.unwrap`.
+Because `fp.match` borrows, reach for each type's consuming method when you
+need to move the payload out: `Result.fold_owned` or `raise_on_err`,
+`Optional.take()`, or `Choice.unwrap`.
 
-For the API, see [fp.adt](../reference/adt.md), [fp.data](../reference/data.md)
-and [fp.matching](../reference/matching.md). Next, declare
-[recursive data](recursion.md).
+See [fp.adt](../reference/adt.md), [fp.data](../reference/data.md), and
+[fp.matching](../reference/matching.md) for the full API. Next, build recursive
+trees with [inductive data types](recursion.md).

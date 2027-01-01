@@ -98,7 +98,7 @@ pipeline[I](source^).before(shared_ref(factory)).get()
 ```
 
 Use the same `SharedRef[F, o]` in both the contract and the call so deferred
-return types match exactly. For caller-owned mutable state, use
+return types match exactly. For your own mutable callback state, use
 `mut_ref(callback)` instead.
 
 ## Diagnostics tip
