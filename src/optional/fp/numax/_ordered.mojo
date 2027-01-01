@@ -18,7 +18,7 @@ from ._matrix import _Dims, _row_layout, _RowOrder, _RowShape, _RowLayout
 from ._placement import _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
 from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _FoldStorage, _Columns, _Vectors
-from ._binding import _Action, _Writer
+from ._binding import _Action, _Writer, _Resident
 from numax.core import TensorLike
 
 
@@ -168,13 +168,12 @@ def _levels[
 
 @fieldwise_init
 struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, rank: Int = 1](
-    _Action, _Writer where not prefixes and rank == 1 and _NativeScalar[T],
+    _Action, _Resident where not prefixes and rank == 1, _Writer where not prefixes and rank == 1 and _NativeScalar[T],
 ):
     comptime Storage = _Storage[Self.T]
     comptime Prefix = Self.Storage.Output[_RowLayout[Self.rank]]
-    comptime Out = Tuple[Self.Storage.Out, Self.Prefix] if Self.prefixes else (
-        Self.Storage.Out if Self.rank > 1 else Self.T
-    )
+    comptime Stored = Tuple[Self.Storage.Out, Self.Prefix] if Self.prefixes else Self.Storage.Out
+    comptime Out = Self.Stored if Self.prefixes or Self.rank > 1 else Self.T
     var shape: _RowShape
     var allow_empty: Bool
     var dims: _Dims[Self.rank]
@@ -190,6 +189,14 @@ struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reve
         return self.shape.ordered_width(n)
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+        var values = self.resident[gpu, V](ctx, view)
+        comptime if Self.prefixes or Self.rank > 1:
+            return rebind_var[Self.Out](values^)
+        else:
+            comptime Totals = Self.Storage.Output[type_of(_vector_layout(0))]
+            return rebind_var[Self.Out](Self.Storage.first(rebind[Totals](values)))
+
+    def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored:
         var width = self._prepare(len(view))
         var output = Optional[Self.Prefix]()
 
@@ -200,11 +207,9 @@ struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reve
 
         var totals = Self.Storage.allocate(ctx, _vector_layout(self.shape.rows), reduce)
         comptime if Self.prefixes:
-            return rebind_var[Self.Out]((totals^, output.take()))
-        elif Self.rank > 1:
-            return rebind_var[Self.Out](totals^)
+            return rebind_var[Self.Stored]((totals^, output.take()))
         else:
-            return rebind_var[Self.Out](Self.Storage.first(totals))
+            return rebind_var[Self.Stored](totals^)
 
     def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
         self, ctx: _Context, view: V, mut out: O,

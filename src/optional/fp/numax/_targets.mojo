@@ -1,7 +1,7 @@
 """Resolve the same natural result as the host job on borrowed tensor inputs."""
 
 from fp.arrays._plan import ArrayJob, _PairTargets, _Natural, _Node
-from fp.arrays._terminals import Reduction, Prefix, Compact, _GuardRequest, _require_slots
+from fp.arrays._terminals import _flag, Reduction, Prefix, Compact, _GuardRequest, _require_slots
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._sources import _IndexedView
@@ -9,14 +9,15 @@ from fp.callables.protocols import Unary
 from fp.iteration.consumers import Fold
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
+from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
-from ._binding import _run, _Inputs, _Action, _Writer
-from ._placement import _Context, _destination, _domain
+from ._binding import _run, _Inputs, _Action, _Writer, _Resident
+from ._placement import _Context, _destination, _domain, _constant
 from ._matrix import _RowShape
-from ._results import _Storage, _Product, _Columns, _vector_layout
+from ._results import _Buffer, _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count
-from ._read import _dense, _materialize
+from ._read import _each_read, _dense, _materialize
 from layout import TensorLayout
 from ._binding import _tile
 from fp.iteration._evaluation import _Evaluation
@@ -25,7 +26,12 @@ from fp.functions import merge
 
 
 @fieldwise_init
-struct _Length(_Action, Defaultable):
+struct _Length(_Resident, Defaultable):
+    comptime Stored = Dynamic[.int64, 1]
+
+    def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored:
+        return _constant[gpu](ctx, Int64(len(view)))
+
     comptime Out = Int
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Int:
@@ -88,7 +94,12 @@ def _shaped[N: _Node, A: _Dense, *Xs: TensorLike](
 
 
 @fieldwise_init
-struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action, _Writer where compact):
+struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action, _Writer where compact, _Resident where not compact):
+    comptime Stored = Dynamic[.int32, 1]
+
+    def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored:
+        return _count[gpu, True](ctx, view, self.predicate)
+
     comptime Out = Dynamic[_ScalarDType[Self.F.Out], 1] if Self.compact else Int
     var predicate: Self.P
     var projection: Self.F
@@ -190,6 +201,19 @@ def _natural[J: ArrayJob, *Xs: TensorLike](
     return rebind_var[J._Default[Target].Out](_apply[False](job._producer(), rebind[A](action), *inputs))
 
 
+comptime _Retained[J: ArrayJob, *Xs: TensorLike] = downcast[J._Default[_Targets[J._Parent, *Xs]], _Resident]
+
+
+def _resident[J: ArrayJob, *Xs: TensorLike](job: J, *inputs: *Xs) raises -> _Retained[J, *Xs].Stored:
+    comptime A = _Retained[J, *Xs]
+    var action = job._natural[_Targets[J._Parent, *Xs]]()
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm action} -> A.Stored:
+        return rebind[A](action).resident[gpu, V](ctx, view)
+
+    return _run[False](job._producer(), consume, *inputs)
+
+
 def _apply[dense: Bool, N: _Node, A: _Action, *Xs: TensorLike](
     node: N, action: A, *inputs: *Xs,
 ) raises -> A.Out:
@@ -215,3 +239,58 @@ def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
         return rebind[A](action).write[gpu, V, O](ctx, view, out)
 
     return _run[False](job._producer(), consume, *inputs)
+
+
+comptime _OptionalOutput[d: DType] = Tuple[Dynamic[.int32, 1], Dynamic[d, 1]]
+
+
+# Both calculated endpoints and a resident winning index use this
+# single read. In particular, do not project a missing or losing item.
+def _lookup[
+    N: _Node, F: DevicePassable & ImplicitlyCopyable & RegisterPassable & def(Int) -> Int64,
+    *Xs: TensorLike,
+](node: N, position: F, *inputs: *Xs) raises -> _OptionalOutput[_Inputs[*Xs].Result[N]]:
+    comptime d = _Inputs[*Xs].Result[N]
+    comptime Out = _OptionalOutput[d]
+    comptime Storage = _Storage[Tuple[Int32, Scalar[d]]]
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](
+        ctx: _Context, view: V,
+    ) raises {imm position} -> Out:
+        def output[D: _Buffer](var dst: D) raises {imm}:
+            def choose[A: _IndexedView](i: Int, src: A) {var dst, var position}:
+                var at = position(len(src))
+                var present = at >= 0 and at < Int64(len(src))
+                var value = Scalar[d](0)
+                if present:
+                    value = rebind_var[Scalar[d]](src._read(Int(at)))
+                dst.put(i, rebind_var[D.Value]((_flag(present), value)))
+
+            _each_read[gpu](ctx, 1, view, choose)
+            ctx.synchronize()
+
+        return rebind_var[Out](Storage.allocate(ctx, _vector_layout(1), output))
+
+    return _run[False](node, consume, *inputs)
+
+
+def _winner[N: _Node, *Xs: TensorLike](
+    node: N, indices: Dynamic[.int64, 1], *inputs: *Xs,
+) raises -> _OptionalOutput[_Inputs[*Xs].Result[N]]:
+    var index = indices.tile()
+
+    def selected(n: Int) {var index} -> Int64:
+        return index[0]
+
+    return rebind_var[_OptionalOutput[_Inputs[*Xs].Result[N]]](_lookup(node, selected, *inputs))
+
+
+def _presence[empty: Bool, N: _Node, *Xs: TensorLike](
+    node: N, *inputs: *Xs,
+) raises -> Dynamic[.int32, 1]:
+    def consume[gpu: Bool, V: _IndexedView & Copyable](
+        ctx: _Context, view: V,
+    ) raises {} -> Dynamic[.int32, 1]:
+        return _constant[gpu](ctx, _flag((len(view) == 0) == empty))
+
+    return _run[False](node, consume, *inputs)

@@ -7,7 +7,7 @@ from std.sys.defines import is_defined
 from std.sys.info import CompilationTarget, size_of
 from numax.core import TensorLike
 from numax.core.rowwise import RowCoord, reduce_all
-from numax.core.tensor import Static
+from numax.core.tensor import Static, Dynamic, empty_dyn
 from std.builtin.rebind import downcast, rebind_var
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
@@ -223,14 +223,25 @@ def _total_into[
     comptime assert X.dtype == O.dtype
     var ctx = x.context()
     if not x.size():
-        var dst = out.tile()
-
-        def identity[w: Int, alignment: Int = 1](pos: Coord) {var dst}:
-            dst[0] = _identity[op, O.dtype]()
-
-        _each[gpu](ctx, 1, identity)
+        _put_one[gpu](out, _identity[op, O.dtype]())
         return
     reduce_all[monoid=op, gpu=gpu](
         x.tile(), out.tile_as[X.dtype](),
         contribute, x.size(), Optional(ctx)
     )
+
+
+def _put_one[O: TensorLike, //, gpu: Bool](mut out: O, value: Scalar[O.dtype]) raises:
+    var dst = out.tile()
+
+    def put[w: Int, alignment: Int = 1](pos: Coord) {var value, var dst}:
+        dst[0] = value
+
+    _each[gpu](out.context(), 1, put)
+
+
+def _constant[d: DType, //, gpu: Bool](ctx: _Context, value: Scalar[d]) raises -> Dynamic[d, 1]:
+    var result = empty_dyn[d, 1](1, ctx=ctx)
+    _put_one[gpu](result, value)
+    ctx.synchronize()
+    return result^

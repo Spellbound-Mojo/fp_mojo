@@ -134,6 +134,12 @@ trait _Action(_Result):
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out: ...
 
 
+trait _Resident(_Action):
+    comptime Stored: Movable & Deinitable
+
+    def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored: ...
+
+
 trait _Writer(_Action):
     # Return the initialized prefix length. Only compact exposes it.
     def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](

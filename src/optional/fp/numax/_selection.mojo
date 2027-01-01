@@ -8,11 +8,11 @@ from fp.iteration._views import _Reindexed, _map_independent, _Stride
 from fp.iteration._properties import _NativeScalar
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
-from numax.core.tensor import Dynamic
+from numax.core.tensor import Dynamic, empty_dyn
 from numax.core import TensorLike
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
-from ._placement import _Context, _MetalBelow, _total
+from ._placement import _Context, _MetalBelow, _total, _total_into, _constant
 from ._read import _dense, _fill
 from ._results import _Cell
 
@@ -30,9 +30,10 @@ def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     return rebind_var[Dynamic[.int32, 1]](_dense[gpu](ctx, flags))
 
 
-def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
+def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool, resident: Bool = False](
     ctx: _Context, view: V, predicate: P,
-) raises -> Int:
+) raises -> (Dynamic[.int32, 1] if resident else Int):
+    comptime Out = Dynamic[.int32, 1] if resident else Int
     # NuMax 0.5 reduce_all on Metal can return
     # zero at O0, and at O1 from the first two-pass input size onward.
     comptime if _MetalBelow[gpu, 2]:
@@ -44,7 +45,10 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     _check_size(len(view))
     var known = _known_count(view, predicate)
     if known:
-        return known.value()
+        comptime if resident:
+            return rebind_var[Out](_constant[gpu](ctx, Int32(known.value())))
+        else:
+            return rebind_var[Out](known.value())
     var mask = _mask[gpu](ctx, view, predicate)
 
     # count_nonzero would allocate and fill another flag vector on GPU.
@@ -52,7 +56,13 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     def identity[w: Int](flags: SIMD[.int32, w], index: RowCoord[1]) {} -> SIMD[.int32, w]:
         return flags
 
-    return Int(_total[gpu, "sum"](mask, identity))
+    comptime if resident:
+        var out = empty_dyn[.int32, 1](1, ctx=ctx)
+        _total_into[gpu, "sum"](out, mask, identity)
+        ctx.synchronize()
+        return rebind_var[Out](out^)
+    else:
+        return rebind_var[Out](Int(_total[gpu, "sum"](mask, identity)))
 
 
 @fieldwise_init

@@ -22,7 +22,7 @@ Example:
 from std.sys import simd_width_of
 from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
-from ._binding import _Inputs, _run, _Along, _Writer, _resume, _Action
+from ._binding import _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
 from ._results import _Buffer, _Cell, _Fields
 from ._placement import _linear
@@ -31,7 +31,7 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach, _Winner
-from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
+from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _Reshape, _AxisSlice
 from ._segments import _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
@@ -48,7 +48,7 @@ from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
 from numax.core.rowwise import RowCoord
-from numax.core.tensor import Dynamic, empty_like
+from numax.core.tensor import Dynamic, empty_dyn, empty_like
 from numax.core import FloatLike, Tensor, TensorLike, is_row_major, map_kernel
 
 
@@ -620,6 +620,14 @@ struct _Floating[J: _Specializable, op: StaticString](Copyable):
         """Complete a zipped floating reduction and return one host scalar."""
         return self._result(left, right)
 
+    def run_resident[X: TensorLike, *Ys: TensorLike](
+        self, x: X, *others: *Ys,
+    ) raises -> Dynamic[X.dtype, 1] where _VectorInputs[Self.J, X, *Ys]:
+        """Keep a numerical total on the input context with `job.run_resident(x)`."""
+        var result = empty_dyn[X.dtype, 1](1, ctx=x.context())
+        self.producer._reduce[Self.op](result, x, *others)
+        return result^
+
     def _result[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> Scalar[X.dtype]:
         var total = Scalar[X.dtype](0)
         self.producer._reduce[Self.op](total, x, *others)
@@ -1012,6 +1020,12 @@ __extension Plan:
 
 
 __extension _Rows:
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Retained[Self, *Xs].Stored where (
+        conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Resident)
+    ):
+        """Keep a reduction on the input context with `job.run_resident(x)`."""
+        return rebind_var[_Retained[Self, *Xs].Stored](_resident(self, *inputs))
+
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises where (
         conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Writer)
     ):
@@ -1129,6 +1143,12 @@ __extension _SelectedScan:
 
 
 __extension _MaybeTotal(_TensorTerminal):
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _OptionalOutput[_ScalarDType[Self.P.Algebra.Value]]:
+        """Keep presence and total separate with `plan.reduce_optional[M]().run_resident(x)`."""
+        var present = _presence[False](self.total.parent, *inputs)
+        var total = Plan(self.total.parent.copy()).combine_all[Self.P]().run_resident(*inputs)
+        return rebind_var[_OptionalOutput[_ScalarDType[Self.P.Algebra.Value]]]((present^, total^))
+
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O:
@@ -1161,18 +1181,36 @@ __extension _Partition(_TensorTerminal):
 
 
 __extension _Extreme(_TensorTerminal):
+    def _best[resident: Bool, *Xs: TensorLike](
+        self, *inputs: *Xs,
+    ) raises -> (Dynamic[.int64, 1] if resident else Int64):
+        comptime P = _Winner[_ScalarDType[Self.F.Out], Self.largest]
+        var keys = Plan(self.parent.copy()).map(self.key.copy())
+        var best = keys^.map_with_index[P.candidate]().combine_all[P]()
+        comptime if resident:
+            var (indices, _) = rebind_var[_Retained[type_of(best), *Xs].Stored](best.run_resident(*inputs))
+            return rebind_var[Dynamic[.int64, 1]](indices^)
+        else:
+            return rebind_var[Int64](rebind_var[P.Value](best.run(*inputs))[0])
+
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _OptionalOutput[_ScalarDType[Self.F.Arg]]:
+        """Use `plan.min_by(key).run_resident(x)` to keep the first winner on the device."""
+        var pos = self._best[True](*inputs)
+        return rebind_var[_OptionalOutput[_ScalarDType[Self.F.Arg]]](_winner(self.parent, pos, *inputs))
+
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O:
         """Keep the first winning key and read only its original input."""
-        comptime P = _Winner[_ScalarDType[Self.F.Out], Self.largest]
-        var keys = Plan(self.parent.copy()).map(self.key.copy())
-        var best = keys^.map_with_index[P.candidate]().combine_all[P]().run(*inputs)
-        var job = _Pick(Plan(self.parent.copy()), rebind_var[P.Value](best^)[0])
+        var job = _Pick(Plan(self.parent.copy()), self._best[False](*inputs))
         return rebind_var[O](job.run(*inputs))
 
 
 __extension _Empty(_TensorTerminal):
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[.int32, 1]:
+        """Keep the empty flag on the input context with `plan.is_empty().run_resident(x)`."""
+        return _presence[True](self.length._producer(), *inputs)
+
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O:
@@ -1180,6 +1218,13 @@ __extension _Empty(_TensorTerminal):
 
 
 __extension _Endpoint(_TensorTerminal):
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _OptionalOutput[_Inputs[*Xs].Result[Self.N]]:
+        """Use `var (present, value) = plan.first().run_resident(x)` for a resident endpoint."""
+        def position(n: Int) {} -> Int64:
+            return Int64(n - 1 if Self.last else 0)
+
+        return rebind_var[_OptionalOutput[_Inputs[*Xs].Result[Self.N]]](_lookup(self.parent, position, *inputs))
+
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O:
@@ -1187,6 +1232,12 @@ __extension _Endpoint(_TensorTerminal):
 
 
 __extension _Match(_TensorTerminal):
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _OptionalOutput[_ScalarDType[Self.F.Out]]:
+        """Use `plan.find(predicate).run_resident(x)` to project only a winning position."""
+        var pos = rebind_var[Dynamic[.int64, 1]](self._index().run_resident(*inputs))
+        var pick = self._at(0)
+        return rebind_var[_OptionalOutput[_ScalarDType[Self.F.Out]]](_winner(pick.plan._producer(), pos, *inputs))
+
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O:
@@ -1203,6 +1254,10 @@ __extension _Cut(_TensorTerminal):
 
 
 __extension _Truth(_TensorTerminal):
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[.int32, 1]:
+        """Keep the Boolean answer as an Int32 flag with `query.run_resident(x)`."""
+        return rebind_var[Dynamic[.int32, 1]](_resident(self.job, *inputs))
+
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O:
@@ -1222,6 +1277,10 @@ __extension _Forked:
 
 
 __extension _Summing:
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Retained[Self, *Xs].Stored:
+        """Keep the integral sum in one slot with `plan.sum().run_resident(x)`."""
+        return rebind_var[_Retained[Self, *Xs].Stored](_resident(self, *inputs))
+
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
         """Write the exact total to a disjoint one-element tensor and complete."""
         _ = _into(self, output, *inputs)
@@ -1249,6 +1308,10 @@ __extension _Query:
 
 
 __extension _Counting:
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Retained[Self, *Xs].Stored:
+        """Return a completed count with `plan.count().run_resident(x)`."""
+        return rebind_var[_Retained[Self, *Xs].Stored](_resident(self, *inputs))
+
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Int:
         """Count matches without evaluating the final projection.
 
