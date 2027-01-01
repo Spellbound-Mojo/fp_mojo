@@ -327,6 +327,47 @@ struct _MaybeTotal[N: _Node, P: ParallelMonoid]:
         return _when_present(self._length().run(*inputs) != 0, read)
 
 
+# A position is either a validated index in this plan or the missing
+# sentinel. Rebinding a one-element slice delays even a partial projection
+# until its membership has been established.
+@fieldwise_init
+struct _Pick[N: _Node]:
+    var plan: Plan[Self.N]
+    var position: Int64
+
+    def _one(self) -> Plan[_Slice[_Slice[Self.N]]]:
+        return Plan(self.plan._node.copy()).drop(Int(self.position)).take(1)
+
+    def _present(self) -> Bool:
+        return self.position != _LeastPosition.empty()
+
+    def run[*Xs: Sized & Movable & Deinitable](
+        self, *inputs: *Xs,
+    ) raises -> Optional[Scalar[_Arguments[*Xs].Result[Self.N]]]:
+        def read() raises {imm} -> Scalar[_Arguments[*Xs].Result[Self.N]]:
+            var one = self._one().run(*inputs)
+            return rebind_var[Scalar[_Arguments[*Xs].Result[Self.N]]](one[0])
+
+        return _when_present(self._present(), read)
+
+
+@fieldwise_init
+struct _Endpoint[N: _Node, last: Bool]:
+    var parent: Self.N
+
+    def _length(self) -> _Counting[Plan[Self.N]]:
+        return Plan(self.parent.copy()).count()
+
+    def _at(self, n: Int) -> _Pick[Self.N]:
+        var i = (n - 1 if Self.last else 0)
+        return _Pick(Plan(self.parent.copy()), Int64(i) if n else _LeastPosition.empty())
+
+    def run[*Xs: Sized & Movable & Deinitable](
+        self, *inputs: *Xs,
+    ) raises -> Optional[Scalar[_Arguments[*Xs].Result[Self.N]]]:
+        return self._at(self._length().run(*inputs)).run(*inputs)
+
+
 @fieldwise_init
 struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
     var query: _Query[Self.N, Self.P, Self.F]
@@ -334,18 +375,12 @@ struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
     def _index(self) -> _Positions[Self.N, Self.P, True]:
         return _positions[True](self.query.parent, self.query.predicate)
 
-    def _one(self, i: Int64) -> Plan[_Map[_Slice[_Slice[Self.N]], Self.F]]:
-        return Plan(self.query.parent.copy()).drop(Int(i)).take(1).map(self.query.projection.copy())
+    def _at(self, i: Int64) -> _Pick[_Map[Self.N, Self.F]]:
+        return _Pick(Plan(self.query.parent.copy()).map(self.query.projection.copy()), i)
 
     def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
         """Return the first accepted projection, if present."""
-        var i = self._index().run(*inputs)
-
-        def read() raises {imm self, imm inputs, imm i} -> Self.F.Out:
-            var one = self._one(i).run(*inputs)
-            return rebind_var[Self.F.Out](one[0])
-
-        return _when_present(i != _LeastPosition.empty(), read)
+        return rebind_var[Optional[Self.F.Out]](self._at(self._index().run(*inputs)).run(*inputs))
 
 
 @fieldwise_init

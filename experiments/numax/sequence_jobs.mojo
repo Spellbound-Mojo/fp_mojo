@@ -120,7 +120,29 @@ def joining(ctx: DeviceContext.Unknown) raises:
     assert_equal(align.run(empty, empty).size(), 0)
 
 
+def endpoints(ctx: DeviceContext.Unknown) raises:
+    from fp.arrays._jobs import _Endpoint, _Match
+    var xs: List[Int32] = [0, -1, 5, 2, 7]
+    var x = asarray(Span(xs), ctx)
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    var input = indexed()
+    var first = _Endpoint[type_of(input).N, False](input^._take())
+    assert_equal(first.run(x).value(), 0)
+    assert_equal(first.run(xs).value(), 0)
+    assert_true(not first.run(empty))
+    var slice = indexed().slice(1, 5, 2).map[widen]()
+    var last = _Endpoint[type_of(slice).N, True](slice^._take())
+    assert_equal(last.run(x).value(), 4)
+    assert_equal(last.run(Span(xs)).value(), 4)
+    var query = indexed().filter(Above(Int32(0))).map[ratio]().filter(Above(Int32(20)))
+    var found = _Match(query^)
+    assert_equal(found.run(x).value(), 30)
+    assert_equal(found.run(xs).value(), 30)
+    assert_true(not found.run(empty))
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    endpoints(ctx)
     joining(ctx)
     axes(ctx)
     selected(ctx)

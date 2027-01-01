@@ -32,8 +32,8 @@ from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _Dens
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Cut, _MaybeTotal, _when_present, _Following
-from fp.arrays._terminals import _Indicator, _indicator, _Logical, _LeastPosition
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Cut, _MaybeTotal, _when_present, _Following
+from fp.arrays._terminals import _Indicator, _indicator, _Logical
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
@@ -1042,16 +1042,26 @@ __extension _MaybeTotal:
         return _when_present(self._length().run(*inputs) != 0, read)
 
 
+__extension _Pick:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Scalar[_Inputs[*Xs].Result[Self.N]]]:
+        comptime d = _Inputs[*Xs].Result[Self.N]
+
+        def read() raises {imm} -> Scalar[d]:
+            var one = rebind_var[Dynamic[d, 1]](self._one().run(*inputs))
+            return one[0]
+
+        return _when_present(self._present(), read)
+
+
+__extension _Endpoint:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Scalar[_Inputs[*Xs].Result[Self.N]]]:
+        return self._at(self._length().run(*inputs)).run(*inputs)
+
+
 __extension _Match:
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
         """Complete the position reduction and read only the winning projection."""
-        var i = self._index().run(*inputs)
-
-        def read() raises {imm self, imm inputs, imm i} -> Self.F.Out:
-            var one = rebind_var[Dynamic[_ScalarDType[Self.F.Out], 1]](self._one(i).run(*inputs))
-            return rebind_var[Self.F.Out](one[0])
-
-        return _when_present(i != _LeastPosition.empty(), read)
+        return rebind_var[Optional[Self.F.Out]](self._at(self._index().run(*inputs)).run(*inputs))
 
 
 __extension _Cut:
