@@ -13,7 +13,6 @@ from .protocols import CallContract
 from .protocols import Thunk, Unary, Binary, BorrowCallable
 from ._receiver import _MutableBorrow, _SharedUnaryRef, _SharedBorrowRef
 from ._views import _UnaryViewable, _BinaryViewable, _BorrowViewable, _BorrowedView
-from .products import _OptionalCell
 
 
 # Known consumed operands retain their native convention through this projection.
@@ -57,16 +56,15 @@ def _call_native_thunk[R: Movable & Deinitable, E: Movable & Deinitable,
     # --- end native invocation ---
 
 
+@fieldwise_init
 struct _NativeThunk[R: Movable & Deinitable, E: Movable & Deinitable,
                     F: Movable & Deinitable, raising: Bool](Thunk, Copyable where conforms_to(F, Copyable)):
     # Own the exact thin function pointer when a family retains the factory.
     comptime Out = Self.R
     comptime Error = Self.E
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self) raises Self.E -> Self.R:
-        return _call_native_thunk[Self.R, Self.E, Self.F, Self.raising](self._function.value())
+        return _call_native_thunk[Self.R, Self.E, Self.F, Self.raising](self._function)
 
 
 @fieldwise_init
@@ -129,7 +127,6 @@ struct _NativeBinaryRef[A: Movable & Deinitable, B: Movable & Deinitable, R: Mov
         return _call_native_binary[Self.A, Self.B, Self.R, Self.X, Self.F, Self.raising](self.function[], first^, second^)
 
 
-@fieldwise_init
 struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable,
                     E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](
     Binary, _BinaryViewable, Copyable where conforms_to(F, Copyable),
@@ -165,7 +162,7 @@ struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable
     comptime Second = Self.B
     comptime Out = Self.R
     comptime Error = Self.E
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
 
     def __init__(out self, var function: Self.F):
         """Store the native callable without invoking it.
@@ -173,15 +170,15 @@ struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable
         Args:
             function: The native callable, moved into the adapter.
         """
-        self._function = Optional(function^)
+        self._function = function^
 
-    def function(ref self) -> ref[origin_of(self._function)._get_owned_interior["value"]] Self.F:
+    def function(ref self) -> ref[self._function] Self.F:
         """Borrow the stored native callable with the receiver's mutability.
 
         Returns:
             A reference retaining the stored callable's exact type and origins.
         """
-        return self._function.value()
+        return self._function
 
     def into_function(deinit self) -> Self.F:
         """Move the native callable out, consuming the adapter.
@@ -189,7 +186,7 @@ struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable
         Returns:
             The original native callable, without invoking or copying it.
         """
-        return self._function.take()
+        return self._function^
 
     def call(self, var first: Self.A, var second: Self.B) raises Self.E -> Self.R:
         """Call the stored function with two owned arguments.
@@ -204,7 +201,7 @@ struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable
         Raises:
             The native callback's exact error type.
         """
-        return _call_native_binary[Self.A, Self.B, Self.R, Self.E, Self.F, Self.raising](self._function.value(), first^, second^)
+        return _call_native_binary[Self.A, Self.B, Self.R, Self.E, Self.F, Self.raising](self._function, first^, second^)
 
     def __call__(self, var first: Self.A, var second: Self.B) raises Self.E -> Self.R:
         """Call the adapter directly, as `call` does.
@@ -408,7 +405,6 @@ def _call_native[A: Movable & Deinitable, R: Movable & Deinitable, E: Movable & 
     # --- end native invocation ---
 
 
-@fieldwise_init
 struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
                    E: Movable & Deinitable, F: Movable & Deinitable,
                    raising: Bool](Unary, _UnaryViewable, Copyable where conforms_to(F, Copyable),
@@ -441,10 +437,7 @@ struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
         F: The stored function's type.
         raising: Whether the stored function raises.
     """
-    # Mojo 1.2 loses native function witnesses in direct generic fields. The
-    # existing inline cell preserves the exact F, captures and conditional copy
-    # behavior. It is always occupied until into_function consumes it.
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     comptime Arg = Self.A
     comptime Out = Self.R
     comptime Error = Self.E
@@ -455,20 +448,20 @@ struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
         Args:
             function: The native callable, consumed without copying or calling it.
         """
-        self._function = Optional(function^)
+        self._function = function^
 
     comptime _View[o: ImmOrigin] = _SharedUnaryRef[Self, o]
 
     def _unary_view[o: ImmOrigin](ref[o] self) -> Self._View[o]:
         return Self._View[o](Pointer(to=self))
 
-    def function(ref self) -> ref[origin_of(self._function)._get_owned_interior["value"]] Self.F:
+    def function(ref self) -> ref[self._function] Self.F:
         """Borrow the stored native function with the receiver's mutability.
 
         Returns:
             A reference to the exact native callable, retaining its captures.
         """
-        return self._function.value()
+        return self._function
 
     def into_function(deinit self) -> Self.F:
         """Move the stored function out, consuming the callable.
@@ -476,7 +469,7 @@ struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
         Returns:
             The original native callable, moved out without copying or calling it.
         """
-        return self._function.take()
+        return self._function^
 
     def call(self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         """Call the stored function.
@@ -490,7 +483,7 @@ struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
         Raises:
             The function's error, unchanged; nothing when it does not raise.
         """
-        return _call_native[Self.A, Self.R, Self.E, Self.F, Self.raising](self._function.value(), arg^)
+        return _call_native[Self.A, Self.R, Self.E, Self.F, Self.raising](self._function, arg^)
 
     def __call__(self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         """Call the stored function directly, as `call` does.
@@ -896,7 +889,7 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
     comptime Payload = Self.P
     comptime Result = Self.R
     comptime Failure = Self.E
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
 
     def __init__(out self, var function: Self.F):
         """Store the callback without calling or copying it.
@@ -904,20 +897,20 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
         Args:
             function: The native callback, moved into this owner.
         """
-        self._function = Optional(function^)
+        self._function = function^
 
     comptime _BorrowView[o: ImmOrigin] = _SharedBorrowRef[Self, o]
 
     def _borrow_view[o: ImmOrigin](ref[o] self) -> Self._BorrowView[o]:
         return Self._BorrowView[o](Pointer(to=self))
 
-    def function(ref self) -> ref[origin_of(self._function)._get_owned_interior["value"]] Self.F:
+    def function(ref self) -> ref[self._function] Self.F:
         """Borrow the stored native callback with the receiver's mutability.
 
         Returns:
             A reference to the exact native callback, retaining its captures.
         """
-        return self._function.value()
+        return self._function
 
     def into_function(deinit self) -> Self.F:
         """Consume the adapter and recover its native callback and captures.
@@ -925,7 +918,7 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
         Returns:
             The stored callback, moved out without copying or calling it.
         """
-        return self._function.take()
+        return self._function^
 
     def invoke(self, ref payload: Self.P) raises Self.E -> Self.R:
         """Invoke the stored callback while keeping the payload borrowed.
@@ -939,7 +932,7 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
         Raises:
             The callback's exact native error type.
         """
-        return _call_native_borrow[Self.P, Self.R, Self.E, Self.F, Self.raising](self._function.value(), payload)
+        return _call_native_borrow[Self.P, Self.R, Self.E, Self.F, Self.raising](self._function, payload)
 
 
 comptime _NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable,

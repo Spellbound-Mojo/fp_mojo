@@ -4,7 +4,6 @@ from std.builtin.rebind import downcast
 from fp.callables.protocols import BorrowCallable, BorrowCallContract
 from fp.callables.invoke import RepeatableBorrow
 from fp.callables._views import _BorrowViewable
-from fp.callables.products import _OptionalCell
 from ._advance import _Source, _source, _Remaining, _selected_count
 from ._callbacks import _LazyPredicate, _apply_lazy_predicate
 from ._terminal import _Resumable, _resume_next
@@ -17,15 +16,10 @@ struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
     comptime Element = Self.T
     comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     var source: Self.I
     var prefix: Bool
     var done: Bool
-    def __init__(out self, var function: Self.F, var source: Self.I, prefix: Bool, done: Bool):
-        self._function = Optional(function^)
-        self.source = source^
-        self.prefix = prefix
-        self.done = done
 
     def __iter__(var self) -> Self:
         return self^
@@ -35,6 +29,7 @@ struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
         mut self, mut emit: Emit
     ) raises E -> Bool:
         var rejected = False
+        @inline(.always)
         def forward(
             mut function: Self.F, mut prefix: Bool, var value: Self.T
         ) raises E {ref rejected, ref emit} -> Bool:

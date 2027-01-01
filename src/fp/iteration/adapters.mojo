@@ -6,7 +6,6 @@ Standard `chain`, `zip`, `take` and the like stay in `std.iter` and
 `std.itertools`.
 """
 
-from fp.callables.products import _OptionalCell
 from fp.callables._views import _UnaryViewable, _BorrowViewable, _BinaryViewable
 from fp.callables._receiver import _SharedBinaryRef
 from fp.algebra.instances import _OptionalElement
@@ -32,19 +31,16 @@ def _drive_stage[
     T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
     E: AnyType, Forward: def(mut F, var T) raises E -> Bool, resume: Bool, selecting: Bool = False,
 ](
-    mut function: _OptionalCell[F], mut source: I, mut done: Bool, mut forward: Forward
+    mut function: F, mut source: I, mut done: Bool, mut forward: Forward
 ) raises E -> Bool:
     if done:
         return True
-    # Borrow the disjoint fields separately. Capturing the whole adapter
-    # would alias the mutable borrow used to advance its source.
-    ref callback = function.value()
-
-    # Inlining the driver alone can leave one shared closure in the source
-    # loop. Inline this forwarding call so each loop sees its own callbacks.
+    # Capture the fields separately to avoid aliasing the source. Inline each
+    # forwarding closure so a known callback stays visible in the source loop.
+    # An indirect call left in this loop can prevent Metal from linking.
     @inline(.always)
-    def step(var value: T) raises E {ref callback, ref forward} -> Bool:
-        return forward(callback, value^)
+    def step(var value: T) raises E {ref function, ref forward} -> Bool:
+        return forward(function, value^)
     done = _drive_source[T, I, E, type_of(step), resume, selecting](source, step)
     return done
 
@@ -54,10 +50,11 @@ def _drive_stateful_stage[
     T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable, S: Movable & Deinitable,
     E: AnyType, Forward: def(mut F, mut S, var T) raises E -> Bool, resume: Bool, selecting: Bool = False,
 ](
-    mut function: _OptionalCell[F], mut source: I, mut done: Bool, mut state: S, mut forward: Forward
+    mut function: F, mut source: I, mut done: Bool, mut state: S, mut forward: Forward
 ) raises E -> Bool:
     # Split the state from the other fields before capturing it. A closure
     # over self.carry or self.prefix would also borrow the source and callback.
+    @inline(.always)
     def step(mut callback: F, var value: T) raises E {ref state, ref forward} -> Bool:
         return forward(callback, state, value^)
     return _drive_stage[T, I, F, E, type_of(step), resume, selecting](function, source, done, step)
@@ -73,9 +70,6 @@ trait _InlineNext:
     ...
 
 
-# Inline optional cells preserve native callback witnesses on Mojo 1.2. Each
-# adapter initializes its cell once and borrows it mutably for every pull;
-# ordinary native destruction still releases captures exactly once.
 @fieldwise_init
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
@@ -84,14 +78,9 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
 ):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     var source: Self.I
     var done: Bool
-
-    def __init__(out self, var function: Self.F, var source: Self.I, done: Bool):
-        self._function = Optional(function^)
-        self.source = source^
-        self.done = done
 
     def __iter__(var self) -> Self:
         return self^
@@ -105,6 +94,7 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
     def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
+        @inline(.always)
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
             return emit(Self.apply(function, value^))
         return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
@@ -115,7 +105,7 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
         comptime assert Self.I.Element == Self.T, "map: source element type must match T"
         var item = _next_fused(self.source, self.done)
         var value = rebind_var[Self.T](item^)
-        return Self.apply(self._function.value(), value^)
+        return Self.apply(self._function, value^)
 
 def map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitable, //](
     var source: I, function: def(var T) thin -> U
@@ -153,14 +143,9 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
                F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Resumable, _InlineNext, Iterator, IterableOwned, _Remaining):
     comptime Element = Self.T
     comptime IteratorOwnedType = Self
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     var source: Self.I
     var done: Bool
-
-    def __init__(out self, var function: Self.F, var source: Self.I, done: Bool):
-        self._function = Optional(function^)
-        self.source = source^
-        self.done = done
 
     def __iter__(var self) -> Self:
         return self^
@@ -174,6 +159,7 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
     def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
+        @inline(.always)
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
             var accepted = _apply_lazy_predicate[Self.T, Self.F](function, value)
             guard _filter_decision[Self.inverted](accepted) else:
@@ -267,14 +253,9 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
                   I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](_Resumable, Iterator, IterableOwned, _Remaining):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     var source: Self.I
     var done: Bool
-
-    def __init__(out self, var function: Self.F, var source: Self.I, done: Bool):
-        self._function = Optional(function^)
-        self.source = source^
-        self.done = done
 
     def __iter__(var self) -> Self:
         return self^
@@ -288,6 +269,7 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
     def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
+        @inline(.always)
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
             guard case .some(var item) = _apply_lazy_unary[Self.T, Optional[Self.U], Self.F](
                 function, value^
@@ -455,7 +437,7 @@ struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
     comptime Element = Self.Y
     comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     var carry: _Carry[Self.A]
     var source: Self.I
     var started: Bool
@@ -463,7 +445,7 @@ struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
 
     def __init__(out self, var function: Self.F, var initial: Self.A, var source: Self.I,
                  started: Bool, done: Bool):
-        self._function = Optional(function^)
+        self._function = function^
         self.carry = _Carry(initial^)
         self.source = source^
         self.started = started
@@ -491,6 +473,7 @@ struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
                 self.started = True
                 if not emit(rebind_var[Self.Y](self.carry.snapshot())):
                     return False
+        @inline(.always)
         def forward(
             mut function: Self.F, mut carry: _Carry[Self.A], var value: Self.T
         ) raises E {ref emit} -> Bool:

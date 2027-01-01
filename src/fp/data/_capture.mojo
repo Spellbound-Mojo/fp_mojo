@@ -13,8 +13,6 @@ from fp.data._result import Result
 from fp.data._attempt import _attempt_bound, _attempt_once
 from fp._internal.errors import _DefaultErrorAdmits
 
-from fp.callables.products import _OptionalCell
-
 from fp.callables._arguments import _ArgumentsZ, _ArgumentsK, _ArgumentsR, _ArgumentsRK, _ArgumentsM, _ArgumentsMK, _ArgumentsO, _ArgumentsOK, _ArgumentsRR, _ArgumentsRRK, _ArgumentsRM, _ArgumentsRMK, _ArgumentsRO, _ArgumentsROK, _ArgumentsMR, _ArgumentsMRK, _ArgumentsMM, _ArgumentsMMK, _ArgumentsMO, _ArgumentsMOK, _ArgumentsOR, _ArgumentsORK, _ArgumentsOM, _ArgumentsOMK, _ArgumentsOO, _ArgumentsOOK, _ArgumentsRRR, _ArgumentsRRRK, _ArgumentsRRM, _ArgumentsRRMK, _ArgumentsRRO, _ArgumentsRROK, _ArgumentsRMR, _ArgumentsRMRK, _ArgumentsRMM, _ArgumentsRMMK, _ArgumentsRMO, _ArgumentsRMOK, _ArgumentsROR, _ArgumentsRORK, _ArgumentsROM, _ArgumentsROMK, _ArgumentsROO, _ArgumentsROOK, _ArgumentsMRR, _ArgumentsMRRK, _ArgumentsMRM, _ArgumentsMRMK, _ArgumentsMRO, _ArgumentsMROK, _ArgumentsMMR, _ArgumentsMMRK, _ArgumentsMMM, _ArgumentsMMMK, _ArgumentsMMO, _ArgumentsMMOK, _ArgumentsMOR, _ArgumentsMORK, _ArgumentsMOM, _ArgumentsMOMK, _ArgumentsMOO, _ArgumentsMOOK, _ArgumentsORR, _ArgumentsORRK, _ArgumentsORM, _ArgumentsORMK, _ArgumentsORO, _ArgumentsOROK, _ArgumentsOMR, _ArgumentsOMRK, _ArgumentsOMM, _ArgumentsOMMK, _ArgumentsOMO, _ArgumentsOMOK, _ArgumentsOOR, _ArgumentsOORK, _ArgumentsOOM, _ArgumentsOOMK, _ArgumentsOOO, _ArgumentsOOOK, _ArgumentsOOOO, _ArgumentsOOOOO, _ArgumentsOOOOOO, _ArgumentsOOOOOOO, _ArgumentsOOOOOOOO
 
 @fieldwise_init
@@ -7745,12 +7743,12 @@ struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitable,
                 R: Movable & Deinitable, E: Movable & Deinitable,
                 F: Movable & Deinitable, raising: Bool](MutableUnary):
     var _state: Self.S
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     comptime Arg = Self.A
     comptime Out = Result[Self.R, Self.E]
     comptime Error = Never
     def __init__(out self, var function: Self.F, var state: Self.S):
-        self._function = Optional(function^)
+        self._function = function^
         self._state = state^
     def state(ref self) -> ref[self._state] Self.S:
         return self._state
@@ -7758,7 +7756,7 @@ struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitable,
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
         comptime Layout = _ArgumentsMO[Self.S, Self.A, origin_of(self._state)]
-        return _attempt_bound[Self.R, Self.E, Self.raising, Layout]((Pointer(to=self._state), value^), self._function.value())
+        return _attempt_bound[Self.R, Self.E, Self.raising, Layout]((Pointer(to=self._state), value^), self._function)
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)
 

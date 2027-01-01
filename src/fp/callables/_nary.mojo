@@ -7,7 +7,7 @@ which may raise.
 """
 from std.builtin.rebind import downcast, rebind_var
 from .protocols import Unary
-from .products import _call_pair_as, _OptionalCell
+from .products import _call_pair_as
 from .native import _NativeOwnedArg, _call_native, _NativeBinaryRef
 
 @fieldwise_init
@@ -20,17 +20,16 @@ struct _NativeNary1[A0: Movable & Deinitable, R: Movable & Deinitable, X: Movabl
         var (a0,) = arg^
         return _call_native[Self.A0, Self.R, Self.X, Self.F, Self.raising](self.function[], a0^)
 
+@fieldwise_init
 struct _OwnedNativeNary1[A0: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary1[Self.A0, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -42,17 +41,16 @@ struct _NativeNary2[A0: Movable & Deinitable, A1: Movable & Deinitable, R: Movab
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         return _call_pair_as[Self.X](_NativeBinaryRef[Self.A0, Self.A1, Self.R, Self.X, Self.F, Self.raising, Self.o](self.function), arg^)
 
+@fieldwise_init
 struct _OwnedNativeNary2[A0: Movable & Deinitable, A1: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary2[Self.A0, Self.A1, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -89,17 +87,16 @@ struct _NativeNary3[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^)
 
+@fieldwise_init
 struct _OwnedNativeNary3[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1, Self.A2]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary3[Self.A0, Self.A1, Self.A2, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -136,17 +133,16 @@ struct _NativeNary4[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
 
+@fieldwise_init
 struct _OwnedNativeNary4[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1, Self.A2, Self.A3]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary4[Self.A0, Self.A1, Self.A2, Self.A3, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -183,17 +179,16 @@ struct _NativeNary5[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
 
+@fieldwise_init
 struct _OwnedNativeNary5[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary5[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -230,17 +225,16 @@ struct _NativeNary6[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
 
+@fieldwise_init
 struct _OwnedNativeNary6[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.A5]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary6[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.A5, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -277,17 +271,16 @@ struct _NativeNary7[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
 
+@fieldwise_init
 struct _OwnedNativeNary7[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary7[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 
 @fieldwise_init
@@ -324,15 +317,14 @@ struct _NativeNary8[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
 
+@fieldwise_init
 struct _OwnedNativeNary8[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, A7: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary8[Self.A0, Self.A1, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)

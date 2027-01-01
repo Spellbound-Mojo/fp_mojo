@@ -3127,8 +3127,8 @@
     ],
     "function": [
      {
-      "sha256": "54f5d35d118f119a4106d4fb67641027212a4438fad55de624a50284e070c079",
-      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F:"
+      "sha256": "90da4138daa624b265dd23e3296c293ef68c3b31496774665b0d0ce95baefcdf",
+      "signature": "def function(ref self) -> ref[self._function] Self.F:"
      }
     ],
     "into_function": [
@@ -3148,8 +3148,8 @@
    "methods": {
     "function": [
      {
-      "sha256": "54f5d35d118f119a4106d4fb67641027212a4438fad55de624a50284e070c079",
-      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F:"
+      "sha256": "90da4138daa624b265dd23e3296c293ef68c3b31496774665b0d0ce95baefcdf",
+      "signature": "def function(ref self) -> ref[self._function] Self.F:"
      }
     ],
     "into_function": [
@@ -3181,8 +3181,8 @@
     ],
     "function": [
      {
-      "sha256": "54f5d35d118f119a4106d4fb67641027212a4438fad55de624a50284e070c079",
-      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F:"
+      "sha256": "90da4138daa624b265dd23e3296c293ef68c3b31496774665b0d0ce95baefcdf",
+      "signature": "def function(ref self) -> ref[self._function] Self.F:"
      }
     ],
     "into_function": [

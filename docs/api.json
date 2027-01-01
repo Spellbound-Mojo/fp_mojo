@@ -22467,9 +22467,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference retaining the stored callable's exact type and origins.",
-       "type": "ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F"
+       "type": "ref[self._function] Self.F"
       },
-      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F",
+      "signature": "def function(ref self) -> ref[self._function] Self.F",
       "summary": "Borrow the stored native callable with the receiver's mutability."
      }
     ],
@@ -22579,9 +22579,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference to the exact native callback, retaining its captures.",
-       "type": "ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F"
+       "type": "ref[self._function] Self.F"
       },
-      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F",
+      "signature": "def function(ref self) -> ref[self._function] Self.F",
       "summary": "Borrow the stored native callback with the receiver's mutability."
      }
     ],
@@ -22754,9 +22754,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference to the exact native callable, retaining its captures.",
-       "type": "ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F"
+       "type": "ref[self._function] Self.F"
       },
-      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F",
+      "signature": "def function(ref self) -> ref[self._function] Self.F",
       "summary": "Borrow the stored native function with the receiver's mutability."
      }
     ],

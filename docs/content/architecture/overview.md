@@ -199,7 +199,7 @@ scan step violates its contract. Conversely, a filtered count can omit
 the final projection, so a host-only projection is harmless there. If a
 later predicate needs its result, the projection must run on the device.
 
-### Device checks
+### Device checks before changing callback storage
 
 With Mojo 1.3 at `-O3`, all 24 audit cases passed on an NVIDIA T4.
 On an A18 Pro using the [explicit `apple-m2` target](../contributing/development.md#checking-a-gpu-target)
@@ -255,20 +255,22 @@ variable, a direct struct field and a tuple. This isolates a storage
 pattern on the tested configuration. It does not establish a general
 Metal restriction on functions or optionals.
 
-Three paths use the same `callables.products._OptionalCell` alias for
+Three paths used the same `callables.products._OptionalCell` alias for
 native `Optional`, with different lifetime requirements.
 
 | Path | Where the callback lives | What the storage must preserve |
 |---|---|---|
 | `as_unary`, `as_binary`, algebraic `map` and `Pipeline.then` with plain functions | `NativeUnary` or `NativeBinary` in `callables.native` | Borrow the exact function with its original lifetime, or move it out once via `into_function()`. |
-| Lazy `map` and `scan_left` | An inline optional in `iteration.adapters` | Keep the callback and its state alive across pulls. These adapters fill the slot once and borrow it thereafter. |
+| Lazy `map` and `scan_left` | An iterator field in `iteration.adapters` | Keep the callback and its state alive across pulls. Each adapter borrows its callback on every pull. |
 | `flow` and `compose` | A tuple of optional stages built by `callables.products._owned_cells` | A one-shot stage can move out independently. Other stages must still be destroyed correctly on early exit. |
 
-The first two paths introduced this storage to preserve native function
-types on Mojo 1.2. Small checks with direct fields passed on 1.3. Before
-extending that result to the library, check generic callers, captured
-owners, borrows, conditional copying and typed errors. Keep the ability
-to empty individual slots in compositions and paired folds.
+The first two paths now store the native callback directly. The optional
+was a workaround for Mojo 1.2. On 1.3 an ordinary field retains the exact
+callback type and ownership. A borrow through `function()` refers to that
+field, and `into_function()` moves it out of the consumed adapter.
+The iterator driver inlines its forwarding closures so the compiler can
+see the callback through the loop. Without that step, `scan_left` still
+emitted an indirect call after the function-address store disappeared.
 
 For a known pure function, `fp.arrays.stage` already keeps the function
 in a compile-time parameter. Both GPUs passed the checks using that

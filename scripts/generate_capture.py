@@ -342,12 +342,12 @@ state_class = """struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitab
                 R: Movable & Deinitable, E: Movable & Deinitable,
                 F: Movable & Deinitable, raising: Bool](MutableUnary):
     var _state: Self.S
-    var _function: _OptionalCell[Self.F]
+    var _function: Self.F
     comptime Arg = Self.A
     comptime Out = Result[Self.R, Self.E]
     comptime Error = Never
     def __init__(out self, var function: Self.F, var state: Self.S):
-        self._function = Optional(function^)
+        self._function = function^
         self._state = state^
     def state(ref self) -> ref[self._state] Self.S:
         return self._state
@@ -355,7 +355,7 @@ state_class = """struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitab
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
         comptime Layout = _ArgumentsMO[Self.S, Self.A, origin_of(self._state)]
-        return _attempt_bound[Self.R, Self.E, Self.raising, Layout]((Pointer(to=self._state), value^), self._function.value())
+        return _attempt_bound[Self.R, Self.E, Self.raising, Layout]((Pointer(to=self._state), value^), self._function)
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)
 
@@ -389,7 +389,6 @@ for n in range(MAX_OWNED + 1):
     result, expr = construct(shape, False, [name + "^" for name in names_])
     out += [f"    @staticmethod\n    def args{gen}({args}) -> {result}:\n        return {expr}\n\n"]
 out += [state_class]
-out.insert(1, "from fp.callables.products import _OptionalCell\n\n")
 
 
 def source():

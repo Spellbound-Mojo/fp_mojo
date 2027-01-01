@@ -4,7 +4,7 @@ from .protocols import UnaryContract, Unary, MutableUnary, OnceUnary, BorrowCall
 from .invoke import invoke_borrowed, call_once, call_repeated, RepeatableThunk
 from ._receiver import _borrow_once_as, _borrow_repeated_as, _RepeatableBorrow, _MutableBorrow
 from .native import _Borrowing, _call_lazy_borrow
-from .products import _OptionalCell, _call_pair_as
+from .products import _call_pair_as
 
 
 @fieldwise_init
@@ -249,19 +249,18 @@ struct _Observe[T: Movable & Deinitable, C: BorrowCallContract & Movable & Deini
         return _observe_repeated[Self.T, Self.C, Self.paired](arg^, self.function)
 
 
-@fieldwise_init
 struct _ObserveNative[P: AnyType, R: Movable & Deinitable,
                       F: Movable & Deinitable, paired: Bool](MutableUnary):
     # Retain the admitted native signature in storage: a plain F field loses
     # its destruction witness when the callback returns an origin-bound value.
     comptime Native = downcast[Self.F, _Borrowing[Self.P, Self.R]]
-    var function: _OptionalCell[Self.Native]
+    var function: Self.Native
     def __init__(out self, var function: Self.F):
-        self.function = Optional(rebind_var[Self.Native](function^))
+        self.function = rebind_var[Self.Native](function^)
     comptime Arg = downcast[Self.P, Movable & Deinitable]
     comptime Out = Tuple[downcast[Self.P, Movable & Deinitable], Self.R] if Self.paired else downcast[Self.P, Movable & Deinitable]
     def call_mut(mut self, var arg: downcast[Self.P, Movable & Deinitable]) -> Self.Out:
         comptime Fn = downcast[Self.F, _Borrowing[Self.P, Self.R]]
         comptime assert conforms_to(Fn, _Borrowing[Self.P, Self.R])
-        var result = _call_lazy_borrow[Self.P, Self.R, Fn](rebind[Fn](self.function.value()), arg)
+        var result = _call_lazy_borrow[Self.P, Self.R, Fn](self.function, arg)
         return _observed[downcast[Self.P, Movable & Deinitable], Self.R, Self.paired](arg^, result^)

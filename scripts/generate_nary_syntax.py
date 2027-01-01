@@ -51,7 +51,7 @@ which may raise.
 """
 from std.builtin.rebind import downcast, rebind_var
 from .protocols import Unary
-from .products import _call_pair_as, _OptionalCell
+from .products import _call_pair_as
 from .native import _NativeOwnedArg, _call_native, _NativeBinaryRef
 ''']
     for n in range(1,MAX+1):
@@ -89,17 +89,16 @@ struct _NativeNary{n}[{params}, R: {MD}, X: {MD}, F: {MD}, raising: Bool, o: Imm
                     raising="Self.raising", indent="        ", known_owned=True,
                 ))
         out.append(f'''
+@fieldwise_init
 struct _OwnedNativeNary{n}[{params}, R: {MD}, X: {MD}, F: {MD}, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
     # Deferred families retain the pointer value, never a borrow of its local
     # variable. The existing adapter still owns tuple extraction and invocation.
     comptime Arg = Tuple[{own}]
     comptime Out = Self.R
     comptime Error = Self.X
-    var _function: _OptionalCell[Self.F]
-    def __init__(out self, var function: Self.F):
-        self._function = Optional(function^)
+    var _function: Self.F
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        ref function = self._function.value()
+        ref function = self._function
         return _NativeNary{n}[{own}, Self.R, Self.X, Self.F, Self.raising, origin_of(function)](Pointer(to=function)).call(arg^)
 ''')
     return ''.join(out)
