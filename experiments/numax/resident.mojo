@@ -120,6 +120,14 @@ def total() -> type_of(sum[.int32, 1]().take(2)):
     return sum[.int32, 1]().take(2)
 
 
+def first_two() -> type_of(sum[.int64, 1]().take(2)):
+    return sum[.int64, 1]().take(2)
+
+
+def divide(var x: Int32) -> Int64:
+    return 120 // Int64(x)
+
+
 def advance(var carry: Int32, var x: Int32) -> Tuple[Int32, Float32]:
     return (carry + x, Float32(carry))
 
@@ -169,6 +177,17 @@ def rows(ctx: DeviceContext.Unknown) raises:
             rejected = "-O3" in String(e)
         assert_true(rejected)
         return
+    var cells = Static[.int32, 3, 4]([0, 3, 0, 4, 0, -3, 0, 0, 2, 5, 6, 8], ctx)
+    var guarded = indexed().filter(Above(Int32(0))).map[divide]().fold_rows[first_two]()
+    var expected: List[Int64] = [70, 0, 84]
+    assert_equal(guarded.run(cells).to_host(), expected)
+    assert_equal(guarded.run(empty).to_host(), [Int64(0), 0])
+    var sparse = indexed().filter_map[reciprocal]().fold_rows[first_two]()
+    assert_equal(sparse.run(cells).to_host(), expected)
+    var flat = indexed().filter_map[reciprocal]().fold_rows[first_two](3)
+    var xs = cells.to_host()
+    assert_equal(flat.run(xs), expected)
+    assert_equal(flat.run(asarray(Span(xs), ctx)).to_host(), expected)
     assert_equal(fold.run(x).to_host(), [Int32(3), 9])
     assert_equal(fold.run(no_rows).size(), 0)
     assert_equal(fold.run(empty).to_host(), [Int32(0), 0])
@@ -199,7 +218,7 @@ def forks[store: Bool](ctx: DeviceContext.Unknown) raises:
 
 def reciprocal(var x: Int32) -> Optional[Int64]:
     if x > 0:
-        return Optional(120 // Int64(x))
+        return Optional(divide(x))
     return None
 
 

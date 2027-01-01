@@ -157,6 +157,16 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     def _items(deinit self) -> Plan[Self._Items]:
         return Plan(self.parent^).map(Self._read(self.predicate^, self.projection^))
 
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+        deinit self, rows: Int,
+    ) -> _Rows[Self._Items, _FoldRows[C, make_consumer]]:
+        """Fold the matches in each original row, stopping independently.
+
+        Use `indexed().filter(positive).fold_rows[first_two](2)` to give
+        each half its own consumer. Empty rows still call start and finish.
+        """
+        return self^._items().fold_rows[make_consumer](rows)
+
     comptime _Sum = _ExactSum[_Guarded[Self.P, Self.F].Output]
 
     def sum(deinit self) -> _Rows[

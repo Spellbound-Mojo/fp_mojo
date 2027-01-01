@@ -615,6 +615,18 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
 
+__extension _Query:
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+        deinit self,
+    ) -> _MatrixFold[Self._Items, C, make_consumer]:
+        """Feed each matrix row's matches to a fresh consumer without packing them.
+
+        Use `indexed().filter(positive).fold_rows[first_two]().run(x)`.
+        A consumer can stop before the end of its own row. Metal requires `-O3`.
+        """
+        return self^._items().fold_rows[make_consumer]()
+
+
 __extension Plan:
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
         deinit self,

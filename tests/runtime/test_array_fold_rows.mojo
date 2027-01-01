@@ -48,6 +48,8 @@ def main() raises:
     var sparse = indexed().drop(1).map[even]().fold_rows[digits](2)
     assert_equal(sparse.run(values), [Int64(13), 148])
     assert_equal(sparse.run(Span(values)[:1]), [Int64(1), 1])
+    var matches = indexed().drop(1).filter_map[even]().fold_rows[digits](2)
+    assert_equal(matches.run(values), sparse.run(values))
     for n in [0, -1, 4]:
         var rejected = False
         try:
