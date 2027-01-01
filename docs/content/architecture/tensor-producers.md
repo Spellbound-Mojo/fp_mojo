@@ -389,3 +389,13 @@ and adds one at the end. Every split, including an empty side, gives
 1 through 4 gives 1, while restarting the consumer at 3 would give 4.
 A generic `Fold` exposes no merge law and may have private mutable
 state. Keep its ordered execution within each row.
+
+Pairing two full consumers can use the existing `ProductMonoid` when
+both component combinations admit the same adjacent regrouping. The law
+test compares all six splits of `[3, -5, 2, 8, 1]` with an ordinary
+`Int32` sum paired with a native `Int` count. Every split gives `(9, 5)`.
+This verifies the arithmetic in that domain. The product still needs
+storage for both components across parallel groups. Keep paired row
+consumers local and project their answer to a scalar. Deriving a general
+parallel implementation from the presence of `&` would also admit the
+stopping counterexample above.

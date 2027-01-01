@@ -1,7 +1,7 @@
 """Check where a transformed consumer may regroup adjacent partial states."""
 
-from fp.algebra import IntSumMonoid
-from fp.iteration import fold, sum
+from fp.algebra import IntSumMonoid, ProductMonoid, SIMDSumMonoid
+from fp.iteration import count, fold, sum
 from std.testing import assert_equal, assert_true
 
 
@@ -36,3 +36,18 @@ def main() raises:
     var right = fold(range(3, 5), sum().take(1))
     assert_equal(first, 1)
     assert_equal(IntSumMonoid.combine(left, right), 4)
+
+    # The two components use different native accumulator types.
+    comptime Pair = ProductMonoid[SIMDSumMonoid[.int32, 1], IntSumMonoid]
+    var xs: List[Int32] = [3, -5, 2, 8, 1]
+    var expected = fold(xs.copy(), sum[.int32, 1]() & count[Int32]())
+    assert_equal(expected, (Int32(9), 5))
+    for cut in range(len(xs) + 1):
+        var a = Pair.empty()
+        var b = Pair.empty()
+        for i in range(len(xs)):
+            if i < cut:
+                a = Pair.combine(a^, (xs[i], 1))
+            else:
+                b = Pair.combine(b^, (xs[i], 1))
+        assert_equal(Pair.combine(a^, b^), expected)
