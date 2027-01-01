@@ -1,6 +1,9 @@
 """Bind matrix coordinates before borrowing a linear row-major view."""
 
 from numax.core import TensorLike, is_row_major
+from layout import row_major
+from std.utils.coord import Coord
+from ._results import _vector_layout
 from numax.core.rowwise import sum_axis as _sum_axis
 from numax.core.tensor import Dynamic, empty_dyn, ones_dyn
 from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean, variance_axis as _moments
@@ -49,6 +52,18 @@ def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises ->
 
 
 comptime _RowValues[d: DType, matrix: Bool] = Dynamic[d, 2 if matrix else 1]
+
+
+comptime _RowLayout[matrix: Bool] = (
+    type_of(row_major(Coord(Int64(0), Int64(0)))) if matrix else type_of(_vector_layout(0))
+)
+
+
+def _row_layout[matrix: Bool](rows: Int, width: Int) -> _RowLayout[matrix]:
+    comptime if matrix:
+        return rebind_var[_RowLayout[matrix]](row_major(Coord(Int64(rows), Int64(width))))
+    else:
+        return rebind_var[_RowLayout[matrix]](_vector_layout(rows * width))
 
 
 def _row_buffer[d: DType, matrix: Bool](

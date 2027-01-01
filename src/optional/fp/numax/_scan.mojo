@@ -5,14 +5,15 @@ from fp.arrays.terminals import _scan_row
 from fp.callables._scan import _Carry
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike
-from numax.core.tensor import Dynamic, empty_dyn
+from numax.core.tensor import Dynamic
 from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
 from fp.arrays._plan import _Node
 from ._binding import _run
 from ._read import _each_read
-from ._matrix import _row_buffer, _RowShape, _RowValues
-from ._placement import _linear, _Context, _MetalBelow, _on_host, _vector
+from ._matrix import _row_layout, _RowShape, _RowValues
+from ._results import _Buffer, _Column, _allocate_pair, _vector_layout
+from ._placement import _Context, _MetalBelow, _on_host, _vector
 
 
 comptime _Outputs[R: _Seeded, matrix: Bool = False] = Tuple[
@@ -25,7 +26,6 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
 ) raises -> _Outputs[R, matrix]:
     comptime assert R.Carry == Scalar[S.dtype], "seed dtype must match the carry"
     comptime assert _NativeScalar[R.Emission], "tensor scan must emit a native scalar"
-    comptime out_type = _ScalarDType[R.Emission]
     _ = _on_host(seeds, inputs[0])
     _vector(seeds)
 
@@ -42,25 +42,29 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
         comptime if _MetalBelow[gpu, 3]:
             if rows and width:
                 raise Error("nonempty tensor scan on Metal requires -O3")
-        var final = empty_dyn[S.dtype, 1](rows, ctx=ctx)
-        var output = _row_buffer[out_type, matrix](ctx, rows, width)
         var initial = seeds.tile()
-        var dst = _linear(output)
-        var sums = final.tile()
         var extent = Int64(width)
 
-        def emit(target: type_of(dst), i: Int, var value: R.Emission):
-            target[i] = rebind_var[Scalar[out_type]](value^)
+        def output[C: _Buffer, D: _Buffer](var sums: C, var dst: D) raises {imm}:
+            comptime assert C.Value == R.Carry and D.Value == R.Emission
 
-        def scan_row[A: _IndexedView](row: Int, src: A) {var}:
-            var carry = _Carry(rebind_var[R.Carry](initial[row]))
-            _scan_row[R.Reverse, R.Input, R.Emission, R._advance, emit](
-                src, row, Int(extent), carry, dst
+            def emit(target: D, i: Int, var value: R.Emission):
+                target.put(i, rebind_var[D.Value](value^))
+
+            def scan_row[A: _IndexedView](row: Int, src: A) {var}:
+                var carry = _Carry(rebind_var[R.Carry](initial[row]))
+                _scan_row[R.Reverse, R.Input, R.Emission, R._advance, emit](
+                    src, row, Int(extent), carry, dst
+                )
+                sums.put(row, rebind_var[C.Value](carry.take()))
+
+            _each_read[gpu](ctx, rows, view, scan_row)
+            ctx.synchronize()
+
+        return rebind_var[_Outputs[R, matrix]](
+            _allocate_pair[_Column[R.Carry], _Column[R.Emission]](
+                ctx, _vector_layout(rows), _row_layout[matrix](rows, width), output
             )
-            sums[row] = rebind_var[Scalar[S.dtype]](carry.take())
-
-        _each_read[gpu](ctx, rows, view, scan_row)
-        ctx.synchronize()
-        return (rebind_var[Dynamic[_ScalarDType[R.Carry], 1]](final^), output^)
+        )
 
     return _run[matrix](node, consume, *inputs)
