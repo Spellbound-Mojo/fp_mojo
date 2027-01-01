@@ -82,6 +82,18 @@ def check_composition(ctx: DeviceContext.Unknown) raises:
 
 def check(ctx: DeviceContext.Unknown) raises:
     check_composition(ctx)
+    var items: List[Int32] = [2, 3, 4]
+    var known = asarray(Span(items), ctx)
+    var kept = indexed().filter(AtLeast(Int32.min)).map[ratio]()
+    var none = indexed().filter(Above(Int32.max)).map[ratio]()
+    assert_equal(kept.run(known).to_host(), [Int64(60), 40, 30])
+    assert_equal(none.run(known).size(), 0)
+    var sentinel: List[Int64] = [-1, -2, -3, -4]
+    var out = asarray(Span(sentinel), ctx)
+    assert_equal(none.run_into(out, known), 0)
+    assert_equal(out.to_host(), sentinel)
+    assert_equal(kept.run_into(out, known), 3)
+    assert_equal(out.to_host(), [Int64(60), 40, 30, -4])
     for n in [0, 1, 5, 1027, 65535, 65536]:
         var values = List[Int32](length=n, fill=0)
         var expected = List[Int64]()

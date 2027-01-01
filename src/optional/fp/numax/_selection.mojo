@@ -40,6 +40,22 @@ def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     return rebind_var[Dynamic[.int32, 1]](_dense[gpu](ctx, flags))
 
 
+def _known[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](
+    view: V, predicate: P, projection: F,
+) raises -> Optional[Int]:
+    _check_size(len(view))
+    if not len(view):
+        return Optional(0)
+    # The proof is about this view's predicate. A projection can change
+    # the scalar type, but cannot change membership after the last guard.
+    comptime if _FactInteger[V.Element] and _NativeScalar[V.Element]:
+        comptime assert _ValidGuard[P, F]
+        var rule = _guarded(predicate.copy(), projection.copy())
+        return _Membership.for_rule(len(view), rule, _facts(view)).count()
+    else:
+        return None
+
+
 def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool](
     ctx: _Context, view: V, predicate: P, identity_stage: F,
 ) raises -> Int:
@@ -51,15 +67,9 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable,
         comptime if _MetalBelow[gpu, 1]:
             if len(view):
                 raise Error("nonempty guarded count on Metal requires at least -O1")
-    _check_size(len(view))
-    # The logical job has already removed the final projection. The
-    # host's membership proof uses metadata only, even for device views.
-    comptime if _FactInteger[V.Element] and _NativeScalar[V.Element]:
-        comptime assert _ValidGuard[P, F]
-        var rule = _guarded(predicate.copy(), identity_stage.copy())
-        var known = _Membership.for_rule(len(view), rule, _facts(view)).count()
-        if known:
-            return known.value()
+    var known = _known(view, predicate, identity_stage)
+    if known:
+        return known.value()
     var mask = _mask[gpu](ctx, view, predicate)
 
     # count_nonzero would allocate and fill another flag vector on GPU.
