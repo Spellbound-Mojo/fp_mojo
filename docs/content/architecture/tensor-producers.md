@@ -220,3 +220,27 @@ can change the length or combine differently shaped inputs. Equal total
 length alone cannot determine a unique result shape. Keep multidimensional
 numerical unary maps on NuMax and the typed jobs positional until a
 shape rule covers those cases.
+
+### Reusing a scalar and writing two outputs
+
+Pass 313 tested the [storage boundary](#where-a-result-can-stay-on-the-device)
+with two private probes. Both ran on Linux and compiled for the T4.
+
+- A NuMax sum of squares over `[1, 2, 3, 4]` wrote 30 into a caller-owned
+  one-element `Float32` tensor. An ordinary typed map on the same context
+  added one. The only host read returned `[31]`. NuMax owns the temporary
+  partials in its two-pass sum. The destination and all inputs must outlive
+  their use. The map completed before the host read.
+- A single traversal read each position once and wrote `[1, 4, 9, 16]`
+  and `[1, 2, 3, 4]` to separate `Float32` and `Int32` vectors. Both
+  allocations stayed live through completion. The existing destination
+  check can compare each output against every input and the other output
+  before either write.
+
+Keep scalar-returning reductions and the host fork contract unchanged.
+A resident scalar needs an explicit completion rule, including the empty
+identity and the lifetime of any ordered reduction scratch. The host
+`fork[expensive=True]` promises storage for the shared producer. Two stores
+from a single local value prove that separate scalar outputs are possible,
+but they do not exercise that storage policy. Neither probe requires a
+tensor of records or a new device encoding.
