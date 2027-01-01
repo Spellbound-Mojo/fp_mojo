@@ -3,7 +3,7 @@
 from numax.core import TensorLike, is_row_major
 from numax.core.rowwise import sum_axis as _sum_axis
 from numax.core.tensor import Dynamic, empty_dyn, ones_dyn
-from numax.stats.statistics import min as _min, max as _max, prod as _prod
+from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean
 from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
 from fp.callables._static import _ScalarFields
@@ -111,6 +111,8 @@ def _by_axis[op: StaticString, gpu: Bool, axis: Int, X: TensorLike](
         return rebind_var[Dynamic[X.dtype, 1]](_min[axis=axis, gpu=gpu](x))
     elif op == "max":
         return rebind_var[Dynamic[X.dtype, 1]](_max[axis=axis, gpu=gpu](x))
+    elif op == "mean":
+        return rebind_var[Dynamic[X.dtype, 1]](_mean[axis=axis, gpu=gpu](x))
     else:
         comptime assert op == "prod"
         return rebind_var[Dynamic[X.dtype, 1]](_prod[axis=axis, gpu=gpu](x))
@@ -142,6 +144,8 @@ def _statistic[op: StaticString, along: Bool, gpu: Bool, X: TensorLike](
                 return rebind_var[Out](_min[gpu=gpu](x))
             elif op == "max":
                 return rebind_var[Out](_max[gpu=gpu](x))
+            elif op == "mean":
+                return rebind_var[Out](_mean[gpu=gpu](x))
             else:
                 comptime assert op == "prod"
                 if not x.size():

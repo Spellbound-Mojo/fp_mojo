@@ -90,6 +90,14 @@ trait _Specializable(_Fluent, Copyable):
         """Infer the scalar type from a matrix and sum along the requested axis."""
         return _Inferred[Self, "sum", True](self.copy(), axis)
 
+    def mean(self) -> _Inferred[Self, "mean", False]:
+        """Compute a nonempty floating vector's mean using NuMax's Welford reduction."""
+        return _Inferred[Self, "mean", False](self.copy(), 0)
+
+    def mean(self, axis: Int) -> _Inferred[Self, "mean", True]:
+        """Compute a resident mean for each nonempty matrix row (1) or column (0)."""
+        return _Inferred[Self, "mean", True](self.copy(), axis)
+
     def product(self) -> _Inferred[Self, "prod", False]:
         """Infer the numerical producer type and compute its product on a floating vector."""
         return _Inferred[Self, "prod", False](self.copy(), 0)
@@ -638,6 +646,14 @@ struct _FloatingSum[J: _Specializable](Copyable):
 
 
 __extension Plan:
+    def mean(deinit self) -> _Statistic[Self.N, "mean", False]:
+        """Compute a nonempty floating vector's mean using NuMax's Welford reduction."""
+        return _Statistic[Self.N, "mean", False](self^, 0)
+
+    def mean(deinit self, axis: Int) -> _Statistic[Self.N, "mean", True]:
+        """Compute a resident mean for each nonempty matrix row (1) or column (0)."""
+        return _Statistic[Self.N, "mean", True](self^, axis)
+
     def product(deinit self) -> _Statistic[Self.N, "prod", False]:
         """Multiply a floating vector with reassociation. An empty vector gives one."""
         return _Statistic[Self.N, "prod", False](self^, 0)

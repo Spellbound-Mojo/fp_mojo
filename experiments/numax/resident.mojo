@@ -101,10 +101,18 @@ def statistics(ctx: DeviceContext.Unknown) raises:
     except e:
         rejected = "nonempty" in String(e)
     assert_true(rejected)
+    var none = empty_dyn[.float32, 1](0, ctx=ctx)
+    assert_equal(indexed().product().run(none), Float32(1))
+    rejected = False
+    try:
+        _ = indexed().mean().run(none)
+    except e:
+        rejected = "nonempty" in String(e)
+    assert_true(rejected)
     if ctx.api() == "metal" and Int(optimization_level) < 2:
         rejected = False
         try:
-            _ = indexed().product().run(y)
+            _ = indexed().mean(axis=1).run(x)
         except e:
             rejected = "-O2" in String(e)
         assert_true(rejected)
@@ -115,7 +123,12 @@ def statistics(ctx: DeviceContext.Unknown) raises:
     assert_equal(indexed().minimum(axis=0).run(x).to_host(), [Float32(1), 2, 3])
     assert_equal(indexed().maximum(axis=1).run(x).to_host(), [Float32(3), 6])
     assert_equal(indexed().product(axis=1).run(x).to_host(), [Float32(6), 120])
+    assert_equal(indexed().mean(axis=1).run(x).to_host(), [Float32(2), 5])
+    var series = Static[.float32, 4]([1, 3, 5, 7], ctx)
+    assert_equal(indexed().mean().run(series), Float32(4))
     var spread = indexed().map[twice]()
+    assert_equal(spread.mean().run(series), Float32(8))
+    assert_equal(spread.mean(axis=0).run(x).to_host(), [Float32(5), 7, 9])
     assert_equal(spread.minimum().run(y), Float32(-6))
     assert_equal(spread.maximum(axis=0).run(x).to_host(), [Float32(8), 10, 12])
     var products = spread.zip_with[difference](indexed[1]())
