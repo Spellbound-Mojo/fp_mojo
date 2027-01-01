@@ -276,10 +276,29 @@ For a known pure function, `fp.arrays.stage` delegates to the stateless
 unary and binary adapters in `fp.callables._static`. They keep the
 function in a compile-time parameter and implement the ordinary `Unary`
 and `Binary` protocols. Arrays still own scalar binding and range facts.
-Both GPUs passed the checks using that
-form for `map[IdentityFamily]`, lazy `map`, `scan_left`, `Pipeline.then`
-and `flow`. In the two-stage composition, wrapping only the first function
-left a function-address store for the second and Metal still failed.
+
+### When a Metal kernel needs a static stage
+
+For custom kernels on an A18 Pro, use `-O3` with Mojo 1.3, the
+[`apple-m2` target](../contributing/development.md#checking-a-gpu-target)
+and Xcode 27.3. At this level the compiler eliminated the function
+addresses in all six checks below. The same plain functions passed on a
+T4 at `-O3`. At lower levels, Apple's linker crashed in some cases.
+
+| Plain function passed to | `-O0` | `-O1` | `-O2` | `-O3` |
+|---|---|---|---|---|
+| `as_unary`, `as_binary`, `map[IdentityFamily]`, `Pipeline.then` | Link failed | Passed | Passed | Passed |
+| Lazy `map` | Link failed | Link failed | Passed | Passed |
+| Lazy `scan_left` | Link failed | Link failed | Link failed | Passed |
+
+For a known pure function, `stage[add]()` lets you run
+`iterated(range(4)).scan_left(x, stage[add]()).sum()` even at `-O0`.
+All six checks passed at that level with static stages, as did
+`flow(stage[twice](), stage[increment]())`. A separate Mojo control that
+stored a function in an `Optional` still crashed the linker at `-O3`.
+These observations concern kernel-local calls. The
+[NuMax tensor rules](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules)
+cover the separate case of submitting work over a tensor.
 
 ### What to verify next
 
