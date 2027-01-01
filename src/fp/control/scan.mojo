@@ -128,15 +128,30 @@ def _scan_item[X: Movable & Deinitable, no_input: Bool, forward: Bool](
         return xs.pop()
 
 
-# Infer the native result before constraining its tuple shape. Keep the
-# bridge inline so a raising step retains writes to owned captures at O3.
+# Infer the entire native result before constraining its carry/output shape.
+# Mojo 1.2 crashes while inferring a Tuple pack inside a native return type.
+# These bridges preserve that admitted R; the shared driver keeps Tuple[A, Y].
+def _scan_plain[A: Movable & Deinitable, X: Movable & Deinitable,
+                Y: Movable & Deinitable, R: Movable & Deinitable,
+                F: def(var A, var X) -> R](
+    var carry: A, var value: X, function: F
+) -> Tuple[A, Y] where R == Tuple[A, Y]:
+    return rebind_var[Tuple[A, Y]](function(carry^, value^))
+
+
+# At O3 on Mojo 1.3 an out-of-line raising bridge can lose writes to an
+# @always_inline step's owned capture with move-only inputs and outputs.
+# Inline this native invocation only. The scheduler can still call _scan_step.
 @inline(.always)
-def _scan_native[A: Movable & Deinitable, X: Movable & Deinitable,
-                 Y: Movable & Deinitable, R: Movable & Deinitable,
-                 E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](
+def _scan_raising[A: Movable & Deinitable, X: Movable & Deinitable,
+                  Y: Movable & Deinitable, R: Movable & Deinitable,
+                  E: Movable & Deinitable, F: def(var A, var X) raises E -> R](
     var carry: A, var value: X, function: F
 ) raises E -> Tuple[A, Y] where R == Tuple[A, Y]:
-    return rebind_var[Tuple[A, Y]](_call_native_binary[A, X, R, E, F, raising](function, carry^, value^))
+    comptime if E == Never:
+        return rebind_var[Tuple[A, Y]](_call_native_binary[A, X, R, Never, F, True](function, carry^, value^))
+    else:
+        return rebind_var[Tuple[A, Y]](function(carry^, value^))
 
 
 def _scan_step[A: Movable & Deinitable, X: Movable & Deinitable,
@@ -268,7 +283,7 @@ def scan[A: Movable & Deinitable,
         `ScanLengthError` for a negative, missing or different length, before
         any step runs.
     """
-    return _scan[A, X, Y, F, Never, _scan_native[A, X, Y, R, Never, F, False], unroll, static_length](
+    return _scan[A, X, Y, F, Never, _scan_plain[A, X, Y, R, F], unroll, static_length](
         f, init^, xs^, length, reverse)
 
 
@@ -284,7 +299,7 @@ def scan[A: Movable & Deinitable,
     f: F, var init: A, var xs: List[X], *, length: Optional[Int] = None, reverse: Bool = False
 ) raises ScanError[E] -> Tuple[A, List[Y]] where R == Tuple[A, Y]:
     """Scan a `List` with a raising step; its error arrives as `ScanStepError[E]`."""
-    return _scan[A, X, Y, F, E, _scan_native[A, X, Y, R, E, F, True], unroll, static_length](
+    return _scan[A, X, Y, F, E, _scan_raising[A, X, Y, R, E, F], unroll, static_length](
         f, init^, xs^, length, reverse)
 
 
@@ -314,7 +329,7 @@ def scan[A: Movable & Deinitable,
     f: F, var init: A, var xs: I, *, length: Optional[Int] = None, reverse: Bool = False
 ) raises ScanError[Never] -> Tuple[A, List[Y]] where I.Element == X and R == Tuple[A, Y]:
     """Scan a finite iterator, collected into a `List` before the first step."""
-    return _scan[A, X, Y, F, Never, _scan_native[A, X, Y, R, Never, F, False], unroll, static_length](
+    return _scan[A, X, Y, F, Never, _scan_plain[A, X, Y, R, F], unroll, static_length](
         f, init^, _collect_list[X, I](xs^), length, reverse)
 
 
@@ -331,7 +346,7 @@ def scan[A: Movable & Deinitable,
     f: F, var init: A, var xs: I, *, length: Optional[Int] = None, reverse: Bool = False
 ) raises ScanError[E] -> Tuple[A, List[Y]] where I.Element == X and R == Tuple[A, Y]:
     """Scan a finite iterator with a raising step."""
-    return _scan[A, X, Y, F, E, _scan_native[A, X, Y, R, E, F, True], unroll, static_length](
+    return _scan[A, X, Y, F, E, _scan_raising[A, X, Y, R, E, F], unroll, static_length](
         f, init^, _collect_list[X, I](xs^), length, reverse)
 
 
@@ -359,7 +374,7 @@ def scan[A: Movable & Deinitable,
     f: F, var init: A, *, length: Optional[Int] = None, reverse: Bool = False
 ) raises ScanError[Never] -> Tuple[A, List[Y]] where R == Tuple[A, Y]:
     """Scan `length` times with no input; the step receives `Tuple[]`."""
-    return _scan[A, Tuple[], Y, F, Never, _scan_native[A, Tuple[], Y, R, Never, F, False], unroll, static_length, True](
+    return _scan[A, Tuple[], Y, F, Never, _scan_plain[A, Tuple[], Y, R, F], unroll, static_length, True](
         f, init^, List[Tuple[]](), length, reverse)
 
 
@@ -374,7 +389,7 @@ def scan[A: Movable & Deinitable,
     f: F, var init: A, *, length: Optional[Int] = None, reverse: Bool = False
 ) raises ScanError[E] -> Tuple[A, List[Y]] where R == Tuple[A, Y]:
     """Scan `length` times with no input and a raising step."""
-    return _scan[A, Tuple[], Y, F, E, _scan_native[A, Tuple[], Y, R, E, F, True], unroll, static_length, True](
+    return _scan[A, Tuple[], Y, F, E, _scan_raising[A, Tuple[], Y, R, E, F], unroll, static_length, True](
         f, init^, List[Tuple[]](), length, reverse)
 
 
