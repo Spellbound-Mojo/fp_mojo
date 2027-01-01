@@ -38,7 +38,8 @@ def check(ctx: DeviceContext.Unknown) raises:
     else:
         job.run_into(total, x)
         assert_equal(total.to_host(), [Float32(29)])
-        paired.run_into(total, x, y)
+        assert_equal(paired.run(left=x, right=y), Float32(20))
+        paired.run_into(total, left=x, right=y)
         assert_equal(total.to_host(), [Float32(20)])
         scaled.run_into(total, x)
         assert_equal(total.to_host(), [Float32(3)])

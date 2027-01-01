@@ -451,19 +451,32 @@ comptime _SumInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
 struct _FloatingSum[J: _Specializable & Copyable](Copyable):
     var producer: Self.J
 
-    def run[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> Scalar[X.dtype] where (
-        _SumInputs[Self.J, X, *Ys]
+    # Keep the native x= and left=/right= signatures. Both forms share
+    # the same reduction and destination checks on the producer.
+    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where _SumInputs[Self.J, X]:
+        """Complete a mapped floating sum and return one host scalar."""
+        return self._result(x)
+
+    def run[X: TensorLike, Y: TensorLike](self, left: X, right: Y) raises -> Scalar[X.dtype] where (
+        _SumInputs[Self.J, X, Y]
     ):
-        """Complete a mapped or zipped floating sum and return one host scalar."""
+        """Complete a zipped floating sum and return one host scalar."""
+        return self._result(left, right)
+
+    def _result[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> Scalar[X.dtype]:
         var total = Scalar[X.dtype](0)
         self.producer._reduce(total, x, *others)
         return total
 
-    def run_into[O: TensorLike, X: TensorLike, *Ys: TensorLike](
-        self, mut out: O, x: X, *others: *Ys,
-    ) raises where _SumInputs[Self.J, X, *Ys]:
+    def run_into[O: TensorLike, X: TensorLike](self, mut out: O, x: X) raises where _SumInputs[Self.J, X]:
         """Complete the sum in a disjoint one-element tensor on the input context."""
-        self.producer._reduce(out, x, *others)
+        self.producer._reduce(out, x)
+
+    def run_into[O: TensorLike, X: TensorLike, Y: TensorLike](
+        self, mut out: O, left: X, right: Y,
+    ) raises where _SumInputs[Self.J, X, Y]:
+        """Complete the zipped sum in a disjoint one-element tensor."""
+        self.producer._reduce(out, left, right)
 
 
 __extension _Rows:
