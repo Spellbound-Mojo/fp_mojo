@@ -8,10 +8,11 @@ from numax.core import TensorLike
 from numax.core.tensor import Dynamic
 from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Reindexed
 from fp.arrays._plan import _Node
 from ._binding import _run
 from ._read import _each_read
-from ._matrix import _row_layout, _RowShape, _RowValues
+from ._matrix import _row_layout, _RowShape, _RowValues, _RowOrder
 from ._results import _Buffer, _Column, _allocate_pair, _vector_layout
 from ._placement import _Context, _MetalBelow, _on_host, _vector
 
@@ -44,26 +45,31 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
                 raise Error("nonempty tensor scan on Metal requires -O3")
         var initial = seeds.tile()
         var extent = Int64(width)
+        var order = shape.order(width)
 
         def output[C: _Buffer, D: _Buffer](var sums: C, var dst: D) raises {imm}:
             comptime assert C.Value == R.Carry and D.Value == R.Emission
 
-            def emit(target: D, i: Int, var value: R.Emission):
-                target.put(i, rebind_var[D.Value](value^))
+            def emit(target: Tuple[D, _RowOrder], i: Int, var value: R.Emission):
+                target[0].put(target[1]._read(i), rebind_var[D.Value](value^))
 
             def scan_row[A: _IndexedView](row: Int, src: A) {var}:
                 var carry = _Carry(rebind_var[R.Carry](initial[row]))
                 _scan_row[R.Reverse, R.Input, R.Emission, R._advance, emit](
-                    src, row, Int(extent), carry, dst
+                    src, row, Int(extent), carry, (dst, order)
                 )
                 sums.put(row, rebind_var[C.Value](carry.take()))
 
-            _each_read[gpu](ctx, rows, view, scan_row)
+            if order.by_column:
+                var column = _Reindexed(view.copy(), order)
+                _each_read[gpu](ctx, rows, column, scan_row)
+            else:
+                _each_read[gpu](ctx, rows, view, scan_row)
             ctx.synchronize()
 
         return rebind_var[_Outputs[R, matrix]](
             _allocate_pair[_Column[R.Carry], _Column[R.Emission]](
-                ctx, _vector_layout(rows), _row_layout[matrix](rows, width), output
+                ctx, _vector_layout(rows), _row_layout[matrix](shape, width), output
             )
         )
 

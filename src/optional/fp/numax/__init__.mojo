@@ -766,7 +766,7 @@ struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Boo
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Result[Self.N]].Out:
         """Return totals along the requested axis and any requested prefixes."""
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True, self.axis)
+        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True)
         return _apply[True](self.node, action, *inputs)
 
 

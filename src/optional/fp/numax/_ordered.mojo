@@ -13,7 +13,7 @@ from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.arrays._stages import stage as _stage
 from fp.callables._static import _ScalarFields
 from numax.core.tensor import Dynamic, empty_dyn
-from ._matrix import _row_layout, _RowLayout, _RowShape, _RowValues
+from ._matrix import _row_layout, _RowOrder, _RowShape, _RowValues
 from ._placement import _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
 from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _Columns, _Vectors
@@ -27,8 +27,9 @@ comptime _Group = 32
 def _ordered[
     V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool, d: DType, P: ParallelMonoid,
     prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False,
-](ctx: _Context, view: V, rows: Int, var width: Int, sums: D) raises -> _RowValues[d, matrix]:
+](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D) raises -> _RowValues[d, matrix]:
     _check_parallel[P]()
+    var rows = shape.rows
     comptime T = Scalar[d]
     comptime Terms = _OrderedTerms[P, T, reverse]
     comptime assert P.Algebra.Value == T, "monoid value must match the tensor dtype"
@@ -52,11 +53,11 @@ def _ordered[
 
     def run[O: _Buffer, W: _Buffer](var dst: O, var work: W) raises {imm}:
         _levels[gpu, T, P, prefixes, reverse, exclusive](
-            ctx, view, rows, width, sums, plan, dst, work
+            ctx, view, rows, width, sums, plan, shape.order(width), dst, work
         )
 
     var (output, scratch) = _allocate_pair[Storage, Storage](
-        ctx, _row_layout[matrix](rows, width if prefixes else 0),
+        ctx, _row_layout[matrix](shape, width if prefixes else 0),
         _vector_layout(max(1, plan.rows * rows)), run,
     )
     _ = scratch^
@@ -69,7 +70,7 @@ def _levels[
     prefixes: Bool, reverse: Bool, exclusive: Bool,
 ](
     ctx: _Context, view: V, rows: Int, width: Int, sums: D,
-    plan: LevelLayout[_Group, _MaxPositions], dst: O, work: W,
+    plan: LevelLayout[_Group, _MaxPositions], order: _RowOrder, dst: O, work: W,
 ) raises:
     comptime Terms = _OrderedTerms[P, T, reverse]
     comptime assert T == D.Value == O.Value == W.Value
@@ -101,7 +102,7 @@ def _levels[
             var start = group * _Group
             for i in range(start, min(count, start + _Group)):
                 comptime if conforms_to(A, _IndexedView):
-                    var at = row * width + _position[reverse](i, width)
+                    var at = order._read(row * width + _position[reverse](i, width))
                     ref inputs = rebind[downcast[A, _IndexedView]](src)
                     var next = Terms.join(acc.copy(), rebind_var[T](inputs._read(at)))
                     comptime if prefixes:
@@ -147,7 +148,7 @@ def _levels[
                     var base = row * stride
                     var before = rebind_var[T](work.get(base + target + group - 1))
                     if source < 0:
-                        var at = row * width + _position[reverse](i, width)
+                        var at = order._read(row * width + _position[reverse](i, width))
                         dst.put(at, rebind_var[O.Value](Terms.join(before^, rebind_var[T](dst.get(at)))))
                     else:
                         var k = base + source + i
@@ -158,21 +159,6 @@ def _levels[
 
 
 @fieldwise_init
-struct _ByColumn(_IndexedView, _ScalarFields):
-    # In the transposed domain, a row is one original column.
-    comptime Element = Int
-    var rows: Int64
-    var width: Int64
-
-    def __len__(self) -> Int:
-        return Int(self.rows * self.width)
-
-    @inline(.always)
-    def _read(self, i: Int) -> Int:
-        var n = max(1, Int(self.width))
-        return (i % n) * Int(self.rows) + i // n
-
-
 struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False](_Action, _Writer where not prefixes and not matrix):
     comptime Totals = Dynamic[Self.d, 1]
     comptime Out = Tuple[Self.Totals, _RowValues[Self.d, Self.matrix]] if Self.prefixes else (
@@ -180,12 +166,6 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     )
     var shape: _RowShape
     var allow_empty: Bool
-    var axis: Int
-
-    def __init__(out self, shape: _RowShape, allow_empty: Bool, axis: Int = 1):
-        self.shape = shape
-        self.allow_empty = allow_empty
-        self.axis = axis
 
     def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
@@ -195,14 +175,8 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare(len(view))
         var totals = empty_dyn[Self.d, 1](self.shape.rows, ctx=ctx)
-        comptime if Self.matrix and not Self.prefixes:
-            if self.axis == 0:
-                var indices = _ByColumn(Int64(self.shape.rows), Int64(width))
-                var columns = _Reindexed(view.copy(), indices^)
-                _ = _ordered[gpu, Self.d, Self.P, False](ctx, columns, self.shape.rows, width, _Cell(totals.tile()))
-                return rebind_var[Self.Out](totals^)
         var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.matrix](
-            ctx, view, self.shape.rows, width, _Cell(totals.tile())
+            ctx, view, self.shape, width, _Cell(totals.tile())
         )
         comptime if Self.prefixes:
             return rebind_var[Self.Out]((totals^, output^))
@@ -218,7 +192,7 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
         var width = self._prepare(len(view))
         comptime assert O.dtype == Self.d, "destination must match the reduction"
         _scalar_destination(out)
-        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.shape.rows, width, _Cell(out.tile()))
+        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.shape, width, _Cell(out.tile()))
         return 1
 
 
@@ -301,11 +275,15 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
             comptime assert Self.C.Acc == Scalar[d]
             var terms = _map_independent(view.copy(), _stage[Self._term[V.Element]]())
             var result = _Finish[Self.C, Self.make, D](dst)
-            _ = _ordered[gpu, d, P, False](ctx, terms, self.shape.rows, Int(width), result)
+            _ = _ordered[gpu, d, P, False](ctx, terms, self.shape, Int(width), result)
         else:
             def reduce_row[A: _IndexedView](row: Int, src: A) {var dst, var width}:
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))
                 dst.put(row, rebind_var[D.Value](value^))
 
-            _each_read[gpu](ctx, self.shape.rows, view, reduce_row)
+            if self.shape.axis == 0:
+                var column = _Reindexed(view.copy(), self.shape.order(Int(width)))
+                _each_read[gpu](ctx, self.shape.rows, column, reduce_row)
+            else:
+                _each_read[gpu](ctx, self.shape.rows, view, reduce_row)
             ctx.synchronize()

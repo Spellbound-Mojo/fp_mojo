@@ -16,15 +16,39 @@ from ._placement import _MetalBelow, _domain, _Context
 
 
 @fieldwise_init
+struct _RowOrder(_IndexedView, _ScalarFields, TrivialRegisterPassable, ImplicitlyCopyable):
+    # Position in a logical sequence -> original flat matrix position.
+    # Both a read and its emission must use exactly this permutation.
+    comptime Element = Int
+    var rows: Int64
+    var width: Int64
+    var by_column: Bool
+
+    def __len__(self) -> Int:
+        return Int(self.rows * self.width)
+
+    @inline(.always)
+    def _read(self, i: Int) -> Int:
+        if not self.by_column:
+            return i
+        var n = max(1, Int(self.width))
+        return (i % n) * Int(self.rows) + i // n
+
+
 struct _RowShape(ImplicitlyCopyable):
     var rows: Int
     var columns: Int
+    var axis: Int
 
     # A vector's width depends on the bound view (including slices).
     # A matrix already knows it, even when there are no rows.
-    def __init__(out self, rows: Int):
+    def __init__(out self, rows: Int, columns: Int = -1, axis: Int = 1):
         self.rows = rows
-        self.columns = -1
+        self.columns = columns
+        self.axis = axis
+
+    def order(self, width: Int) -> _RowOrder:
+        return _RowOrder(Int64(self.rows), Int64(width), self.axis == 0)
 
     def width(self, n: Int) raises -> Int:
         if self.columns >= 0:
@@ -48,7 +72,7 @@ def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises ->
     _check_axis(axis)
     ref x = inputs[0]
     _domain[broadcast](x, *inputs)
-    return _RowShape(x.dim_at(1 - axis), x.dim_at(axis))
+    return _RowShape(x.dim_at(1 - axis), x.dim_at(axis), axis)
 
 
 comptime _RowValues[d: DType, matrix: Bool] = Dynamic[d, 2 if matrix else 1]
@@ -59,9 +83,13 @@ comptime _RowLayout[matrix: Bool] = (
 )
 
 
-def _row_layout[matrix: Bool](rows: Int, width: Int) -> _RowLayout[matrix]:
+def _row_layout[matrix: Bool](shape: _RowShape, width: Int) -> _RowLayout[matrix]:
+    var rows = shape.rows
     comptime if matrix:
-        return rebind_var[_RowLayout[matrix]](row_major(Coord(Int64(rows), Int64(width))))
+        var dims = Coord(Int64(rows), Int64(width))
+        if shape.axis == 0:
+            dims = Coord(Int64(width), Int64(rows))
+        return rebind_var[_RowLayout[matrix]](row_major(dims))
     else:
         return rebind_var[_RowLayout[matrix]](_vector_layout(rows * width))
 

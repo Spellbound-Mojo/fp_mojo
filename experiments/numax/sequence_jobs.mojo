@@ -53,7 +53,48 @@ def branched[store: Bool](ctx: DeviceContext.Unknown) raises:
     assert_equal(right, [Int32(7), 11])
 
 
+def accumulate(var carry: Int32, var item: Int32) -> Tuple[Int32, Int32]:
+    return (carry + item, carry)
+
+
+def axes(ctx: DeviceContext.Unknown) raises:
+    from fp.numax._matrix import _matrix
+    from fp.numax._targets import _apply
+    from fp.numax._ordered import _FoldEach
+    from fp.numax._scan import _scan
+    from fp.numax import _MatrixOrdered
+    from ordered import Add
+    from coordinate_jobs import total
+    from std.sys.compile import optimization_level
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx)
+    var seed = Static[.int32, 3]([10, 20, 30], ctx)
+    var plan = indexed()
+    var shape = _matrix[False](0, x)
+    var prefix = _MatrixOrdered[type_of(plan).N, Add, False, False, True](plan._producer().copy(), 0)
+    var (sums, incl) = prefix.run(x)
+    assert_equal(sums.to_host(), [Int32(5), 7, 9])
+    assert_equal(incl.to_host(), [Int32(1), 2, 3, 5, 7, 9])
+    assert_equal(incl.dim_at(0), 2)
+    assert_equal(incl.dim_at(1), 3)
+    var back = _MatrixOrdered[type_of(plan).N, Add, True, True, True](plan._producer().copy(), 0)
+    var (_, excl) = back.run(x)
+    assert_equal(excl.to_host(), [Int32(4), 5, 6, 0, 0, 0])
+    var zero = empty_dyn[.int32, 2](0, 3, ctx=ctx)
+    var (empty, out) = prefix.run(zero)
+    assert_equal(empty.to_host(), [Int32(0), 0, 0])
+    assert_equal(out.dim_at(1), 3)
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        return
+    comptime Job = type_of(indexed().scan[accumulate]())
+    var (final, values) = _scan[True, Job.R](plan._producer(), shape, seed, x)
+    assert_equal(values.to_host(), [Int32(10), 20, 30, 11, 22, 33])
+    assert_equal(final.to_host(), [Int32(15), 27, 39])
+    var action = _FoldEach[type_of(total()), total, NoneType](shape)
+    assert_equal(_apply[True](plan._producer(), action, x).to_host(), sums.to_host())
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    axes(ctx)
     selected(ctx)
     branched[False](ctx)
     branched[True](ctx)
