@@ -8,7 +8,11 @@ binding plan.
 """
 from std.builtin.variadics import TypeList
 from std.builtin.rebind import downcast, rebind_var
-from fp.callables._receiver import _unary_shared_as
+from fp.callables.invoke import RepeatableUnary, RepeatableBinary, RepeatableThunk
+from fp.callables._receiver import (
+    _unary_shared_as, _unary_repeated_as, _unary_once_as,
+    _thunk_repeated_as, _thunk_once_as, _binary_repeated_as, _binary_once_as,
+)
 from fp.callables.protocols import (UnaryContract, Unary, MutableUnary, OnceUnary,
     BinaryContract, Binary, MutableBinary, OnceBinary,
     ThunkContract, Thunk, MutableThunk, OnceThunk)
@@ -27,9 +31,10 @@ comptime _Shared[F: Movable & Deinitable] = (
 comptime _Mutable[F: Movable & Deinitable] = (
     _Shared[F] or conforms_to(F, MutableUnary) or conforms_to(F, MutableBinary) or conforms_to(F, MutableThunk)
 )
-comptime _Once[F: Movable & Deinitable] = (
-    _Mutable[F] or conforms_to(F, OnceUnary) or conforms_to(F, OnceBinary) or conforms_to(F, OnceThunk)
+comptime _Consumes[F: Movable & Deinitable] = (
+    conforms_to(F, OnceUnary) or conforms_to(F, OnceBinary) or conforms_to(F, OnceThunk)
 )
+comptime _Once[F: Movable & Deinitable] = _Mutable[F] or _Consumes[F]
 
 # The number of arguments a stage takes: 0, 1 or 2; -1 when it is not a stage.
 comptime _Arity[F: Movable & Deinitable]: Int = (
@@ -120,17 +125,10 @@ def _stage_mutable[R: Movable & Deinitable, E: Movable & Deinitable,
                    F: Movable & Deinitable, A: Movable & Deinitable](mut function: F, var value: A
 ) raises E -> R:
     """Call a one-argument stage through exclusive access when it has that mode."""
-    comptime assert _Mutable[F], "pipeline: a mutable call cannot reuse a consuming stage"
-    comptime if conforms_to(F, MutableUnary):
-        comptime U = downcast[F, MutableUnary]
-        comptime assert U.Arg == A and U.Out == R and _ErrorCompatible[E, U.Error]
-        try:
-            return rebind_var[R](rebind[U](function).call_mut(rebind_var[U.Arg](value^)))
-        except error:
-            comptime assert _ErrorCompatible[E, type_of(error)]
-            _propagate_error[E](error^)
-    else:
-        return _stage_shared[R, E](function, value^)
+    comptime U = downcast[F, UnaryContract & Movable & Deinitable]
+    comptime assert U.Arg == A and U.Out == R and _ErrorCompatible[E, U.Error]
+    comptime assert RepeatableUnary[U], "pipeline: a mutable call cannot reuse a consuming stage"
+    return rebind_var[R](_unary_repeated_as[E](rebind[U](function), rebind_var[U.Arg](value^)))
 
 
 def _stage_once[R: Movable & Deinitable, E: Movable & Deinitable,
@@ -142,11 +140,7 @@ def _stage_once[R: Movable & Deinitable, E: Movable & Deinitable,
         comptime U = downcast[F, OnceUnary]
         comptime assert U.Arg == A and U.Out == R and _ErrorCompatible[E, U.Error]
         comptime assert Optional[F] == Optional[U]
-        try:
-            return rebind_var[R](rebind[Optional[U]](cell).take().call_once(rebind_var[U.Arg](value^)))
-        except error:
-            comptime assert _ErrorCompatible[E, type_of(error)]
-            _propagate_error[E](error^)
+        return rebind_var[R](_unary_once_as[E](rebind[Optional[U]](cell).take(), rebind_var[U.Arg](value^)))
     else:
         return _stage_mutable[R, E](cell.value(), value^)
 
@@ -154,50 +148,42 @@ def _stage_once[R: Movable & Deinitable, E: Movable & Deinitable,
 # A composition's first stage may also take no argument or two arguments.
 # Shared calls read the stage; exclusive and consuming calls need mutable access.
 def _first_thunk_shared[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable](
-    cell: Optional[F]
+    function: F
 ) raises E -> R:
     comptime assert conforms_to(F, Thunk), "composition: a shared call requires a shared first stage"
     comptime T = downcast[F, Thunk]
     comptime assert T.Out == R and _ErrorCompatible[E, T.Error]
     try:
-        return rebind_var[R](rebind[T](cell.value()).call())
+        return rebind_var[R](rebind[T](function).call())
     except error:
         comptime assert _ErrorCompatible[E, type_of(error)]
         _propagate_error[E](error^)
 
 
 def _first_thunk_mut[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, once: Bool](
-    mut cell: Optional[F]
+    mut cell: Optional[F] if once else F
 ) raises E -> R:
+    comptime T = downcast[F, ThunkContract & Movable & Deinitable]
+    comptime assert T.Out == R and _ErrorCompatible[E, T.Error]
     comptime if once and conforms_to(F, OnceThunk):
-        comptime T = downcast[F, OnceThunk]
-        comptime assert T.Out == R and _ErrorCompatible[E, T.Error]
-        try:
-            return rebind_var[R](rebind[Optional[T]](cell).take().call_once())
-        except error:
-            comptime assert _ErrorCompatible[E, type_of(error)]
-            _propagate_error[E](error^)
-    elif conforms_to(F, MutableThunk):
-        comptime T = downcast[F, MutableThunk]
-        comptime assert T.Out == R and _ErrorCompatible[E, T.Error]
-        try:
-            return rebind_var[R](rebind[T](cell.value()).call_mut())
-        except error:
-            comptime assert _ErrorCompatible[E, type_of(error)]
-            _propagate_error[E](error^)
+        comptime assert Optional[T] == Optional[F]
+        return rebind_var[R](_thunk_once_as[E](rebind[Optional[T]](cell).take()))
+    elif once:
+        return _first_thunk_mut[R, E, F, False](cell.value())
     else:
-        return _first_thunk_shared[R, E](cell)
+        comptime assert RepeatableThunk[T]
+        return rebind_var[R](_thunk_repeated_as[E](rebind[T](cell)))
 
 
 def _first_binary_shared[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable,
                          A: Movable & Deinitable, B: Movable & Deinitable](
-    cell: Optional[F], var first: A, var second: B
+    function: F, var first: A, var second: B
 ) raises E -> R:
     comptime assert conforms_to(F, Binary), "composition: a shared call requires a shared first stage"
     comptime T = downcast[F, Binary]
     comptime assert T.First == A and T.Second == B and T.Out == R and _ErrorCompatible[E, T.Error]
     try:
-        return rebind_var[R](rebind[T](cell.value()).call(rebind_var[T.First](first^), rebind_var[T.Second](second^)))
+        return rebind_var[R](rebind[T](function).call(rebind_var[T.First](first^), rebind_var[T.Second](second^)))
     except error:
         comptime assert _ErrorCompatible[E, type_of(error)]
         _propagate_error[E](error^)
@@ -205,28 +191,18 @@ def _first_binary_shared[R: Movable & Deinitable, E: Movable & Deinitable, F: Mo
 
 def _first_binary_mut[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, once: Bool,
                       A: Movable & Deinitable, B: Movable & Deinitable](
-    mut cell: Optional[F], var first: A, var second: B
+    mut cell: Optional[F] if once else F, var first: A, var second: B
 ) raises E -> R:
+    comptime T = downcast[F, BinaryContract & Movable & Deinitable]
+    comptime assert T.First == A and T.Second == B and T.Out == R and _ErrorCompatible[E, T.Error]
     comptime if once and conforms_to(F, OnceBinary):
-        comptime T = downcast[F, OnceBinary]
-        comptime assert T.First == A and T.Second == B and T.Out == R and _ErrorCompatible[E, T.Error]
-        try:
-            return rebind_var[R](rebind[Optional[T]](cell).take().call_once(
-                rebind_var[T.First](first^), rebind_var[T.Second](second^)))
-        except error:
-            comptime assert _ErrorCompatible[E, type_of(error)]
-            _propagate_error[E](error^)
-    elif conforms_to(F, MutableBinary):
-        comptime T = downcast[F, MutableBinary]
-        comptime assert T.First == A and T.Second == B and T.Out == R and _ErrorCompatible[E, T.Error]
-        try:
-            return rebind_var[R](rebind[T](cell.value()).call_mut(
-                rebind_var[T.First](first^), rebind_var[T.Second](second^)))
-        except error:
-            comptime assert _ErrorCompatible[E, type_of(error)]
-            _propagate_error[E](error^)
+        comptime assert Optional[T] == Optional[F]
+        return rebind_var[R](_binary_once_as[E](rebind[Optional[T]](cell).take(), rebind_var[T.First](first^), rebind_var[T.Second](second^)))
+    elif once:
+        return _first_binary_mut[R, E, F, False](cell.value(), first^, second^)
     else:
-        return _first_binary_shared[R, E](cell, first^, second^)
+        comptime assert RepeatableBinary[T]
+        return rebind_var[R](_binary_repeated_as[E](rebind[T](cell), rebind_var[T.First](first^), rebind_var[T.Second](second^)))
 
 
 # Native all_conforms_to carries capability evidence through variadic type

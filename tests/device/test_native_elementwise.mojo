@@ -6,7 +6,7 @@ from layout import TileTensor, row_major
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
 from nn.slice import slice_dim_as_view
-from std.sys.info import CompilationTarget, is_gpu
+from std.sys.info import is_gpu
 from std.testing import assert_equal
 from std.utils.coord import Coord
 
@@ -19,7 +19,7 @@ def square[dtype: DType](var x: Scalar[dtype]) -> Scalar[dtype]:
     return x * x
 
 
-def check[dtype: DType](ctx: DeviceContext) raises:
+def check[dtype: DType, use_static: Bool](ctx: DeviceContext) raises:
     comptime T = Scalar[dtype]
     comptime size = 99
     var host = ctx.enqueue_create_host_buffer[dtype](size)
@@ -36,7 +36,7 @@ def check[dtype: DType](ctx: DeviceContext) raises:
     def apply[width: Int, alignment: Int = 1](index: Coord) {var}:
         comptime assert is_gpu()
         var i = Int(index[0])
-        comptime if CompilationTarget.is_macos():
+        comptime if use_static:
             dst[i] = flow(stage[shift[dtype]](), stage[square[dtype]]())(src[i])
         else:
             dst[i] = flow(shift[dtype], square[dtype])(src[i])
@@ -54,5 +54,8 @@ def main() raises:
     var ctx = DeviceContext()
     if ctx.api() == "cpu":
         raise Error("MAX elementwise requires a GPU")
-    check[.int16](ctx)
-    check[.float32](ctx)
+    # Keep both callback representations under test on every backend.
+    check[.int16, False](ctx)
+    check[.int16, True](ctx)
+    check[.float32, False](ctx)
+    check[.float32, True](ctx)

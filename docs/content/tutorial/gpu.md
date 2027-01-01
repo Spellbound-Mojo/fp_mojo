@@ -57,14 +57,13 @@ Keep your calculation in a shared module that imports only core `fp` and
 the Mojo standard library. Check it on the CPU first, then run the same
 inputs on the target GPU and compare the results.
 
-**Metal users.** On an A18 Pro with Mojo 1.3 and the `apple-m2` target,
-both direct kernel examples below compiled, but Metal failed to create
-the compute pipeline. The [tensor jobs above](#path-1-run-fpnumax-plans-on-a-gpu-devicecontext)
-worked on that machine. For a custom kernel with known pure functions,
-import `stage` from `fp.arrays` and wrap each function. For example,
-`flow(stage[twice](), stage[increment]())(x)` passed on both the A18 Pro
-and the T4. See [how callback storage affects Metal](../architecture/overview.md#how-callback-storage-affects-metal)
-for the cases tested.
+**Metal users.** Build these examples with `-O3`. Both ran on an A18 Pro
+with Mojo 1.3 and the [`apple-m2` target](../contributing/development.md#checking-a-gpu-target).
+You can pass ordinary functions directly to `flow`. At lower optimization
+levels, the Metal linker can fail on a stored function pointer. For known
+pure functions, import `stage` from `fp.arrays` and use
+`flow(stage[twice](), stage[increment]())(x)`. This form also ran at
+`-O0` on the A18 Pro. See [when a Metal kernel needs a static stage](../architecture/overview.md#when-a-metal-kernel-needs-a-static-stage).
 
 ### Step 1: Write one allocation-free shared core
 

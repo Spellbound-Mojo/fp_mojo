@@ -199,6 +199,11 @@ scan step violates its contract. Conversely, a filtered count can omit
 the final projection, so a host-only projection is harmless there. If a
 later predicate needs its result, the projection must run on the device.
 
+With direct callback storage, all 24 original audit cases passed on the
+A18 Pro and the T4 at `-O3`. Both [direct kernel examples](../tutorial/gpu.md#path-2-call-pure-fp-functions-inside-your-own-max-gpu-kernels)
+also passed with Xcode 27.3 on the A18 Pro. The results below explain
+what changed and [when to use a static stage](#when-a-metal-kernel-needs-a-static-stage).
+
 ### Device checks before changing callback storage
 
 With Mojo 1.3 at `-O3`, all 24 audit cases passed on an NVIDIA T4.
@@ -262,7 +267,7 @@ native `Optional`, with different lifetime requirements.
 |---|---|---|
 | `as_unary`, `as_binary`, algebraic `map` and `Pipeline.then` with plain functions | `NativeUnary` or `NativeBinary` in `callables.native` | Borrow the exact function with its original lifetime, or move it out once via `into_function()`. |
 | Lazy `map` and `scan_left` | An iterator field in `iteration.adapters` | Keep the callback and its state alive across pulls. Each adapter borrows its callback on every pull. |
-| `flow` and `compose` | A tuple of optional stages built by `callables.products._owned_cells` | A one-shot stage can move out independently. Other stages must still be destroyed correctly on early exit. |
+| `flow` and `compose` | A tuple of stages in `Composition` | A one-shot stage can move out independently. Other stages must still be destroyed correctly on early exit. |
 
 The first two paths now store the native callback directly. The optional
 was a workaround for Mojo 1.2. On 1.3 an ordinary field retains the exact
@@ -271,6 +276,14 @@ field, and `into_function()` moves it out of the consumed adapter.
 The iterator driver inlines its forwarding closures so the compiler can
 see the callback through the loop. Without that step, `scan_left` still
 emitted an indirect call after the function-address store disappeared.
+
+`flow` and `compose` store each stage directly in a tuple. A composition
+is copyable exactly when every stage is copyable. Shared and mutable calls
+borrow the stages in place. A consuming call also uses the mutable path
+unless a stage implements a consuming receiver. In that case,
+`callables.products._owned_cells` gives each stage a temporary slot so
+the call can move out one stage at a time. If a stage raises, the tuple
+still owns every remaining stage and releases it on exit.
 
 For a known pure function, `fp.arrays.stage` delegates to the stateless
 unary and binary adapters in `fp.callables._static`. They keep the

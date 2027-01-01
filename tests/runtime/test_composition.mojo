@@ -169,6 +169,15 @@ def receiver_modes() raises:
     comptime assert conforms_to(type_of(mutable), MutableUnary)
     assert_equal(mutable.call_mut(1), 4)
     assert_equal(mutable.call_mut(1), 6)
+    # No stage requires taking ownership. A final consuming call still sees
+    # the accumulated state and must prefer the mutable receiver.
+    assert_equal(mutable^.call_once(1), 8)
+    # The binary head supports all three modes. Its consuming mode must win
+    # even though every stage in the composition is also reusable.
+    var all_modes = compose(Identity[String](), Swap())
+    assert_equal(all_modes(1, "x"), "x1")
+    assert_equal(all_modes.call_mut(2, "x"), "xm2")
+    assert_equal(all_modes^.call_once(3, "x"), "xo3")
     var consuming = flow(as_unary(inc), Once(100))
     comptime assert not conforms_to(type_of(consuming), MutableUnary)
     assert_equal(consuming^.call_once(1), 102)

@@ -33,7 +33,8 @@ class DeviceInventoryTests(unittest.TestCase):
 
     def test_direct_clients_exercise_public_fp_without_adapters(self):
         clients = [ROOT / name for group, name in inventory() if group == 'direct']
-        self.assertIn(ROOT / 'docs/examples/device/run.mojo', clients)
+        for example in ('run', 'elementwise_kernel'):
+            self.assertIn(ROOT / f'docs/examples/device/{example}.mojo', clients)
         for path in clients + [ROOT / 'docs/examples/device/core.mojo']:
             for name in declared_imports(path):
                 self.assertFalse(name == 'fp.numax' or name.startswith('fp.numax.'), path)
