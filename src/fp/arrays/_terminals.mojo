@@ -220,8 +220,11 @@ struct _FoldRows[C: Fold, make: def() thin -> C, parallel: AnyType = NoneType](_
     @staticmethod
     @inline(.always)
     def _at[V: _IndexedView](view: V, row: Int, width: Int) -> Self.C.Out:
-        var start = row * width
+        return Self._range(view, row * width, width)
 
+    @staticmethod
+    @inline(.always)
+    def _range[V: _IndexedView](view: V, start: Int, width: Int) -> Self.C.Out:
         # The ordinary consumer controls every pull, including the first.
         # No row or consumer state is shared with another invocation.
         try:

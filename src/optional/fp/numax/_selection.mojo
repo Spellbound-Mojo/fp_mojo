@@ -3,7 +3,6 @@
 from fp.callables.protocols import Unary
 from fp.arrays._terminals import _indicator
 from fp.iteration._selection_views import _CanProve, _known_count
-from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent, _Stride
 from fp.iteration._properties import _NativeScalar
@@ -15,10 +14,6 @@ from std.builtin.rebind import rebind_var
 from ._binding import _tile
 from ._placement import _Context, _MetalBelow, _total
 from ._read import _dense, _write
-
-
-def _index(var position: Int64) -> Int:
-    return Int(position)
 
 
 def _check_size(n: Int) raises:
@@ -95,8 +90,7 @@ def _selected[
             var direct = _Reindexed(view.copy(), _Stride(0, matches.size, 1))
             return use(_map_independent(direct^, projection.copy()))
     # Only accepted positions can reach a possibly partial projection.
-    var positions = _map_independent(_tile(matches.positions.value()), _stage[_index]())
-    var selected = _Reindexed(view.copy(), positions^)
+    var selected = _Reindexed(view.copy(), _tile(matches.positions.value()))
     return use(_map_independent(selected^, projection.copy()))
 
 
