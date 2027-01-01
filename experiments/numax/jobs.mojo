@@ -94,7 +94,7 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     assert_equal(on_input.to_host(), custom.run(original))
     assert_equal(custom.run(Span(original)[1:]), [Float32(0), 2, 4])
     var selected = custom^.filter(Above(Float32(0)))
-    assert_equal(selected.run(owner).to_host(), [Float32(2), 4])
+    assert_equal(selected.run(view).to_host(), [Float32(2), 4])
     var first = job.run(owner)
     var combined = job.map[log_expit]()
     var second = combined.run(view)

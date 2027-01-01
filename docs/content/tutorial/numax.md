@@ -39,19 +39,21 @@ Notice how one plan spans four execution styles:
 - **Fused unary `.run(xs)` and `.sum(xs)`.** `score` chains `ndtr` and
   `log_expit` into a single fused pass. `score.run(xs)` returns a new tensor on
   `xs`'s context (CPU here, or GPU if `xs` was created with a `DeviceContext`),
-  while `score.sum(xs)` reduces the mapped values directly into a host scalar
+  while `score.sum().run(xs)` reduces the mapped values directly into a host scalar
   (`-1.7689354`) with no intermediate vector.
-- **Binary zips and broadcast scalars with `.run_into`.** `zipped` pairs input
+- **Allocate a result or reuse a buffer.** `zipped` pairs input
   `0` (`indexed().map[twice]()`) with input `1` (`indexed[1]()`) through
-  `combine`, writing `[9.0, 22.0, 43.0, 72.0]` into the preallocated static
-  tensor `out`. `broadcast` binds a right-hand scalar `Float32(0.5)` and writes
-  `[1.5, 4.5, 9.5, 16.5]` into the same `out` buffer.
+  `combine`, writing `[9.0, 22.0, 43.0, 72.0]` into a fresh static
+  tensor `out` with `zipped.run(left, right)`. `broadcast` binds a right-hand scalar `Float32(0.5)` and writes
+  `[1.5, 4.5, 9.5, 16.5]` into the same buffer with `broadcast.run_into(out, left)`.
 - **Dropping back with `.specialize[T]()`.** Calling `.specialize[Dual[Float64]]()`
   turns the exact same `zipped` plan into an ordinary `fp.arrays` plan over
   NuMax dual numbers. For `f(x, y) = (2x)^2 + y` at `(3, 4)`, `ad_view.at(0)`
   computes both the value (`40.0`) and exact forward-mode derivative (`24.0`).
-  Use `.specialize[Float32]()` the same way whenever you want to add host
-  filters, slices, or `Executor` inspection after a generic numerical map.
+  Use `.specialize[Float32]()` to add a slice or inspect a numerical map
+  with the host executor. A typed filter already supplies that information.
+  Try `indexed().map[twice]().filter(Above(Float32(0))).run(xs)` with
+  `Above` from `fp.arrays`.
 
 Every function used in a generic numerical map must be pure, total,
 lane-independent, and return the same type `T` it took.
@@ -77,7 +79,9 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   rejects `0` and `-2` before `ratio` (`120 // x`) ever executes, returning an
   exact-length 3-element `Int64` tensor `[40, 24, 12]` on `divisors`'s context.
   Calling `query^.count().run(divisors)` returns `3` on the host and skips
-  `ratio` entirely.
+  `ratio` entirely. For just the total, finish the guarded map with
+  `.sum().run(divisors)`. The three quotients add up to 76 without
+  allocating a vector for the matches. A shifted sum gives 85.
 - **Reusing a transformation.** The example passes
   `flow(stage[ratio](), add(Int64(3)))` to both an iterator and a guarded
   tensor job. Both produce `[43, 27, 15]`. The iterator borrows the chain
@@ -86,7 +90,7 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
 
 ## Compose FP jobs with native NuMax operations
 
-Because unary `.run(x)` returns a standard NuMax `Tensor` with matching shape,
+Because a generic unary `.run(x)` returns a standard NuMax `Tensor` with matching shape,
 dtype, and context, you can feed FP outputs straight into `softmax`, `rfft`,
 and other NuMax operations, and allocate matching output buffers with
 `empty_like`:
@@ -111,9 +115,9 @@ and other NuMax operations, and allocate matching output buffers with
 | Rule | What happens if violated |
 |---|---|
 | **Device context comes from the input tensor** | Passing a GPU tensor on a CPU-only build raises `device tensor requires an accelerator-enabled build`. |
-| **Multi-tensor calls share one residency and context** | Mixing host and GPU tensors (or two different GPU contexts) in `run_into` or `scan` raises `numerical tensors must share a device context` without modifying outputs. |
+| **Multi-tensor calls share one residency and context** | Mixing host and GPU tensors (or two different GPU contexts) in a zip, `run_into` or `scan` raises `numerical tensors must share a device context` without modifying outputs. |
 | **Vector terminals require contiguous rank-1 tensors** | Passing a strided `TensorView` to `sum`, `reduce`, `prefix`, `scan`, or guarded selection raises `expected a contiguous vector`. |
-| **Only dense unary `.run(x)` queues asynchronously on GPU** | Keep input owners alive and untouched until you read `.to_host()` or call `ctx.synchronize()`. Every other terminal (`run_into`, `sum`, `reduce`, `combine_all`, `prefix`, `scan`, guarded `run`, `count`) synchronizes before returning. |
+| **Only generic unary `FloatLike` maps queue GPU work** | Keep input owners alive and unchanged until `to_host()` or `ctx.synchronize()`. A plain count only checks the length. |
 | **Metal GPU optimization minimums (Mojo 1.3)** | Compile Metal builds with `-O3` (or `-O2` when not using `.scan`). Lower optimization levels raise an explicit error before launching nonempty floating `.sum(x)` (`-O2`), guarded `.count()` (`-O1` / `-O2`), or `.scan` (`-O3`). |
 
 For every signature and limit in one place, see the

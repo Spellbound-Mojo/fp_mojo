@@ -1,10 +1,10 @@
 # Composing array jobs on tensors
 
 A job such as `indexed().filter(Above(Int32(0))).map[ratio]().sum()`
-should work unchanged on a list, a span and a NuMax vector. If
+works unchanged on a list, a span and a NuMax vector. If
 `ratio(x)` computes `120 // Int64(x)`, the input `[0, 3, 5, 10]` gives
-an `Int64` total of 76. The zero must never reach the division. A scalar
-result should require no packed array of matches.
+an `Int64` total of 76. The guard keeps zero out of the division.
+The reduction reads contributions directly, without packing the matches.
 
 ## Design contract
 
@@ -104,3 +104,36 @@ pairs locally within a kernel. Their partial states need multiple fields
 across groups, outside the scalar tensor storage contract. Keep arbitrary
 `Fold` ordered and preserve its exact effects. No second parallel fold
 hierarchy or tuple buffer format is introduced.
+
+## Verification
+
+The [NuMax examples](../tutorial/numax.md) and the shared checks in
+`experiments/numax/producers.mojo` compare typed jobs with scalar
+answers and host jobs. The device driver also checks that mixed
+placements fail before writing. With Mojo 1.3.0 and NuMax 0.5.0, the
+source and precompiled clients passed at `-O0` and `-O3` on Linux CPU,
+NVIDIA T4 and Apple A18 Pro. The low-optimization Metal checks include
+the [expected refusals](../reference/numax.md) for affected operations.
+
+### Cost of collecting matches before a sum
+
+For the guarded division above, repeat the `Int32` values `[0, 1, 2, 3]`
+16,384 times in a resident vector. Both calls must give 3,604,480.
+
+- **Direct** runs the guarded sum on all 65,536 positions. Rejected
+  positions contribute zero to the ordered reduction.
+- **Collect first** runs the guarded projection, then calls
+  `indexed().sum().run(matches)` on the 49,152 accepted values.
+  This also builds a mask, packs positions and writes an `Int64` vector.
+
+| GPU at `-O3` | Direct | Collect first |
+|---|---:|---:|
+| NVIDIA T4 | 55 µs | 219 µs |
+| Apple A18 Pro | 497 µs | 2,575 µs |
+
+These are median host elapsed times per call for this input, including
+allocations, completion and the scalar read. The initial upload was
+outside the timed region. After one warm-up batch per path, eight batches
+of eight calls alternated which path ran first. The median uses each
+batch's mean time per call. The comparison applies when only the total
+is needed. A caller that also needs the matches can reuse them.

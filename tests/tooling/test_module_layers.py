@@ -98,7 +98,11 @@ class ModuleLayerTests(unittest.TestCase):
         backend = TENSOR
         owners = {p.stem for p in backend.rglob('*.mojo')
                   if '.enqueue_function[' in p.read_text()}
-        self.assertEqual(owners, {'_selection'})
+        self.assertEqual(owners, {'_read'})
+        for name in ('_selection', '_ordered', '_scan'):
+            imports = declared_imports(backend / (name + '.mojo'))
+            self.assertIn('._read', imports)
+            self.assertFalse(any(m.startswith('max.gpu') for m in imports))
         self.assertIn('max.algorithm', declared_imports(backend / '_placement.mojo'))
         for name in ('_selection_plan', '_evaluation'):
             module = ROOT / 'src/fp/iteration' / (name + '.mojo')

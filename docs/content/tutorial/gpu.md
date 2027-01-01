@@ -39,13 +39,12 @@ Keep four GPU rules in mind when running `fp.numax` on an accelerator:
   on GPU must be pure, non-raising, trivially copyable and destructible, and
   conform to `DevicePassable` with `device_type == Self`. An unused final
   projection skipped by `.count()` does not need to satisfy the GPU contract.
-- **Lifetime of queued unary `.run(x)`.** Dense unary `.run(x)` is the only
-  operation that returns while GPU work is still queued. Keep `x` alive and
-  unmodified until a synchronizing call (`run_into`, `to_host()`, `sum`,
-  `reduce`, `prefix`, `scan`, guarded `run`, `count`, or `ctx.synchronize()`)
-  completes.
-- **Context matching.** Multi-tensor calls (`run_into`, `scan`) verify that
-  every operand lives on the exact same `DeviceContext` before launching.
+- **Lifetime of queued maps.** A generic unary `FloatLike` map can
+  return while GPU work is queued. Keep `x` alive and unchanged until
+  you read the output or call `ctx.synchronize()`. Typed vector maps
+  and numerical zips complete before returning.
+- **Context matching.** Zips, writes and scans check that all GPU
+  operands share the same `DeviceContext`.
 - **Metal optimization flags (Mojo 1.3).** Compile Metal GPU programs with
   `-O3` (or `-O2` when not using `.scan`). See the
   [`fp.numax` Metal table](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules)

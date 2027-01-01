@@ -8,10 +8,9 @@ from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
 from fp.arrays._plan import _Node
-from max.gpu.host import DeviceContext
 from ._binding import _run
 from ._read import _each_read
-from ._placement import _MetalBelow, _on_host, _vector
+from ._placement import _Context, _MetalBelow, _on_host, _vector
 
 
 comptime _Outputs[R: _Seeded] = Tuple[
@@ -30,7 +29,7 @@ def _scan[N: _Node, R: _Seeded, S: TensorLike, *Xs: TensorLike](
     var rows = request._rows()
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: DeviceContext.Unknown, view: V,
+        ctx: _Context, view: V,
     ) raises {imm seeds, var rows} -> _Outputs[R]:
         comptime assert R.Input == V.Element, "input dtype must match the transition"
         var width = _width(len(view), rows)

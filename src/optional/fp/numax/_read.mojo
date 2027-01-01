@@ -13,7 +13,7 @@ from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
 from ._operand import _with_operand
-from ._placement import _each
+from ._placement import _Context, _each
 from std.utils.coord import Coord
 
 
@@ -112,7 +112,7 @@ def _kernel[V: _IndexedView, F: def[T: _IndexedView](Int, T)](view: V, f: F, cou
 def _each_read[
     V: _IndexedView & Copyable, F: def[T: _IndexedView](Int, T) & DevicePassable & ImplicitlyCopyable & RegisterPassable,
     //, gpu: Bool,
-](ctx: DeviceContext.Unknown, n: Int, view: V, f: F) raises:
+](ctx: _Context, n: Int, view: V, f: F) raises:
     if not n:
         return
     comptime if gpu:
@@ -138,7 +138,7 @@ def _each_read[
 
 
 def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
-    ctx: DeviceContext.Unknown, view: V,
+    ctx: _Context, view: V,
 ) raises -> Dynamic[_ScalarDType[V.Element], 1]:
     comptime assert _NativeScalar[V.Element], "tensor maps require a native scalar result"
     comptime d = _ScalarDType[V.Element]

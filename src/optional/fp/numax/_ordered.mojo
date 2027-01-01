@@ -10,10 +10,9 @@ from std.builtin.rebind import downcast, rebind_var
 from std.utils.coord import Coord
 from fp.arrays._plan import _Node
 from fp.iteration._sources import _IndexedView
-from max.gpu.host import DeviceContext
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
-from ._placement import _each
+from ._placement import _Context, _each
 from ._read import _each_read
 from ._binding import _run, _Inputs
 
@@ -22,8 +21,9 @@ comptime _Group = 32
 
 
 def _ordered[
-    V: _IndexedView & Copyable, //, gpu: Bool, d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False,
-](ctx: DeviceContext.Unknown, view: V, rows: Int) raises -> Tuple[Dynamic[d, 1], Dynamic[d, 1]]:
+    V: _IndexedView & Copyable, //, gpu: Bool, d: DType, P: ParallelMonoid,
+    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False,
+](ctx: _Context, view: V, rows: Int) raises -> Tuple[Dynamic[d, 1], Dynamic[d, 1]]:
     _check_parallel[P]()
     comptime T = Scalar[d]
     comptime K = _Combine[P.Algebra]
@@ -131,7 +131,7 @@ def _ordered[
 
 
 trait _Action(_Result):
-    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: DeviceContext.Unknown, view: V) raises -> Self.Out: ...
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out: ...
 
 
 @fieldwise_init
@@ -140,7 +140,7 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     var rows: Int
     var allow_empty: Bool
 
-    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: DeviceContext.Unknown, view: V) raises -> Self.Out:
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         if not self.allow_empty:
             _require_reduction(len(view))
         var result = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive](ctx, view, self.rows)
@@ -173,7 +173,7 @@ def _rows[N: _Node, R: _RowRequest, *Xs: TensorLike](
     comptime A = downcast[type_of(action), _Action]
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: DeviceContext.Unknown, view: V,
+        ctx: _Context, view: V,
     ) raises {imm action} -> A.Out:
         return rebind[A](action).run[gpu, V](ctx, view)
 

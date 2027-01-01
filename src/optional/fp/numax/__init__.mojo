@@ -20,9 +20,8 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _MetalBelow, _on_host, _execute, _vector, _sum
+from ._placement import _Context, _MetalBelow, _on_host, _execute, _vector, _sum
 from ._binding import _run, _Inputs
-from max.gpu.host import DeviceContext
 from ._read import _dense
 from fp.iteration._sources import _IndexedView
 from ._ordered import _Targets, _rows
@@ -154,7 +153,7 @@ __extension Plan(_Branch):
         """
         comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
 
-        def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: DeviceContext.Unknown, view: V) raises -> Out:
+        def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises -> Out:
             return rebind_var[Out](_dense[gpu](ctx, view))
 
         return _run(self._producer(), consume, *others)
@@ -422,7 +421,7 @@ __extension _Query:
         comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
 
         def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: DeviceContext.Unknown, view: V,
+            ctx: _Context, view: V,
         ) raises {imm self} -> Dynamic[_ScalarDType[Self.F.Out], 1]:
             return _compact[gpu](ctx, view, self.predicate, self.projection)
 
@@ -439,7 +438,7 @@ __extension _Counting:
         """
 
         def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: DeviceContext.Unknown, view: V,
+            ctx: _Context, view: V,
         ) raises {imm self} -> Int:
             comptime if conforms_to(Self.J, _GuardChain):
                 comptime G = downcast[Self.J, _GuardChain]

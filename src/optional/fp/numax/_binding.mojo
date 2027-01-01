@@ -11,8 +11,7 @@ from fp.iteration._sources import _IndexedView
 from layout import ImmTileTensor, TensorLayout
 from numax.core import TensorLike
 from std.builtin.rebind import downcast, rebind_var
-from max.gpu.host import DeviceContext
-from ._placement import _execute, _on_host, _vector
+from ._placement import _Context, _execute, _on_host, _vector
 
 
 @fieldwise_init
@@ -88,7 +87,7 @@ struct _Inputs[*Xs: TensorLike]:
 
 def _run[
     R: Movable & Deinitable,
-    K: def[gpu: Bool, V: _IndexedView & Copyable](DeviceContext.Unknown, V) raises -> R,
+    K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
     N: _Node, *Xs: TensorLike,
 ](node: N, use: K, *inputs: *Xs) raises -> R:
     var host = _on_host(*inputs)

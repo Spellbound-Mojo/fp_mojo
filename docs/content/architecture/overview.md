@@ -25,7 +25,7 @@ example `from fp.data import Result`, or import everyday names from the root
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
-| [`fp.numax`](../reference/numax.md) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
+| [`fp.numax`](../reference/numax.md) (optional) | Extend the same jobs to NuMax tensors on their input context | `_binding`, `_operand`, `_read`, `_placement`, `_ordered`, `_scan`, `_selection` |
 | `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `MutChildHandle`, `OwnedChildHandle`, `InductiveUnion`, `MutInductiveUnion`, `ConsumableInductive`, `LayeredInductive`, `Reclaimable`, `ReclaimQueue`, `Cases.project_payload`, `Cases.project_payload_mut`), compact `Node`s, uniquely-owned `OwnedNode`s (`freeze` / `to_owned`), inline `Choice`s, `Indirect` and `Owned` handles, aligned allocation (`_alloc`), heterogeneous small-stack worklist reclamation, pointer- and generation-keyed memo tables, borrowed/stateful flat-frame algorithms (`borrowed_visit`, `bottom_up_fold*`, `stateful_fold*`, `structural_eq`, `structural_hash`), unique-ownership walks (`mut_visit`, `mut_rewrite`, `consume_fold*`), and arena-backed `GraphView`/`GraphScratch` DAG traversals | `protocols`, `_alloc`, `reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms`, `unique`, `graph` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
@@ -105,7 +105,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |
 | Tensor placement and context validation | `fp.numax._placement` | Numerical maps, reductions, prefixes, scans and selection |
 | Row shape, direction and scan transition | `fp.arrays._terminals` | Host jobs and tensor jobs |
-| Stable tensor indices and mask counts | NuMax `nonzero` and `count_nonzero` | `fp.numax._selection` |
+| Stable tensor indices and mask counts | NuMax `nonzero` and `reduce_all` | `fp.numax._selection` |
 | Typed continuation invocation and program installation | `effects._async.engine._install_continuation` | Bind, recovery and masked factories |
 | Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
 | Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |
@@ -158,14 +158,17 @@ resolve NuMax, so the distributed package keeps its Mojo sources.
 NuMax owns tensor storage, numerical maps, mapped floating sums and stable
 index packing. FP supplies the predicate and applies the projection only
 at accepted positions. A count can skip the final projection entirely.
-The native MAX launch passes a stage and its length together so even a
-stateless stage has a valid kernel argument.
+The [typed tensor path](tensor-producers.md) binds each input as a
+borrowed indexed view. The same plan checks slices and computes zip
+lengths on both targets. MAX receives the prepared view with its tile
+and native fields, including runtime scalar captures. Even a stateless
+operation travels with its source, so it needs no zero-byte argument.
 
 For user-defined ordered monoids, FP uses `LevelLayout` to group adjacent
 intervals in input order. MAX distributes independent groups and rows.
 Seeded scans use the existing FP transition sequentially within each row.
 These jobs and guarded selections complete before temporary tensors go
-out of scope. A dense unary map can return a queued tensor. See
+out of scope. A generic unary numerical map can return a queued tensor. See
 [`fp.numax`](../reference/numax.md) for the supported scalar types, residency,
 completion, and Metal optimization rules.
 
@@ -372,7 +375,7 @@ an indirect call. Check the result on the device.
 
 **At tensor submission**, `fp.numax` also needs to encode the stage as
 a kernel argument. The native field encoder rejects the tuple inside
-`Composition`. For a guarded GPU projection, the integration reads
+`Composition`. For a composed GPU stage, the integration reads
 each stage in execution order and uses the same pairwise construction
 as consecutive maps. The resulting `_After` stores each field separately.
 Both projections and predicates borrow those fields through

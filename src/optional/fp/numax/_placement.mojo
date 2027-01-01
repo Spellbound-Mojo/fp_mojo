@@ -13,6 +13,11 @@ from max.gpu.host import DeviceContext
 from std.utils.coord import Coord
 
 
+# TensorLike exposes its context with the target erased. Only launch
+# code restores a static target after residency validation.
+comptime _Context = DeviceContext.Unknown
+
+
 comptime _MetalBelow[gpu: Bool, level: Int] = (
     gpu and CompilationTarget.is_macos() and Int(optimization_level) < level
 )

@@ -1,7 +1,7 @@
-"""Generic `[T: FloatLike]` maps, fused `.sum(x)`, zips, broadcasts, and `Dual` AD with `fp.numax`."""
+"""Generic `[T: FloatLike]` maps, fused `.sum().run(x)`, zips, broadcasts, and `Dual` AD with `fp.numax`."""
 from std.testing import assert_equal, assert_true
 from numax.core import Dual, FloatLike
-from numax.core.tensor import Static, asarray, empty_like
+from numax.core.tensor import Static, asarray
 from numax.special import log_expit, ndtr
 from fp.numax import indexed
 
@@ -20,18 +20,17 @@ def main() raises:
     var xs = asarray(values^)
     var score = indexed().map[ndtr]().map[log_expit]()
     var probs = score.run(xs)
-    var total = score.sum(xs)
+    var total = score.sum().run(xs)
     var host_probs = probs.to_host()
     assert_true(abs(host_probs[1] - log_expit(Float32(0.5))) < 1e-6)
     assert_true(abs(total - (host_probs[0] + host_probs[1] + host_probs[2] + host_probs[3])) < 1e-5)
 
-    # 2. Fused binary zip and broadcast scalar into existing static tensors.
+    # 2. Allocate the zip result, then reuse it for a scalar broadcast.
     var left = Static[DType.float32, 4]([1.0, 2.0, 3.0, 4.0])
     var right = Static[DType.float32, 4]([5.0, 6.0, 7.0, 8.0])
-    var out = empty_like(left)
 
     var zipped = indexed().map[twice]().zip_with[combine](indexed[1]())
-    zipped.run_into(out, left, right)
+    var out = zipped.run(left, right)
     assert_equal(out.to_host(), [Float32(9.0), 22.0, 43.0, 72.0])
 
     var broadcast = indexed().map[combine](Float32(0.5))

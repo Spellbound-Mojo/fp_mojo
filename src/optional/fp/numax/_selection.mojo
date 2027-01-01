@@ -5,13 +5,12 @@ from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType
-from max.gpu.host import DeviceContext
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
-from ._placement import _MetalBelow, _sum
+from ._placement import _Context, _MetalBelow, _sum
 from ._read import _dense
 
 
@@ -24,7 +23,7 @@ def _index(var position: Int64) -> Int:
 
 
 def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
-    ctx: DeviceContext.Unknown, view: V, predicate: P,
+    ctx: _Context, view: V, predicate: P,
 ) raises -> Dynamic[.int32, 1]:
     comptime assert V.Element == P.Arg and P.Error == Never and P.Out == Bool
     if len(view) > Int(Int32.max):
@@ -35,7 +34,7 @@ def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
 
 
 def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
-    ctx: DeviceContext.Unknown, view: V, predicate: P,
+    ctx: _Context, view: V, predicate: P,
 ) raises -> Int:
     # NuMax 0.5 reduce_all on Metal can return
     # zero at O0, and at O1 from the first two-pass input size onward.
@@ -58,7 +57,7 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
 def _compact[
     V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool,
 ](
-    ctx: DeviceContext.Unknown, view: V, predicate: P, projection: F,
+    ctx: _Context, view: V, predicate: P, projection: F,
 ) raises -> Dynamic[_ScalarDType[F.Out], 1]:
     comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
     comptime assert V.Element == F.Arg and F.Error == Never
