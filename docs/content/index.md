@@ -29,10 +29,11 @@ Transform collections and values fluently with `pipeline` and zero-allocation
 `iterated(...)` chains, composing plain functions, closures, and `partial`s.
 </div>
 <div class="card" markdown="1">
-[Reusable array & tensor jobs](reference/arrays.md)
+[Arrays, NuMax & GPU](tutorial/arrays.md)
 
 Describe independent maps, filters, and zips once. Run jobs on host lists with
-`fp.arrays`, or run them on CPU and GPU NuMax tensors with [`fp.numax`](reference/numax.md).
+`fp.arrays`, on CPU and GPU NuMax tensors with [`fp.numax`](tutorial/numax.md),
+or call pure `fp` code directly inside [MAX GPU kernels](tutorial/gpu.md).
 </div>
 <div class="card" markdown="1">
 [Typed errors & validation](tutorial/results.md)
@@ -88,9 +89,11 @@ once before the first raising closure.
 |---|---|
 | Look up everyday syntax on one page | [Quick reference](guides/quick-reference.md) |
 | Pick the right API for a task | [Choose an API](start/choosing-api.md) |
-| Learn step by step through 14 runnable lessons | [Tutorials](tutorial/index.md) |
+| Learn step by step through one 24-lesson course | [Tutorials](tutorial/index.md) |
 | Understand borrowing, moves, lambdas, and error channels | [Ownership and errors](start/ownership.md) |
-| Write functional loops and carry/output scans | [fp.control](reference/control-flow.md) |
+| Write functional loops and carry/output scans | [4. Functional loops and scans](tutorial/control-flow.md) |
+| Build move-only inductive trees and arena DAGs | [10. Custom inductive unions and DAGs](tutorial/inductive-unions.md) |
+| Run array jobs, NuMax tensors, and MAX GPU kernels | [17. Independent array jobs](tutorial/arrays.md), [18. NuMax](tutorial/numax.md), [19. GPU](tutorial/gpu.md) |
 | Write async fibers, resources, and `TestControl` tests | [Async runtime guide](guides/async-runtime.md) |
 | Look up a package, struct, or function | [API reference](reference/index.md) |
 | Browse the verified example programs | [Example gallery](examples/index.md) |

@@ -374,5 +374,5 @@ one expression (see
 Reach for `pipeline` whenever you want closures, container operations, or
 longer chains.
 
-Next, learn how [folds and lazy iterators](iteration.md) process streams without
-allocating intermediate collections.
+Next, learn how [2. Folds and lazy iteration](iteration.md) processes streams
+without allocating intermediate collections.

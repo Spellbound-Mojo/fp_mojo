@@ -3,7 +3,8 @@
 Functional loops and scans that thread an accumulator (carry) as expressions
 without mutating local variables. Use `while_loop` and `fori_loop` when you
 want the final carry, and `scan` when you also want a `List` of step outputs.
-For lazy folds and scans over iterators, see [`fp.iteration`](iteration.md).
+Start with [4. Functional loops and scans](../tutorial/control-flow.md), or
+see [`fp.iteration`](iteration.md) for lazy folds and scans over iterators.
 
 ```text
 from fp.control import while_loop, while_loop_mut, fori_loop, fori_loop_mut, scan, ScanError

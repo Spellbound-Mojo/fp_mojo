@@ -4,9 +4,10 @@ Algebraic data types, recursive trees, and arena-backed graphs built from
 ordinary Mojo structs. Use `Choice` for stack-allocated non-recursive sum types,
 `Node` for shared recursive trees and acyclic graphs, and `GraphView` +
 `GraphScratch` for zero-allocation iterative DAG traversals. Start with
-[4. Algebraic data and pattern matching](../tutorial/matching.md),
-[5. ADTs stored in place](../tutorial/choices.md), and
-[6. Inductive data types](../tutorial/recursion.md).
+[7. Algebraic data and pattern matching](../tutorial/matching.md),
+[8. ADTs stored in place](../tutorial/choices.md),
+[9. Inductive data types](../tutorial/recursion.md), and
+[10. Custom inductive unions and DAGs](../tutorial/inductive-unions.md).
 
 ```text
 from fp.adt import Data, Cases, Choice, Node, Value
@@ -35,8 +36,8 @@ from fp.adt import GraphView, GraphVisitor, GraphFoldHandler, GraphScratch, dag_
 | **Custom `InductiveUnion` (`Indirect` / `Owned`)** | Shared or uniquely owned | Arbitrary depth (heap-safe) | Move-only recursive types or structs without `Data.Layer[R]` |
 | **`GraphView` + `GraphScratch`** | Zero allocation once warmed | Arbitrary depth | Arena-indexed or columnar DAGs where child reads use external context or raise |
 
-See [4. Algebraic data and pattern matching](../tutorial/matching.md) (`shapes.mojo`),
-[6. Inductive data types](../tutorial/recursion.md) (`file_tree.mojo`), and
+See [7. Algebraic data and pattern matching](../tutorial/matching.md) (`shapes.mojo`),
+[9. Inductive data types](../tutorial/recursion.md) (`file_tree.mojo`), and
 [Match several values at once](matching.md#match-several-values-at-once) for
 sum-type and recursive-tree walkthroughs. All `fp.adt` traversals use an
 explicit heap stack so native stack depth stays bounded.

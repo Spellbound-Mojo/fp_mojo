@@ -316,25 +316,16 @@ Use the non-raising overload when your callback doesn't raise. The exact same
 `[E=E]` forwarding pattern applies to `reduce_optional`, both `reduce` forms,
 `fold_until`, `find`, `any`, and `all`.
 
-## Reuse an independent computation
+## When positions are independent
 
-An iterator consumes its source once. When you want to run the same
-position-independent transform across multiple lists—say, filtering positive
-readings and adding `5` on today's data and again on tomorrow's—build a
-reusable job with `indexed()` from `fp.arrays` and pass each list to `job.run`:
+An iterator consumes its source sequentially. When every position in a list,
+span, or tensor can be computed independently—and you want to reuse the same
+plan across many inputs with SIMD or GPU execution—reach for `indexed()` from
+`fp.arrays` and `fp.numax` (covered in depth starting in
+[Lesson 17: Independent array jobs](arrays.md)). Stick with `iterated` whenever
+call order or stopping at the first match matters.
 
-<!-- example: docs/examples/array_job.mojo -->
-
-For a quick single-index read, `indexed(xs).map[transform]().at(i)` borrows the
-list and returns an `Optional` using the exact same static function.
-
-Calling `job^.count().run(xs)` returns `2` and skips adding `5` (counting still
-runs earlier maps only if a later filter depends on them). See
-[`fp.arrays`](../reference/arrays.md) to zip lists and inspect host execution,
-or [`fp.numax`](../reference/numax.md) to run supported jobs on CPU and GPU
-NuMax tensors. Stick with `iterated` whenever call order or stopping at the
-first match matters.
-
-Next, model explicit failures as values in [Results and recovery](results.md).
-For every iterator and fold signature, see [fp.iteration](../reference/iteration.md)
-and [`ControlFlow`](../reference/data.md#ControlFlow).
+Next, split streams lazily, align unequal inputs, and thread move-only carries
+in [3. Advanced lazy streams and composable folds](streams.md). For every
+iterator and fold signature, see [fp.iteration](../reference/iteration.md) and
+[`ControlFlow`](../reference/data.md#ControlFlow).

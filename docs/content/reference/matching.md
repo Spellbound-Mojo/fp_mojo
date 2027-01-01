@@ -4,8 +4,8 @@ Compile-time exhaustive pattern matching, guarded clauses, and bottom-up term
 rewriting over `Choice`, `Node`, `Result`, `Optional`, and tuples of up to three
 subjects. Missing constructor cases fail to compile rather than failing at
 runtime. Start with
-[4. Algebraic data and pattern matching](../tutorial/matching.md) and
-[6. Inductive data types](../tutorial/recursion.md).
+[7. Algebraic data and pattern matching](../tutorial/matching.md) and
+[9. Inductive data types](../tutorial/recursion.md).
 
 ```text
 import fp
@@ -35,7 +35,7 @@ Because the root `fp` prelude re-exports `match`, `rewrite`, and `when`,
 - **Constant native stack:** Matching and rewriting a `Node[F]` runs on an
   explicit evaluation stack, handling trees millions of levels deep safely and
   memoizing shared subexpressions for copyable results (see
-  [6. Inductive data types](../tutorial/recursion.md#evaluate-render-and-simplify-an-expression)
+  [9. Inductive data types](../tutorial/recursion.md#evaluate-render-and-simplify-an-expression)
   for `expression.mojo` <span id="evaluate-render-and-rewrite-a-recursive-type" class="api-anchor"></span>).
 - **Read-only borrow:** Clauses borrow the matched constructor and return a
   value. To move payloads out, use `Result.fold_owned`, `Choice.unwrap`, or

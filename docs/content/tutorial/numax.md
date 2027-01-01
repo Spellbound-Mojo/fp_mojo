@@ -1,0 +1,117 @@
+# 18. Numerical tensor jobs with NuMax
+
+[Lesson 17](arrays.md) introduced reusable `indexed()` jobs over host lists and
+spans. With the optional `fp.numax` extension, those same jobs run directly on
+[NuMax](https://github.com/ehsanmok/numax/tree/v0.5.0) tensors—on CPU or GPU,
+with zero Python dependency and zero silent host/device transfers.
+
+## Set up `fp.numax`
+
+Core `fp` never imports NuMax or MAX until you import `fp.numax`:
+
+- **From Mojo Forge:** Run `pixi add "numax==0.5.0"` in a project that already
+  has `fp_mojo`, then change `from fp.arrays import indexed` to
+  `from fp.numax import indexed`.
+- **From a repository checkout:** Assemble the optional package tree alongside
+  `src/fp` and run inside the locked NuMax environment:
+
+```sh
+bash recipe/assemble.sh .cache/tensors
+pixi run --locked --manifest-path experiments/numax/pixi.toml \
+  mojo run -O3 -I .cache/tensors docs/examples/numax/numerical_pipeline.mojo
+```
+
+Every host `List` and `Span` job continues to work unchanged after switching
+the import; NuMax tensor overloads activate automatically whenever you pass a
+tensor or `TensorView`.
+
+## Generic `[T: FloatLike]` maps, fused sums, zips, and `Dual` AD
+
+Write numerical helper functions generically over `[T: FloatLike]` (from
+`numax.core`). Built-in functions from `numax.special` (`ndtr`, `log_expit`,
+`xlogy`) and `numax.core.functional` (`add_op`, `max_op`) compose directly with
+your own helpers:
+
+<!-- source: docs/examples/numax/numerical_pipeline.mojo -->
+
+Notice how one plan spans four execution styles:
+
+- **Fused unary `.run(xs)` and `.sum(xs)`.** `score` chains `ndtr` and
+  `log_expit` into a single fused pass. `score.run(xs)` returns a new tensor on
+  `xs`'s context (CPU here, or GPU if `xs` was created with a `DeviceContext`),
+  while `score.sum(xs)` reduces the mapped values directly into a host scalar
+  (`-1.7689354`) with no intermediate vector.
+- **Binary zips and broadcast scalars with `.run_into`.** `zipped` pairs input
+  `0` (`indexed().map[twice]()`) with input `1` (`indexed[1]()`) through
+  `combine`, writing `[9.0, 22.0, 43.0, 72.0]` into the preallocated static
+  tensor `out`. `broadcast` binds a right-hand scalar `Float32(0.5)` and writes
+  `[1.5, 4.5, 9.5, 16.5]` into the same `out` buffer.
+- **Dropping back with `.specialize[T]()`.** Calling `.specialize[Dual[Float64]]()`
+  turns the exact same `zipped` plan into an ordinary `fp.arrays` plan over
+  NuMax dual numbers. For `f(x, y) = (2x)^2 + y` at `(3, 4)`, `ad_view.at(0)`
+  computes both the value (`40.0`) and exact forward-mode derivative (`24.0`).
+  Use `.specialize[Float32]()` the same way whenever you want to add host
+  filters, slices, or `Executor` inspection after a generic numerical map.
+
+Every function used in a generic numerical map must be pure, total,
+lane-independent, and return the same type `T` it took.
+
+## Ordered reductions, per-row prefixes, scans, and guarded selection
+
+For contiguous rank-1 tensors or `TensorView`s, `fp.numax` runs the same
+ordered reductions, prefixes, seeded scans, and guarded selections you learned
+in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
+
+<!-- source: docs/examples/numax/ordered_and_selection.mojo -->
+
+- **Associative, non-commutative `ParallelMonoid`.** `FirstNonZero` keeps the
+  leftmost nonzero value. Reordering elements would break it, but regrouping
+  adjacent sub-ranges preserves the answer—so `combine_all[OrderedFirst]()`
+  returns `7` and `prefix[OrderedFirst](rows=2)` returns row totals `[7, 5]`
+  and inclusive prefixes `[0, 7, 7, 0, 0, 5]`.
+- **Per-row reverse seeded scans.** `scan[advance, reverse=True](rows=2)` runs
+  each row right-to-left using one `Int32` seed per row (`[10, 20]`), `Int16`
+  inputs, and `Float32` emissions, writing each emission back to its original
+  index (`finals == [16, 15]`).
+- **Guarded vector selection.** `indexed().filter(Above(Int32(0))).map[ratio]()`
+  rejects `0` and `-2` before `ratio` (`120 // x`) ever executes, returning an
+  exact-length 3-element `Int64` tensor `[40, 24, 12]` on `divisors`'s context.
+  Calling `query^.count().run(divisors)` returns `3` on the host and skips
+  `ratio` entirely.
+
+## Compose FP jobs with native NuMax operations
+
+Because unary `.run(x)` returns a standard NuMax `Tensor` with matching shape,
+dtype, and context, you can feed FP outputs straight into `softmax`, `rfft`,
+and other NuMax operations, and allocate matching output buffers with
+`empty_like`:
+
+<!-- source: docs/examples/numax/compose_softmax_fft.mojo -->
+
+- In the first pipeline, `indexed().map[twice]().run(x)` doubles a `2 × 4`
+  matrix of logits before `softmax` normalizes each row and a broadcast
+  `scale(100.0)` writes percentages into `percentages` (`25.0` on row 0;
+  `4.3164535` for the trailing element of row 1).
+- In the second pipeline, `rfft` consumes the scaled 8-sample real signal and
+  returns `(real, imag)` frequency tensors; `indexed().zip_with[power](indexed[1]())`
+  fuses `re * re + im * im` into one pass over both outputs (`spectrum[0] == 4.0`,
+  `spectrum[4] == 0.0`).
+- Passing `run_pipeline[gpu=True](ctx)` with a `DeviceContext` moves the entire
+  workflow onto the GPU without changing any FP job definition.
+
+## Residency, synchronization, and Metal rules
+
+`fp.numax` never hides copies or silently falls back to CPU:
+
+| Rule | What happens if violated |
+|---|---|
+| **Device context comes from the input tensor** | Passing a GPU tensor on a CPU-only build raises `device tensor requires an accelerator-enabled build`. |
+| **Multi-tensor calls share one residency and context** | Mixing host and GPU tensors (or two different GPU contexts) in `run_into` or `scan` raises `numerical tensors must share a device context` without modifying outputs. |
+| **Vector terminals require contiguous rank-1 tensors** | Passing a strided `TensorView` to `sum`, `reduce`, `prefix`, `scan`, or guarded selection raises `expected a contiguous vector`. |
+| **Only dense unary `.run(x)` queues asynchronously on GPU** | Keep input owners alive and untouched until you read `.to_host()` or call `ctx.synchronize()`. Every other terminal (`run_into`, `sum`, `reduce`, `combine_all`, `prefix`, `scan`, guarded `run`, `count`) synchronizes before returning. |
+| **Metal GPU optimization minimums (Mojo 1.3)** | Compile Metal builds with `-O3` (or `-O2` when not using `.scan`). Lower optimization levels raise an explicit error before launching nonempty floating `.sum(x)` (`-O2`), guarded `.count()` (`-O1` / `-O2`), or `.scan` (`-O3`). |
+
+For every signature and limit in one place, see the
+[`fp.numax` reference](../reference/numax.md). Next, look closely at running
+both `fp.numax` jobs and your own custom MAX GPU kernels in
+[19. GPU programming with FP Mojo](gpu.md).

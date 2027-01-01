@@ -1,4 +1,4 @@
-# 4. Algebraic data and pattern matching
+# 7. Algebraic data and pattern matching
 
 An algebraic data type (ADT) lets you model a value that can be one of several
 distinct shapes—like a circle with a radius, a rectangle with a width and
@@ -92,5 +92,6 @@ first raise. The
 clauses that raise a typed error.
 
 See [`fp.matching`](../reference/matching.md) for the full reference. Next,
-store non-recursive ADTs on the stack with [Choices](choices.md) and match
-`Result` and `Optional` with the exact same syntax.
+store non-recursive ADTs directly on the stack in
+[8. Algebraic data types stored in place](choices.md) and match `Result` and
+`Optional` with the exact same syntax.

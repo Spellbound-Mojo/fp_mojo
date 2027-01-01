@@ -40,14 +40,14 @@ from fp.effects import (
   require `Copyable`.
 - **Transformer stacking order decides failure state:**
   `ResultT[State[S], E]` keeps updated state on `Err`; `StateT[ResultFamily[E], S]`
-  discards state on `Err` (see [9. Reader, State and Writer](../tutorial/effects.md)
+  discards state on `Err` (see [13. Reader, State and Writer](../tutorial/effects.md)
   <span id="choose-whether-a-failure-keeps-its-state" class="api-anchor"></span>).
   Mapping `StateT` errors works on move-only state, while `StateT` recovery
   requires `Copyable` state (see [selected-layer recovery](combinators.md#recover-a-selected-error-layer)).
 - **Explicit positional capabilities (MTL):** `LiftAsk`, `LiftLocal`,
   `LiftStateful`, `LiftTell`, `LiftListen`, and `LiftCensor` target an exact
   stack layer at zero runtime cost—never ambiguous when two layers share a type
-  (see [11. Programming against capabilities](../tutorial/capabilities.md)
+  (see [15. Programming against capabilities](../tutorial/capabilities.md)
   <span id="program-against-environment-capabilities" class="api-anchor"></span>
   <span id="program-against-a-selected-state" class="api-anchor"></span>
   <span id="program-against-a-selected-log" class="api-anchor"></span>).

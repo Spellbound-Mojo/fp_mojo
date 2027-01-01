@@ -13,8 +13,10 @@ from fp.effects.async_runtime.protocols import (
 )
 ```
 
-For background on the extension boundary, see the
-[Async runtime guide](../guides/async-runtime.md#extension-and-accelerator-boundary).
+Start with [24. Custom cooperative machines](../tutorial/machines.md) for a
+hands-on walkthrough, or see the
+[Async runtime guide](../guides/async-runtime.md#extension-and-accelerator-boundary)
+for background on the extension boundary.
 
 ## Quick lookup
 

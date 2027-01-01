@@ -3,7 +3,10 @@
 Optional extension that runs [`fp.arrays`](arrays.md) jobs directly on
 [NuMax](https://github.com/ehsanmok/numax/tree/v0.5.0) tensors—using the input
 tensor's own CPU or GPU context with zero Python dependency. Core `fp` never
-imports NuMax or MAX until you explicitly import `fp.numax`.
+imports NuMax or MAX until you explicitly import `fp.numax`. For hands-on
+walkthroughs, start with
+[18. Numerical tensor jobs with NuMax](../tutorial/numax.md) and
+[19. GPU programming with FP Mojo](../tutorial/gpu.md).
 
 ```text
 from fp.numax import indexed

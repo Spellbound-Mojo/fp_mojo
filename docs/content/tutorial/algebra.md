@@ -1,4 +1,4 @@
-# 8. Functors, applicatives and monads
+# 12. Functors, applicatives and monads
 
 You've already seen `map`, `flat_map`, and `traverse` show up on `List`,
 `Optional`, `Result`, and `IO`. They aren't separate coincidences—they are the
@@ -6,7 +6,7 @@ same few operations applied to different containers and effects. `fp.algebra`
 defines those shared interfaces so you can write generic helpers once and run
 them on any container or effect without boxing or extra runtime wrappers.
 
-This chapter walks through the core typeclasses, contrasts independent
+This lesson walks through the core typeclasses, contrasts independent
 combination (`map2`, `ap`) against dependent sequencing (`flat_map`) using a
 small order-pricing example, and shows how `traverse` and `sequence` invert
 nested containers.
@@ -125,7 +125,7 @@ it into `Optional[List[Int]]`: `[Optional(1), Optional(3)]` becomes a present
 use `traverse` whenever you want a failure to stop later calls.
 
 With `ResultFamily[E]`, `traverse` and `sequence` return the first stored `Err`
-and stop (they don't accumulate multiple errors—chapter 10 covers validation).
+and stop (they don't accumulate multiple errors—[Lesson 14](accumulation.md) covers validation).
 
 ## Ownership and callback effects
 
@@ -142,5 +142,5 @@ Callbacks are allowed to have side effects, like the call counter in the
 traversal example. The [algebraic laws](../architecture/laws.md) hold under
 their stated purity, termination, and ownership assumptions. Deferred families
 like `Reader` and `State` introduce one extra timing rule: their callbacks wait
-until you run the computation. [Chapter 9](effects.md) puts them to work on
-configuration, state, and logging.
+until you run the computation. Next, [13. Reader, State and Writer](effects.md)
+puts them to work on configuration, state, and logging.

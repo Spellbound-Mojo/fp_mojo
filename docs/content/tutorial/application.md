@@ -1,6 +1,6 @@
-# 7. A configuration processor
+# 11. Capstone 1 — A configuration processor
 
-This chapter puts the tools from lessons 1–6 together in two small end-to-end
+This capstone puts Parts I and II (Lessons 1–10) together in two end-to-end
 programs: a configuration parser that stops cleanly at the first bad line, and
 a job router that dispatches commands with guarded clauses and typed errors.
 
@@ -66,10 +66,11 @@ Because a lazy `map` callback can't raise directly, `routed` wraps `route` in
 an `Err` for `outcome` to format. The trace records the exact call order:
 `check 1, dispatch 1, check 2, defer, defer, check 3, dispatch 3`.
 
-To look up any symbol from lessons 1–7, use the
+To look up any symbol from Parts I and II, use the
 [API reference](../reference/index.md), or browse all runnable programs in the
 [example gallery](../examples/index.md).
 
-Next, generalize these patterns across `Optional`, `Result`, and `List` in
-[Functors, applicatives and monads](algebra.md), then layer configuration,
-state, and logging in [Reader, State and Writer](effects.md).
+That completes **Part II (Algebraic Data & Inductive Types)**. Next, start
+**Part III** by generalizing `map`, `flat_map`, and `traverse` across
+containers and effects in
+[12. Functors, applicatives and monads](algebra.md).

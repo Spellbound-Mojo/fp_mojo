@@ -4,7 +4,8 @@ Reusable jobs and borrowed views over independent positions in lists and spans.
 Pass your input now with `indexed(xs)` to read selected positions lazily, or
 leave it out with `indexed()` to build a reusable `Plan` you can run across
 different inputs—on host CPU (scalar or SIMD) with `fp.arrays`, or on CPU/GPU
-NuMax tensors with [`fp.numax`](numax.md).
+NuMax tensors with [`fp.numax`](numax.md). Start with
+[17. Independent array jobs](../tutorial/arrays.md).
 
 ```text
 from fp.arrays import (

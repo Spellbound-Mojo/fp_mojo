@@ -1,10 +1,10 @@
-# 9. Reader, State and Writer
+# 13. Reader, State and Writer
 
 Passing configuration structs through six layers of helper functions, threading
 counters by hand, and plumbing log lists everywhere quickly clutters business
 logic. `Reader`, `State`, and `Writer` turn those three patterns into ordinary
 values you can compose with the `map`, `flat_map`, and `pipeline` operations
-from [chapter 8](algebra.md).
+from [Lesson 12](algebra.md).
 
 | Effect | What it threads for you | How you run it |
 |---|---|---|
@@ -161,8 +161,8 @@ return shapes, and [fp.algebra](../reference/algebra.md) for shared operations.
 
 ## Where to go next
 
-Next, [Accumulating errors](accumulation.md) collects every independent
-validation error at once instead of stopping at the first failure. Chapter 11
-shows how to write effectful code against capabilities instead of fixed stacks,
-and chapters 12–14 move to asynchronous programs starting with
-[Programs with IO](io.md).
+Next, [14. Accumulating errors](accumulation.md) collects every independent
+validation error at once instead of stopping at the first failure. From there,
+[Lesson 15](capabilities.md) shows how to write effectful code against
+capabilities instead of fixed stacks, and [Lesson 16](generic-libraries.md)
+shows how to author reusable generic libraries with operation contracts.

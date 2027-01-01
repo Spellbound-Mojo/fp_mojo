@@ -1,4 +1,4 @@
-# 3. Results and recovery
+# 5. Results and recovery
 
 `Result[T, E]` models a computation that can finish in one of two ways: `Ok[T]`
 when it succeeds, or `Err[E]` when it hits a domain failure. Unlike exceptions,
@@ -422,6 +422,8 @@ The counter ends at `2` because only the two `Ok` inputs ran `process`. The
 unchanged branch types in `flat_map` and `or_else` are fixed by their native
 callback signatures.
 
-Next, model structured choices and inspect them exhaustively in
-[data types and matching](matching.md). For every operation's exact ownership
-mode and error signature, see [fp.data](../reference/data.md).
+Next, store and reuse native callbacks, wrap stateful native functions with
+`Capture.stateful`, and compose effect chains in
+[6. Reusable callables, Capture, and Kleisli](callables.md). For every
+operation's exact ownership mode and error signature, see
+[fp.data](../reference/data.md).

@@ -3,7 +3,8 @@
 Most FP Mojo operations accept plain functions and native closures directly.
 Reach for `fp.callables` when you want to **store** a callback in a struct,
 **reuse** a capturing closure by name across multiple pipelines, or **preserve
-mutable state** inside a callable. See
+mutable state** inside a callable. Start with [6. Reusable callables, Capture, and Kleisli](../tutorial/callables.md)
+for a hands-on walkthrough, or see
 [Ownership and errors](../start/ownership.md#keep-callable-state) for the
 shared/mutable/consuming receiver mental model.
 

@@ -1,4 +1,4 @@
-# 6. Inductive data types
+# 9. Inductive data types
 
 When your data references itself—expression trees, syntax trees, folder
 hierarchies, or graphs—declare the recursive slots with a type parameter `R`
@@ -62,5 +62,6 @@ strictly smaller height (aborting otherwise). That guarantees the matching
 traversal always ends—any loops or extra matches you write *inside* a clause
 are still ordinary Mojo code.
 
-Next, put pipelines, lazy iteration, `Result`, and `fp.match` together in a
-complete [configuration processor](application.md).
+Next, build move-only `Owned` trees, custom `Indirect` structs without
+`Data.Layer[R]`, and arena-backed `GraphView` DAGs in
+[10. Custom inductive unions and DAGs](inductive-unions.md).

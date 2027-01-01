@@ -3,8 +3,9 @@
 Zero-allocation lazy iterator pipelines (`iterated(...)`), composable folds
 (`Fold`, `&`, `group_by`), reductions, scans, branching, alignment, and
 effectful traversals over native iterators and owned collections (`List`,
-`Array`, `Deque`, `range`, and custom `Iterator`s). Start with
-[2. Folds and lazy iteration](../tutorial/iteration.md) for a guided walkthrough.
+`Array`, `Deque`, `range`, and custom `Iterator`s). Start with [2. Folds and lazy iteration](../tutorial/iteration.md) for the
+basics and [3. Advanced lazy streams and composable folds](../tutorial/streams.md)
+for branching, alignment, `scan_map`, and single-pass multi-metric folds.
 
 ```text
 from fp.iteration import (

@@ -1,9 +1,9 @@
-# 5. Algebraic data types stored in place
+# 8. Algebraic data types stored in place
 
 When your sum type doesn't refer to itself, store it directly on the stack with
 `Choice[F]`. Backed by Mojo's native `Variant`, `Choice` adds zero heap
 allocations and zero pointer chasing. You declare constructors with `Cases`—just
-like in [chapter 4](matching.md)—and match them exhaustively with `fp.match`.
+like in [Lesson 7](matching.md)—and match them exhaustively with `fp.match`.
 
 `Choice` and `Node` share the exact same pattern-matching syntax; the only
 difference is memory layout. `Node` uses reference counting so it can represent
@@ -32,7 +32,7 @@ have `value.isa[Pair]()`, `value[Pair]`, and `value == Pair(15, 7)`.
 
 Try to put a recursive field in a `Choice` and the compiler catches it with:
 `Choice: field left of Plus is recursive; a value of a recursive data type is a Node`.
-The [next chapter](recursion.md) covers recursive `Node` types.
+The [next lesson](recursion.md) covers recursive `Node` types.
 
 ## Match Result, Optional and ControlFlow
 
@@ -65,4 +65,4 @@ need to move the payload out: `Result.fold_owned` or `raise_on_err`,
 
 See [fp.adt](../reference/adt.md), [fp.data](../reference/data.md), and
 [fp.matching](../reference/matching.md) for the full API. Next, build recursive
-trees with [inductive data types](recursion.md).
+trees in [9. Inductive data types](recursion.md).

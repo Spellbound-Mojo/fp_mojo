@@ -5,7 +5,7 @@ suspended `IO[T, E]` programs, cancelable `Fiber`s, scoped `Resource`
 lifecycles, cooperative `Ref`/`Deferred`/`Queue`/`Semaphore`, `Supervisor`,
 `BlockingPool`, work-stealing `Runtime`, and virtual-time `TestControl`. For
 the full walkthrough, see the [Async runtime guide](../guides/async-runtime.md)
-and [12. Programs with IO](../tutorial/io.md) → [14. Running and testing](../tutorial/running.md).
+and [20. Programs with IO](../tutorial/io.md) → [22. Running and testing](../tutorial/running.md).
 
 ```text
 from fp.effects.async_runtime import (
@@ -43,8 +43,8 @@ from fp.effects.async_runtime import (
 - **Deterministic virtual time:** Wrap any timed `IO` in `TestControl(program^)`
   and call `.tick()` or `.tick_all()` to advance deadlines instantaneously
   without wall-clock sleeps (see
-  [14. Running and testing](../tutorial/running.md#test-timeouts-on-virtual-time)
-  and [13. Concurrency with fibers](../tutorial/fibers.md#start-a-fiber-then-join-or-cancel-it)).
+  [22. Running and testing](../tutorial/running.md#test-timeouts-on-virtual-time)
+  and [21. Concurrency with fibers](../tutorial/fibers.md#start-a-fiber-then-join-or-cancel-it)).
 
 ## Sequence async steps and inspect the outcome { #sequence-async-steps-and-inspect-the-outcome }
 

@@ -4,7 +4,7 @@ Stack-allocated algebraic containers for domain errors, warnings, early exits,
 and guaranteed non-empty lists (`Result[T, E]`, `Ior[E, A]`, `ControlFlow[B, C]`,
 `NonEmptyList[T]`), plus `Capture[E]` and `raise_on_err` to bridge cleanly
 between native Mojo `raises` exceptions and stored `Result` values. Start with
-[3. Results and recovery](../tutorial/results.md) for a step-by-step guide.
+[5. Results and recovery](../tutorial/results.md) for a step-by-step guide.
 
 ```text
 from fp.data import (
@@ -52,11 +52,11 @@ from fp.data import (
   <span id="non-empty-collections-and-validation" class="api-anchor"></span>
   `NonEmptyList[T]` guarantees at least one item (`first()` in O(1), `into_list()`
   without copying; pair with `NonEmptyListSemigroup[E]` for validation—see
-  [10. Accumulating errors](../tutorial/accumulation.md#guarantee-at-least-one-error-with-nonemptylist)).
+  [14. Accumulating errors](../tutorial/accumulation.md#guarantee-at-least-one-error-with-nonemptylist)).
   <span id="success-with-warnings" class="api-anchor"></span>
   `Ior[E, A]` holds `Left(E)`, `Right(A)`, or `Both(E, A)`; choose `IorFamily[S]`
   (fail-fast on `Left`) or `IorValidationFamily[S]` (accumulates diagnostics across
-  all operands—see [10. Accumulating errors](../tutorial/accumulation.md#keep-a-value-with-its-warnings)).
+  all operands—see [14. Accumulating errors](../tutorial/accumulation.md#keep-a-value-with-its-warnings)).
 
 ## Runnable examples
 

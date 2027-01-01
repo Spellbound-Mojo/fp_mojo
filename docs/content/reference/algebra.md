@@ -4,7 +4,7 @@ Functional typeclasses (`Functor`, `Filterable`, `FunctorFilter`, `Applicative`,
 `Monad`, `Traversable`, `ApplicativeError`, `ErrorMapping`, `ErrorRecovery`,
 `Parallel`, `Semigroup`, `Monoid`) and built-in instances for native `Optional`,
 `Result`, `List`, `Array`, `Deque`, `LinkedList`, `NonEmptyList`, and `Ior`.
-Start with [8. Functors, applicatives and monads](../tutorial/algebra.md) for a
+Start with [12. Functors, applicatives and monads](../tutorial/algebra.md) for a
 gentle introduction.
 
 ```text
@@ -49,7 +49,7 @@ calls (`map(values^, f)`, `filter(values^, pred)`, `traverse(values^, f)`):
 - Monoid folds infer `StringMonoid` for `String` and `ListMonoid[T]` for
   `List[T]`; numeric monoids (`IntSumMonoid`, `IntProductMonoid`) stay explicit.
   Floating-point SIMD sums preserve IEEE 754 evaluation order.
-- See [8. Functors, applicatives and monads](../tutorial/algebra.md) for a
+- See [12. Functors, applicatives and monads](../tutorial/algebra.md) for a
   four-carrier tour (`algebra_core.mojo`)
   <span id="use-one-set-of-operations-over-four-carriers" class="api-anchor"></span>,
   and [Generic wrappers](../guides/generic-wrappers.md) +

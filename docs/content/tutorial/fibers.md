@@ -1,4 +1,4 @@
-# 13. Concurrency with fibers
+# 21. Concurrency with fibers
 
 A *fiber* is a lightweight concurrent task that runs an `IO` alongside its
 parent. `fp.effects.async_runtime` enforces **structured concurrency**: a child
@@ -9,7 +9,7 @@ finalizers before completing the parent.
 By default on 64-bit Linux, `run` schedules ready fibers in parallel on a
 work-stealing thread pool. On single-core machines, macOS, or deterministic
 tests, it runs fibers one turn at a time on the current thread
-([chapter 14](running.md)). Every example in this chapter produces the exact
+([Lesson 22](running.md)). Every example in this lesson produces the exact
 same output on both profiles.
 
 Because a fiber can resume on a different worker thread, every `IO` callback
@@ -255,9 +255,9 @@ the full contract in the
 
 ## Write concurrent code generic over the family
 
-Everything in this chapter is available directly on `IO`, but generic code can
-ask for just the async capabilities it actually needs—just as
-[chapter 11](capabilities.md) asks for `Ask` or `Stateful`. Each capability is
+Everything in this lesson is available directly on `IO`, but generic code can
+ask for the async capabilities it actually needs—just as
+[Lesson 15](capabilities.md) asks for `Ask` or `Stateful`. Each capability is
 a compile-time dictionary forwarding to the underlying operation:
 
 | Capability | Operations |
@@ -278,7 +278,7 @@ That example sets `A = Async[Int]` and exercises each capability: `make_ref[A](4
 and `BumpThenRead` increment and read `ref: 42`, `start[A]` + `join[A, Int]`
 give `joined: 7`, `timed[A](sleep[A](...))` measures a 5 ms sleep on the
 monotonic clock, and `real_time[A]()` reads the wall clock from
-[chapter 12](io.md). Generic functions express their type constraints in
+[Lesson 20](io.md). Generic functions express their type constraints in
 `where` clauses using each provider's associated types—see the
 [async runtime guide](../guides/async-runtime.md#write-programs-generic-over-the-family)
 for the complete capability list, including `Defer`, `Raise`, `Cancel`,
@@ -286,4 +286,4 @@ for the complete capability list, including `Defer`, `Raise`, `Cancel`,
 
 ## Where to go next
 
-Continue with [running and testing async programs](running.md).
+Continue with [22. Running and testing async programs](running.md).

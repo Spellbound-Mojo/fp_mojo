@@ -1,4 +1,4 @@
-# 12. Programs with IO
+# 20. Programs with IO
 
 An `IO[T, E]` from `fp.effects.async_runtime` is a description of asynchronous
 work—a plain value you build and compose before anything executes. Nothing runs
@@ -6,12 +6,12 @@ until you hand the finished program to `run`, which executes it and returns an
 `Outcome[T, E]` holding either a `T` value, a typed failure in `E`, or
 cancellation.
 
-Like `Reader` and `State` in [chapter 9](effects.md), `IO` separates describing
+Like `Reader` and `State` in [Lesson 13](effects.md), `IO` separates describing
 a program from running it. Its typeclass family is `Async[E]`, so it works
-directly with `pipeline` and the combinators from [chapter 8](algebra.md)—while
+directly with `pipeline` and the combinators from [Lesson 12](algebra.md)—while
 also supporting non-blocking sleeps, cancellation, and concurrent fibers.
 
-This chapter covers single-fiber `IO` programs, error recovery, timers,
+This lesson covers single-fiber `IO` programs, error recovery, timers,
 callback bridges, guaranteed cleanup, and safe resource brackets. Core async
 types come from `fp.effects.async_runtime`, and outcome helpers (`Outcome`,
 `EffectFailure`, `fold_outcome`) come from `fp.effects`.
@@ -59,8 +59,8 @@ like `subtotal` above).
 `run(program^)` consumes your `IO`, runs it on the calling thread, and returns
 once the program and all of its cleanup have finished. While a fiber sleeps or
 waits, the thread parks cleanly without burning CPU—and a single-fiber program
-like the ones in this chapter never spawns extra threads.
-([Chapter 14](running.md) and
+like the ones in this lesson never spawns extra threads.
+([Lesson 22](running.md) and
 [run programs on a runtime](../guides/async-runtime.md#run-programs-on-a-runtime)
 cover multi-threaded runtimes.)
 
@@ -91,7 +91,7 @@ All three handlers must return the same type. Above, `total` returns `41`, and
 `flat_map`. A native callback declared `raises E` fails the exact same way—its
 error becomes the `IO` failure instead of escaping `run` as an exception. The
 callback must either be non-raising or raise the exact type `E`. (Notice how
-this differs from [chapter 3](results.md), where `Result` callbacks let native
+this differs from [Lesson 5](results.md), where `Result` callbacks let native
 exceptions propagate out.)
 
 Use `handle_error_with(handler)` to recover from a failure by returning a
@@ -179,7 +179,7 @@ it, and nobody ever completes it. `timeout_to(duration, IO.pure(-1))` cancels
 the wait at 5 ms, drains the source (running `withdrawn`), and runs the
 fallback—printing `withdrawn` and `-1`. Because the example drives the program
 with a `Driver` on a manual clock, the 5 ms timeout fires instantly with zero
-real waiting (see [chapter 14](running.md) for drivers and `TestControl`).
+real waiting (see [Lesson 22](running.md) for drivers and `TestControl`).
 
 Copies of a `Completion` share one atomic slot: the first `complete` wins, and
 any duplicate or late value is destroyed on the thread that sent it. Like all
@@ -245,4 +245,4 @@ holding a move-only resource, use `use_scoped` (which lends the resource again
 on each poll), and use `make_case` when release needs to see the exact
 `ExitCase`.
 
-Next, run tasks concurrently in [Concurrency with fibers](fibers.md).
+Next, run tasks concurrently in [21. Concurrency with fibers](fibers.md).

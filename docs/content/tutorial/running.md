@@ -1,4 +1,4 @@
-# 14. Running and testing async programs
+# 22. Running and testing async programs
 
 So far, you ran `IO` programs by calling `run(...)`, which spins up a fresh
 runner, evaluates the program, drains its finalizers, and tears everything down.
@@ -7,7 +7,7 @@ across requests, dedicated pools for blocking system calls, host-driven
 cancellation, and virtual time so timeout tests finish in milliseconds instead
 of waiting out real clocks.
 
-This chapter shows how to configure, run, and test async programs on 64-bit
+This lesson shows how to configure, run, and test async programs on 64-bit
 Linux and macOS arm64. Runtimes, profiles, and `TestControl` live in
 `fp.effects.async_runtime`; `Outcome`, `CancellationToken`, `Interruption`, and
 `fold_outcome` live in `fp.effects`.
@@ -313,10 +313,12 @@ manually delivered test events, or OS thread scheduling on `work_stealing`
 
 ## Where to go next
 
-That wraps up the tutorial. For task-oriented guides covering generic
-capability dictionaries, the Cats Effect mapping, profile trade-offs, thread
-safety, and custom cooperative machines, read the
-[async runtime guide](../guides/async-runtime.md). For exact signatures,
-ownership, and error rules, see the
-[fp.effects.async_runtime reference](../reference/effects.async_runtime.md)
+Next, put `Resource`, `Supervisor`, `Semaphore`, `Queue`, `par_traverse_n`,
+`timeout_to`, and `TestControl` together in one end-to-end service in
+[23. Capstone 2 — An async worker service](async-application.md).
+
+For task-oriented reference material covering generic capability dictionaries,
+the Cats Effect mapping, profile trade-offs, thread safety, and custom
+cooperative machines, see the [async runtime guide](../guides/async-runtime.md),
+the [fp.effects.async_runtime reference](../reference/effects.async_runtime.md),
 and its [protocols](../reference/effects.async_runtime.protocols.md).

@@ -3,8 +3,8 @@
 Compile-time operation descriptors for authors writing reusable generic wrappers
 over `fp.algebra` and `Pipeline`. Everyday application code never needs to
 import this package—ordinary calls infer everything automatically. Start with
-the [Generic wrappers guide](../guides/generic-wrappers.md) for the design
-walkthrough.
+[16. Writing generic libraries with operation contracts](../tutorial/generic-libraries.md)
+or the [Generic wrappers guide](../guides/generic-wrappers.md) for walkthroughs.
 
 ```text
 from fp.algebra.contracts import MapContract, BindContract, TraverseContract

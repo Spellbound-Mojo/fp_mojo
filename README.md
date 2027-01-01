@@ -123,7 +123,7 @@ Read the full documentation at
 | Install and run your first program | [Installation](docs/content/start/installation.md) |
 | Look up everyday syntax on one page | [Quick reference](docs/content/guides/quick-reference.md) |
 | Pick the right API for a task | [Choose an API](docs/content/start/choosing-api.md) |
-| Learn step by step through 14 runnable lessons | [Tutorials](docs/content/tutorial/index.md) |
+| Learn step by step through 24 runnable lessons | [Tutorials](docs/content/tutorial/index.md) |
 | Write async fibers, timers, and virtual-time tests | [Async runtime guide](docs/content/guides/async-runtime.md) |
 | Look up any package, type, or function | [API reference](docs/content/reference/index.md) |
 | Run a reusable array or tensor job on CPU or GPU | [fp.arrays](docs/content/reference/arrays.md) & [fp.numax](docs/content/reference/numax.md) |

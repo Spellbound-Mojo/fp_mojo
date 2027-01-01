@@ -1,12 +1,12 @@
-# 10. Accumulating errors
+# 14. Accumulating errors
 
 When you validate a signup form or an incoming config file, stopping at the
 first bad field forces users to fix one error, resubmit, hit the next error,
-and repeat. Monadic `flat_map` ([chapter 3](results.md)) is right when step two
+and repeat. Monadic `flat_map` ([Lesson 5](results.md)) is right when step two
 depends on step one's output, but independent checks should all run and report
 every problem together.
 
-This chapter shows how to combine independent `Result`s so errors accumulate
+This lesson shows how to combine independent `Result`s so errors accumulate
 into a `List[String]` or `NonEmptyList`, when to switch to `ValidationFamily`,
 and how to keep non-fatal warnings alongside a valid result with `Ior`.
 
@@ -27,7 +27,7 @@ fail.
 
 <!-- example: docs/examples/accumulate_signup.mojo -->
 
-Plain `map_n` uses the normal `Result` `Applicative` from chapter 8. Because
+Plain `map_n` uses the normal `Result` `Applicative` from [Lesson 12](algebra.md). Because
 Mojo evaluates function arguments before the call, all three checks have
 already run—yet `map_n` keeps only the receiver's error (`name is empty`),
 drops the other two, and skips `signup`.
@@ -206,7 +206,7 @@ a warning and rejects `-4`. Combining both under `IorValidationFamily`:
 moves the diagnostics out via `into_payload`, while the other branches borrow
 fields with constructor indexing (`outcome[Both[Notes, Profile]]`) and read
 `first()` with no `Optional` check. You can also match all three cases
-exhaustively with `fp.match` (see [chapter 4](matching.md)).
+exhaustively with `fp.match` (see [Lesson 7](matching.md)).
 
 ### Stop at the first rejection or check every input
 
@@ -232,5 +232,5 @@ implement error recovery like `recover` or `or_else`. See
 [success with warnings](../reference/data.md#success-with-warnings) for the
 full contract.
 
-Next, chapter 11 shows how to write effectful logic once without hardcoding a
-transformer stack in [Programming against capabilities](capabilities.md).
+Next, [15. Programming against capabilities](capabilities.md) shows how to write
+effectful logic once without hardcoding a transformer stack.

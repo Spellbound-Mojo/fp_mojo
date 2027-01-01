@@ -455,6 +455,36 @@
     },
     "docs/examples/async_machine.mojo": {
       "stdout": "42\n"
+    },
+    "docs/examples/inductive_owned_and_indirect.mojo": {
+      "stdout": "owned: 42 4 20000\nshared dag: 1073741824 steps: 31 unique: 31\nequal: True\n"
+    },
+    "docs/examples/inductive_typed_errors.mojo": {
+      "stdout": "pruned result: 42 pruned: 1 folded: 2\ncaught numerator: 10\n"
+    },
+    "docs/examples/graph_arena_pruning.mojo": {
+      "stdout": "fold: 29 calls: 6 again: 29\nsearch found: True visits: 4 cached visits: 0\n"
+    },
+    "docs/examples/array_executor_explain.mojo": {
+      "stdout": "dense length: 16 known count: 16\nsum: 2384 first: 49 last: 529\nwritten: 11 head: 12 tail sentinel: -1\n"
+    },
+    "docs/examples/control_flow_advanced.mojo": {
+      "stdout": "ledger: 20 entries: 14 history: [15, 12, 24, 20]\noverdraft step: 1 deficit: 5\ntracked acc: 20 observed: 40\n"
+    },
+    "docs/examples/callables_workflow.mojo": {
+      "stdout": "tagged: ORD-42 ORD-99 big: [250, 150]\nwallet err: short by 5 remaining: 45\nkleisli: [$1.25, $4.50]\n"
+    },
+    "docs/examples/generic_library_toolkit.mojo": {
+      "stdout": "mapped: 21 [3, 6, 9]\nfluent cleaned: [6, 15] validated: [6, 15]\nrecovered: -7 -7\n"
+    },
+    "docs/examples/stream_telemetry.mojo": {
+      "stdout": "summaries last: n=5 avg=5\ngains: [2, 0, 8, 20] drops: [-2]\nruns: 3 200 x 3\nfold: 28 5 -2 20 peak: 25\n"
+    },
+    "docs/examples/async_worker_service.mojo": {
+      "stdout": "results: [10, -12, 20, 30]\nprocessed: 3 timed_out: 1 queued: 3\nresource closed: True\n"
+    },
+    "docs/examples/async_machine_batch.mojo": {
+      "stdout": "chunked sum: 36 yields: 2\nsignal gate: 99\nvirtual pause: 7 waited_s: 10\n"
     }
   },
   "version": 1

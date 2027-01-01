@@ -1,6 +1,6 @@
-# 11. Programming against capabilities
+# 15. Programming against capabilities
 
-In [chapter 9](effects.md), every effect computation named a concrete stack
+In [Lesson 13](effects.md), every effect computation named a concrete stack
 like `Reader[TutorialPricing]` or `State[Int]`. Whenever you combined layers
 with monad transformers, you had to lift base operations by hand with
 `lift[Keep]`. Hardcoding concrete stacks makes refactoring painful: adding or
@@ -26,13 +26,13 @@ Every capability also names its `Family`—the family whose computations its
 operations return. A capability is a zero-cost compile-time dictionary (a trait
 implemented by `StateT`, `LiftStateful`, and friends) with no runtime wrapper
 carrier: `ask[C]()` returns a normal computation in `C.Family` that you combine
-and run just like in chapter 9. Unlike Scala's implicit search in Cats MTL,
+and run just like in Lesson 13. Unlike Scala's implicit search in Cats MTL,
 selection here is always explicit—the library never guesses which layer you
 meant.
 
 ## Write each step once and choose its layer
 
-Suppose a checkout needs both the pricing config from chapter 9's `Reader`
+Suppose a checkout needs both the pricing config from Lesson 13's `Reader`
 example and the ticket counter from its `State` example. Below, we write both
 steps once and run them on two different stacks: `State` over `Reader`, and
 `Reader` over `State`.
@@ -75,7 +75,7 @@ return the exact same `(41, 11)`.
 Capabilities never change what a stack computes. Because neither stack here can
 fail, both orders return the same pair; once you add a stored error layer, the
 [stack-order rules](effects.md#combine-effects-with-monad-transformers) from
-chapter 9 determine whether state changes survive failure.
+Lesson 13 determine whether state changes survive failure.
 
 ## Read and scope configuration through a selected Reader
 
@@ -111,8 +111,8 @@ helpers forward `C.LocalCompatible[V]` and constrain the callback's `Payload`
 and `Result` to `C.Environment` (see
 [environment capabilities](../reference/effects.md#program-against-environment-capabilities)).
 
-If you want to borrow an environment or state without copying it (like chapter
-9's `asks` and `inspect`), use the `Project` capability and lift it with
+If you want to borrow an environment or state without copying it (like Lesson
+13's `asks` and `inspect`), use the `Project` capability and lift it with
 `LiftProject` (see
 [projections](../reference/effects.md#project-without-copying-an-environment-or-state)).
 
@@ -181,7 +181,7 @@ the state stays separate: `((None, "[nested]"), 42)`.
 
 In `ResultT[Writer[StringMonoid], String]`, the `Result` sits *inside* the
 `Writer`. `flat_map[T]` sequences the write with `reject`, returning a stored
-`Err` via ordinary chapter 8 algebra. Because `"attempted"` was logged before
+`Err` via ordinary Lesson 12 algebra. Because `"attempted"` was logged before
 the failure, it stays in the `Writer` and `censor` still rewrites it to
 `"[attempted]"`, while `hear` preserves the error (there's no success payload
 to pair with the log). Reverse the stack to
@@ -223,5 +223,6 @@ forget to forward an admission predicate like `where C.GetAvailable`. See the
 [effects reference](../reference/effects.md#program-against-a-selected-state)
 for every capability's predicates.
 
-Next, [Programs with IO](io.md) shows how to describe native side effects as
-values and run them cleanly at your application's edge.
+Next, learn how to write reusable generic libraries over any container or
+effect family in
+[16. Writing generic libraries with operation contracts](generic-libraries.md).
