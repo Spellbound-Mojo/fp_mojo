@@ -1,6 +1,8 @@
 """Carry local values between independent reads without tensor encodings."""
 
 from fp.data import Err, Ok, Result
+from fp.arrays import add, stage
+from fp.functions import first, flip, flow, tupled
 from fp.numax import indexed
 from max.gpu.host import DeviceContext
 from numax.core import Dual
@@ -56,3 +58,13 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(parts.run(x).to_host(), [Int32(-7), -1, 9])
     var gradients = indexed().map[seed]().map[square]().map[tangent]()
     assert_equal(gradients.run(x).to_host(), [Float32(-6), 0, 10])
+
+    # Changing the order or dropping the capture changes all three answers.
+    var transform = flow(first[Int32](add(Int32(4))), tupled(flip(stage[subtract]())))
+    var swapped = indexed().map[pair]().map(transform^)
+    assert_equal(swapped.run(x).to_host(), [Int32(3), -3, -13])
+    assert_equal(swapped.run(x).to_host(), swapped.run(values))
+
+
+def subtract(var a: Int32, var b: Int32) -> Int32:
+    return a - b

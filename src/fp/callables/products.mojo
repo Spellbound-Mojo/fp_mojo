@@ -1,9 +1,10 @@
 """Move both elements out of a native pair without copying either."""
 from std.builtin.rebind import rebind_var, rebind, downcast
+from fp.callables._static import _ScalarFields, _DeviceValue
 from std.builtin.variadics import TypeList
 from .protocols import Binary, UnaryContract, Unary, OnceUnary, MutableUnary, BinaryContract
-from .invoke import call_once, RepeatableUnary, _OnceBinaryAvailable
-from ._receiver import _MutableUnaryRef, _SharedUnaryRef, _binary_once_as
+from .invoke import call_once, call_repeated, RepeatableUnary, _OnceBinaryAvailable
+from ._receiver import _SharedUnaryRef, _binary_once_as
 from ._views import _UnaryViewable
 from fp._internal.errors import _ErrorCompatible
 
@@ -66,7 +67,8 @@ struct _WithSecond[A: Movable & Deinitable, S: Movable & Deinitable](OnceUnary, 
 struct MappedPair[F: UnaryContract & Movable & Deinitable, Other: Movable & Deinitable, first: Bool](
     OnceUnary, Unary where conforms_to(F, Unary),
     _UnaryViewable where conforms_to(F, Unary),
-    MutableUnary where RepeatableUnary[F], Copyable where conforms_to(F, Copyable)
+    MutableUnary where RepeatableUnary[F], Copyable where conforms_to(F, Copyable),
+    _ScalarFields where _DeviceValue[F],
 ):
     """Transform one pair element and move the other through unchanged.
 
@@ -109,11 +111,11 @@ struct MappedPair[F: UnaryContract & Movable & Deinitable, Other: Movable & Dein
         """
         comptime assert conforms_to(Self.F, Unary), "pair mapping: a shared call requires a Unary"
         comptime C = downcast[Self.F, Unary]
-        ref callback = rebind[C](self.function)
-        comptime V = _SharedUnaryRef[C, origin_of(callback)]
-        comptime assert Self.Arg == _MapPair[V, Self.Other, Self.first].Arg
-        return rebind_var[Self.Out](_map_pair[Self.Other, Self.first](
-            V(Pointer(to=callback)), rebind_var[_MapPair[V, Self.Other, Self.first].Arg](arg^)))
+        # Borrow the stored field directly. Passing a pointer to the
+        # receiver through a consuming adapter loses captures on Metal at O0.
+        var (value, other) = Self._parts(arg^)
+        var mapped = rebind[C](self.function).call(rebind_var[C.Arg](value^))
+        return Self._join(rebind_var[Self.F.Out](mapped^), other^)
 
     def call_once(deinit self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         """Transform once, consuming the callback and both pair elements.
@@ -142,7 +144,24 @@ struct MappedPair[F: UnaryContract & Movable & Deinitable, Other: Movable & Dein
             The callback's exact error type.
         """
         comptime assert RepeatableUnary[Self.F], "pair mapping: a repeated call requires a shared or mutable Unary"
-        return _map_pair[Self.Other, Self.first](_MutableUnaryRef[Self.F, origin_of(self.function)](Pointer(to=self.function)), arg^)
+        var (value, other) = Self._parts(arg^)
+        return Self._join(call_repeated(self.function, value^), other^)
+
+    @staticmethod
+    def _parts(var arg: Self.Arg) -> Tuple[Self.F.Arg, Self.Other]:
+        comptime if Self.first:
+            return arg^
+        else:
+            var inputs: Tuple[Self.Other, Self.F.Arg] = arg^
+            var (other, value) = inputs^
+            return (value^, other^)
+
+    @staticmethod
+    def _join(var mapped: Self.F.Out, var other: Self.Other) -> Self.Out:
+        comptime if Self.first:
+            return (mapped^, other^)
+        else:
+            return (other^, mapped^)
 
     def __call__(self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         """Transform through a shared receiver, as `call` does.
@@ -166,17 +185,6 @@ comptime _MapPair[F: UnaryContract & Movable & Deinitable, Other: Movable & Dein
 def _map_pair[Other: Movable & Deinitable, first: Bool, F: UnaryContract & Movable & Deinitable](
     var function: F, var pair: _MapPair[F, Other, first].Arg
 ) raises F.Error -> _MapPair[F, Other, first].Out:
-    var value: F.Arg
-    var other: Other
-    # Give the tuple pattern a concrete shape before moving either element.
-    comptime if first:
-        var inputs: Tuple[F.Arg, Other] = pair^
-        (value, other) = inputs^
-    else:
-        var inputs: Tuple[Other, F.Arg] = pair^
-        (other, value) = inputs^
-    var mapped = call_once(function^, value^)
-    comptime if first:
-        return (mapped^, other^)
-    else:
-        return (other^, mapped^)
+    comptime Pair = _MapPair[F, Other, first]
+    var (value, other) = Pair._parts(pair^)
+    return Pair._join(call_once(function^, value^), other^)

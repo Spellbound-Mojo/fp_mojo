@@ -79148,6 +79148,10 @@
     {
      "description": "",
      "name": "Error"
+    },
+    {
+     "description": "",
+     "name": "device_type"
     }
    ],
    "description": "It has the receiver modes of the callable it wraps.\nA shared binary wrapper can be reused by name in `zip_with` and\n`map_with_index`, `scan_map` or `scan_left`; an explicit move transfers the wrapped callback.",
@@ -79289,16 +79293,18 @@
     }
    ],
    "provider": "functions/flipped",
-   "signature": "struct Flipped[F: BinaryContract & Movable & Deinitable](Binary where conforms_to(F, Binary), _BinaryViewable where conforms_to(F, Binary), MutableBinary where conforms_to(F, Binary) or conforms_to(F, MutableBinary), OnceBinary, Copyable where conforms_to(F, Copyable))",
+   "signature": "struct Flipped[F: BinaryContract & Movable & Deinitable](Binary where conforms_to(F, Binary), _BinaryViewable where conforms_to(F, Binary), MutableBinary where conforms_to(F, Binary) or conforms_to(F, MutableBinary), OnceBinary, Copyable where conforms_to(F, Copyable), _ScalarFields where _DeviceValue[F],)",
    "summary": "A binary callable called with its two arguments swapped, returned by `flip`.",
    "traits": [
     "Binary",
     "BinaryContract",
     "CallContract",
     "Copyable",
+    "DevicePassable",
     "MutableBinary",
     "OnceBinary",
-    "_BinaryViewable"
+    "_BinaryViewable",
+    "_ScalarFields"
    ]
   },
   "functions.FlippedFunction": {
@@ -80261,6 +80267,10 @@
     {
      "description": "",
      "name": "Error"
+    },
+    {
+     "description": "",
+     "name": "device_type"
     }
    ],
    "description": "Returned by `fp.functions.first` and `fp.functions.second`. The callback\nmoves into the wrapper without being called or copied. Calls consume the\npair, apply the callback to its selected element, and return a new pair.\nThe other element needs no copy capability. Exact result and error types,\nreceiver requirements and embedded origins are preserved.\n\nNamed shared wrappers can be reused by borrow in supported unary operations.\nMove the wrapper to transfer its callback. Mutable calls retain callback\nstate, and consuming calls transfer its captures to the selected invocation.",
@@ -80394,15 +80404,17 @@
     }
    ],
    "provider": "callables/products",
-   "signature": "struct MappedPair[F: UnaryContract & Movable & Deinitable, Other: Movable & Deinitable, first: Bool](OnceUnary, Unary where conforms_to(F, Unary), _UnaryViewable where conforms_to(F, Unary), MutableUnary where RepeatableUnary[F], Copyable where conforms_to(F, Copyable))",
+   "signature": "struct MappedPair[F: UnaryContract & Movable & Deinitable, Other: Movable & Deinitable, first: Bool](OnceUnary, Unary where conforms_to(F, Unary), _UnaryViewable where conforms_to(F, Unary), MutableUnary where RepeatableUnary[F], Copyable where conforms_to(F, Copyable), _ScalarFields where _DeviceValue[F],)",
    "summary": "Transform one pair element and move the other through unchanged.",
    "traits": [
     "CallContract",
     "Copyable",
+    "DevicePassable",
     "MutableUnary",
     "OnceUnary",
     "Unary",
     "UnaryContract",
+    "_ScalarFields",
     "_UnaryViewable"
    ]
   },

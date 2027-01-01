@@ -1,5 +1,6 @@
 """Swap the first two arguments of a binary callable or a native function."""
 from std.builtin.rebind import downcast, rebind_var
+from fp.callables._static import _ScalarFields, _DeviceValue
 from fp.callables.protocols import BinaryContract, Binary, MutableBinary, OnceBinary
 from fp.callables.invoke import call_once, call_repeated, RepeatableBinary
 from fp.callables._views import _BinaryViewable
@@ -10,7 +11,8 @@ struct Flipped[F: BinaryContract & Movable & Deinitable](
     Binary where conforms_to(F, Binary),
     _BinaryViewable where conforms_to(F, Binary),
     MutableBinary where conforms_to(F, Binary) or conforms_to(F, MutableBinary),
-    OnceBinary, Copyable where conforms_to(F, Copyable)
+    OnceBinary, Copyable where conforms_to(F, Copyable),
+    _ScalarFields where _DeviceValue[F],
 ):
     """A binary callable called with its two arguments swapped, returned by `flip`.
 
