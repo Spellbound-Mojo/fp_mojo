@@ -2,7 +2,7 @@
 
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _NativeScalar, _ScalarDType
-from fp.iteration.consumers import _ResultForm
+from fp.iteration.consumers import Fold, _FormOf, _ResultForm
 from std.builtin.rebind import downcast, rebind_var
 from layout import TileTensor, TensorLayout, row_major
 from std.utils.coord import Coord
@@ -133,6 +133,10 @@ struct _Product[A: _Columns, B: _Columns](_Columns):
 struct _Vectors(_ResultForm):
     comptime Leaf[T: Movable & Deinitable] = _Column[T]
     comptime Pair[A: AnyType, B: AnyType] = _Product[downcast[A, _Columns], downcast[B, _Columns]]
+
+
+# Rows and variable-length groups use the consumer's own result tree.
+comptime _FoldStorage[C: Fold] = downcast[_FormOf[C, _Vectors], _Columns]
 
 
 # Known branches and opaque pair-valued callbacks use the same form.

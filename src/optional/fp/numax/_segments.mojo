@@ -1,7 +1,7 @@
 """Use native stable positions and the existing row consumer for variable ranges."""
 
-from fp.arrays._jobs import Plan
-from fp.arrays._plan import _Node, _Input
+from fp.arrays._jobs import Plan, _Terminal
+from fp.arrays._plan import _Natural, _Node, _Input
 from fp.arrays._stages import _Pass
 from fp.callables.protocols import Unary
 from fp.arrays._terminals import _flag, _FoldRows
@@ -17,6 +17,7 @@ from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
 from ._read import _dense
 from ._selection import _check_size
 from ._targets import _natural
+from ._results import _Column, _Product, _FoldStorage
 from fp.iteration._views import _Reindexed
 
 
@@ -53,9 +54,13 @@ struct _Runs[K: _IndexedView & _ScalarFields, I: _IndexedView & _ScalarFields](
     def start(self, i: Int) -> Int:
         return Int(rebind_var[Int64](self.starts._read(i))) if i < len(self) else len(self.keys)
 
-    def _read(self, i: Int) -> Self.Element:
+    def interval(self, i: Int) -> Tuple[Int, Int]:
         var first = self.start(i)
-        return (self.keys._read(first), Int64(self.start(i + 1) - first))
+        return (first, self.start(i + 1) - first)
+
+    def _read(self, i: Int) -> Self.Element:
+        var (first, size) = self.interval(i)
+        return (self.keys._read(first), Int64(size))
 
 
 comptime _SegmentResult[d: DType, result: DType] = Tuple[Dynamic[d, 1], Dynamic[result, 1]]
@@ -85,8 +90,8 @@ struct _Groups[
         return len(self.runs)
 
     def _read(self, i: Int) -> Self.Element:
-        var first = self.runs.start(i)
-        var value = _FoldRows[Self.C, Self.make]._range(self.values, first, self.runs.start(i + 1) - first)
+        var (first, size) = self.runs.interval(i)
+        var value = _FoldRows[Self.C, Self.make]._range(self.values, first, size)
         return (self.runs.keys._read(first), value^)
 
 
@@ -112,9 +117,12 @@ def _stable_order[K: TensorLike, //, gpu: Bool](keys: K) raises -> Dynamic[.int6
         return asarray(Span(order), keys.context())
 
 
+comptime _GroupStorage[d: DType, C: Fold] = _Product[_Column[Scalar[d]], _FoldStorage[C]]
+
+
 def _group[
     C: Fold, K: TensorLike, V: TensorLike, //, make: def() thin -> C,
-](keys: K, values: V) raises -> _SegmentResult[K.dtype, _ScalarDType[C.Out]]:
+](keys: K, values: V) raises -> _GroupStorage[K.dtype, C].Out:
     comptime assert K.dtype.is_integral(), "grouping requires integral keys"
     comptime assert C.Input == Scalar[V.dtype], "group input must match the values"
     _FoldRows[C, make]._check()
@@ -123,7 +131,7 @@ def _group[
     if values.size() != keys.size():
         raise Error("each value requires exactly one key")
     _check_size(keys.size())
-    comptime Out = _SegmentResult[K.dtype, _ScalarDType[C.Out]]
+    comptime Out = _GroupStorage[K.dtype, C].Out
 
     def launch[gpu: Bool]() raises {imm} -> Out:
         comptime if _MetalBelow[gpu, 3]:
@@ -141,39 +149,42 @@ def _group[
             var input = _Reindexed(_tile(values), _tile(order))
             var groups = _Groups[type_of(runs.keys), type_of(runs.starts), type_of(input), C, make](runs^, input^)
             var result = _Reindexed(groups^, _tile(seen))
-            return rebind_var[Out](_dense[gpu](keys.context(), result))
+            return rebind_var[Out](_dense[gpu, _GroupStorage[K.dtype, C]](keys.context(), result))
 
     return _execute(_on_host(keys, values), launch)
 
 
 @fieldwise_init
-struct _RunLengths[N: _Node]:
+struct _RunLengths[N: _Node](_Terminal):
+    comptime _Answer[C: _Natural] = _SegmentResult[C.Result[Self.N], .int64]
     var plan: Plan[Self.N]
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _SegmentResult[_Inputs[*Xs].Result[Self.N], .int64]:
+    def run[*Xs: TensorLike, O: Movable & Deinitable = _SegmentResult[_Inputs[*Xs].Result[Self.N], .int64]](self, *inputs: *Xs) raises -> O:
         """Return the first value and Int64 length of each consecutive run."""
         comptime d = _Inputs[*Xs].Result[Self.N]
         comptime if Self.N == _Input[0] and Xs.length == 1:
-            return rebind_var[_SegmentResult[d, .int64]](_runs(inputs[0]))
+            return rebind_var[O](_runs(inputs[0]))
         else:
             var values = rebind_var[Dynamic[d, 1]](_natural(self.plan, *inputs))
-            return _runs(values)
+            return rebind_var[O](_runs(values))
 
 
 @fieldwise_init
-struct _Grouping[N: _Node, F: Unary & Copyable, C: Fold, make: def() thin -> C]:
+struct _Grouping[N: _Node, F: Unary & Copyable, C: Fold, make: def() thin -> C](_Terminal):
     var plan: Plan[Self.N]
     var key: Self.F
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _SegmentResult[
-        _ScalarDType[Self.F.Out], _ScalarDType[Self.C.Out]
-    ]:
+    comptime _Answer[T: _Natural] = _GroupStorage[_ScalarDType[Self.F.Out], Self.C].Out
+
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = _GroupStorage[_ScalarDType[Self.F.Out], Self.C].Out,
+    ](self, *inputs: *Xs) raises -> O:
         """Return keys in first-seen order and the results of their independent folds."""
         comptime K = Dynamic[_ScalarDType[Self.F.Out], 1]
         comptime V = Dynamic[_ScalarDType[Self.F.Arg], 1]
         var both = Plan(self.plan._producer().copy()).fork(self.key.copy(), _Pass[Self.F.Arg]())
         var (keys, values) = rebind_var[Tuple[K, V]](_natural(both, *inputs))
-        return _group[Self.make](keys, values)
+        return rebind_var[O](_group[Self.make](keys, values))
 
 
 def _ordinal(var i: Int) -> Int64:
@@ -184,9 +195,10 @@ def _ordinal(var i: Int) -> Int64:
 struct _Expansion[
     N: _Node, A: Movable & Deinitable, Y: Movable & Deinitable,
     size: def(var A) thin -> Int32, emit: def(var A, var Int) thin -> Y,
-]:
+](_Terminal):
     var node: Self.N
     comptime Out = Dynamic[_ScalarDType[Self.Y], 1]
+    comptime _Answer[C: _Natural] = Self.Out
 
     @staticmethod
     def _size(var x: Self.A) -> Int64:
@@ -195,7 +207,7 @@ struct _Expansion[
         var n = Self.size(x^)
         return Int64(n) if n >= 0 else Int64(Int32.max) + 1
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out:
+    def run[*Xs: TensorLike, O: Movable & Deinitable = Self.Out](self, *inputs: *Xs) raises -> O:
         """Expand a vector in input order, with local positions starting at zero."""
         from numax.stats.statistics import cumsum
         from numax.core import searchsorted
@@ -238,4 +250,4 @@ struct _Expansion[
             ctx.synchronize()
             return result^
 
-        return _run[False](self.node, expand, *inputs)
+        return rebind_var[O](_run[False](self.node, expand, *inputs))

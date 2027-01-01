@@ -10,14 +10,14 @@ from std.builtin.rebind import rebind_var, downcast
 from std.utils.coord import Coord
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
-from fp.iteration.consumers import Fold, _FormOf, _Component
+from fp.iteration.consumers import Fold, _Component
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.arrays._stages import stage as _stage
 from fp.callables._static import _ScalarFields
 from ._matrix import _row_layout, _RowOrder, _RowShape, _RowLayout
 from ._placement import _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
-from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _Columns, _Vectors
+from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _FoldStorage
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
 
@@ -226,7 +226,7 @@ struct _Finish[C: Fold, make: def() thin -> C, D: _Destination](_Destination):
 struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
     _Action, _RowSink, _Writer where _NativeScalar[C.Out],
 ):
-    comptime Storage = downcast[_FormOf[Self.C, _Vectors], _Columns]
+    comptime Storage = _FoldStorage[Self.C]
     comptime Out = Self.Storage.Out
     var shape: _RowShape
 

@@ -14,7 +14,7 @@ from fp.algebra.monoids import _ExactSum
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
-    _RowRequest, _Recurrence, _Result, Scan, _FoldRows, _Indicator, _indicator, _Logical, _LeastPosition, _candidate,
+    _RowRequest, _Seeded, _Recurrence, _Result, Scan, _FoldRows, _Indicator, _indicator, _Logical, _LeastPosition, _candidate,
 )
 from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
@@ -64,8 +64,12 @@ trait _Steps(_Runnable, _Fluent):
         return _Counting(self^)
 
 
+trait _NeedsSeeds:
+    pass
+
+
 @fieldwise_init
-struct _Rows[N: _Node, R: _RowRequest](_Runnable):
+struct _Rows[N: _Node, R: _RowRequest](_Runnable, _NeedsSeeds where conforms_to(R, _Seeded)):
     var parent: Self.N
     var request: Self.R
     comptime _Parent = Self.N
@@ -78,13 +82,31 @@ struct _Rows[N: _Node, R: _RowRequest](_Runnable):
         return self.request._resolve[C]()
 
 
+# A terminal that rebinds its input (for example, to read a winner)
+# needs an owner through its last read. A natural ArrayJob can instead
+# consume a borrowed indexed view directly.
+trait _Terminal(Movable, Deinitable):
+    comptime _Answer[C: _Natural]: Movable & Deinitable
+
+
+# An explicit result parameter keeps Mojo 1.3's variadic witness
+# independent of pack expansion. Only the derived type can be returned.
+trait _HostTerminal(_Terminal):
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O: ...
+
+
 @fieldwise_init
-struct _Truth[N: _Node, P: Unary & Copyable, some: Bool]:
+struct _Truth[N: _Node, P: Unary & Copyable, some: Bool](_HostTerminal):
+    comptime _Answer[C: _Natural] = Bool
     var job: _Rows[_Map[Self.N, _Indicator[Self.P]], _CombineAll[_Logical[Self.some]]]
 
-    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Bool:
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Evaluate the independent predicates and return a Boolean."""
-        return self.job.run(*inputs) != 0
+        return rebind_var[O](self.job.run(*inputs) != 0)
 
 
 @fieldwise_init
@@ -165,7 +187,9 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         else:
             return rebind_var[Self._Read](_guarded(predicate^, projection^))
 
-    def then[J: ArrayJob](deinit self, var job: J) -> _Following[Self.N, Self.P, Self.F, J]:
+    def then[J: ArrayJob](deinit self, var job: J) -> _Following[Self.N, Self.P, Self.F, J] where (
+        not conforms_to(J, _NeedsSeeds)
+    ):
         """Use the selected sequence as slot zero of another indexed job.
 
         For example, `indexed().filter[p]().then(indexed().drop(1).take(2))`
@@ -174,6 +198,20 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         temporary list. Tensors normally store just the matching positions.
         """
         return _Following(self^, job^)
+
+    def then[J: _Terminal](deinit self, var job: J) -> _Completed[Self.N, Self.P, Self.F, J]:
+        """Run a terminal such as `indexed().last()` on the compacted matches.
+
+        The completed list or tensor stays alive through the last read.
+        Later input slots keep their original numbers.
+        """
+        return _Completed(self^, job^)
+
+    def then[M: _Node, R: _RowRequest & _Seeded](
+        deinit self, var job: _Rows[M, R],
+    ) -> _SelectedScan[Self.N, Self.P, Self.F, M, R]:
+        """Scan only matches with `query.then(indexed().scan[step](1)).run(seeds, x)`."""
+        return _SelectedScan(self^, job^)
 
     comptime _Found[Q: Unary & Copyable] = _Match[Self.N, Self._Filtered[Q]._Test, Self._Filtered[Q]._Project]
 
@@ -314,6 +352,34 @@ struct _Following[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: ArrayJo
         return executor.run(self.job, values, *others)
 
 
+@fieldwise_init
+struct _Completed[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: _Terminal]:
+    var query: _Query[Self.N, Self.P, Self.F]
+    var job: Self.J
+    comptime _D = _ScalarDType[Self.F.Out]
+
+    def run[X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable](
+        self, x: X, *others: *Ys,
+    ) raises -> Self.J._Answer[_Arguments[*_HostMatches[Self._D, *Ys]]] where conforms_to(Self.J, _HostTerminal):
+        """Run the terminal on a temporary list of matches."""
+        var values = self.query.run(x, *others)
+        comptime Out = Self.J._Answer[_Arguments[*_HostMatches[Self._D, *Ys]]]
+        return rebind[downcast[Self.J, _HostTerminal]](self.job).run[O=Out](values, *others)
+
+
+# The seed pack precedes the data slots. It never supplies slot zero.
+@fieldwise_init
+struct _SelectedScan[N: _Node, P: Unary & Copyable, F: Unary & Copyable, M: _Node, R: _RowRequest & _Seeded]:
+    var query: _Query[Self.N, Self.P, Self.F]
+    var job: _Rows[Self.M, Self.R]
+
+    def run[S: Sized & Movable & Deinitable, X: Sized & Movable & Deinitable, *Xs: Sized & Movable & Deinitable](
+        self, seeds: S, x: X, *inputs: *Xs,
+    ) raises -> Self.R.Out:
+        var values = self.query.run(x, *inputs)
+        return rebind_var[Self.R.Out](self.job.run(seeds, values, *inputs))
+
+
 comptime _Positions[N: _Node, P: Unary & Copyable, hit: Bool] = _Rows[
     _WithIndex[_Map[N, P], type_of(_stage[_candidate[hit]]())], _CombineAll[_LeastPosition]
 ]
@@ -337,18 +403,21 @@ def _when_present[T: Movable & Deinitable, K: def() raises -> T, //](
 
 
 @fieldwise_init
-struct _MaybeTotal[N: _Node, P: ParallelMonoid]:
+struct _MaybeTotal[N: _Node, P: ParallelMonoid](_HostTerminal):
+    comptime _Answer[C: _Natural] = Optional[Self.P.Algebra.Value]
     var total: _Rows[Self.N, Reduction[Self.P]]
 
     def _length(self) -> _Counting[Plan[Self.N]]:
         return Plan(self.total.parent.copy()).count()
 
-    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.P.Algebra.Value]:
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Validate the bound vector and reduce it when nonempty."""
         def read() raises {imm self, imm inputs} -> Self.P.Algebra.Value:
             return rebind_var[Self.P.Algebra.Value](self.total.run(*inputs))
 
-        return _when_present(self._length().run(*inputs) != 0, read)
+        return rebind_var[O](_when_present(self._length().run(*inputs) != 0, read))
 
 
 # A position is either a validated index in this plan or the missing
@@ -380,19 +449,25 @@ def _equal[T: Copyable & Deinitable & Equatable](var a: T, var b: T) -> Bool:
 
 
 @fieldwise_init
-struct _Empty[N: _Node]:
+struct _Empty[N: _Node](_HostTerminal):
+    comptime _Answer[C: _Natural] = Bool
     var length: _Counting[Plan[Self.N]]
 
-    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Bool:
-        return self.length.run(*inputs) == 0
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        return rebind_var[O](self.length.run(*inputs) == 0)
 
 
 @fieldwise_init
-struct _Extreme[N: _Node, F: Unary & Copyable, largest: Bool]:
+struct _Extreme[N: _Node, F: Unary & Copyable, largest: Bool](_HostTerminal):
+    comptime _Answer[C: _Natural] = Optional[Self.F.Arg]
     var parent: Self.N
     var key: Self.F
 
-    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.F.Arg]:
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         from fp.iteration import min_by, max_by
         from fp.iteration._views import _apply_independent
         comptime T = Scalar[_Arguments[*Xs].Result[Self.N]]
@@ -404,13 +479,14 @@ struct _Extreme[N: _Node, F: Unary & Copyable, largest: Bool]:
             return rebind_var[K](_apply_independent(self.key, x))
 
         comptime if Self.largest:
-            return rebind_var[Optional[Self.F.Arg]](max_by(values^, project))
+            return rebind_var[O](max_by(values^, project))
         else:
-            return rebind_var[Optional[Self.F.Arg]](min_by(values^, project))
+            return rebind_var[O](min_by(values^, project))
 
 
 @fieldwise_init
-struct _Endpoint[N: _Node, last: Bool]:
+struct _Endpoint[N: _Node, last: Bool](_HostTerminal):
+    comptime _Answer[C: _Natural] = Optional[Scalar[C.Result[Self.N]]]
     var parent: Self.N
 
     def _length(self) -> _Counting[Plan[Self.N]]:
@@ -420,14 +496,15 @@ struct _Endpoint[N: _Node, last: Bool]:
         var i = (n - 1 if Self.last else 0)
         return _Pick(Plan(self.parent.copy()), Int64(i) if n else _LeastPosition.empty())
 
-    def run[*Xs: Sized & Movable & Deinitable](
-        self, *inputs: *Xs,
-    ) raises -> Optional[Scalar[_Arguments[*Xs].Result[Self.N]]]:
-        return self._at(self._length().run(*inputs)).run(*inputs)
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        return rebind_var[O](self._at(self._length().run(*inputs)).run(*inputs))
 
 
 @fieldwise_init
-struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
+struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_HostTerminal):
+    comptime _Answer[C: _Natural] = Optional[Self.F.Out]
     var query: _Query[Self.N, Self.P, Self.F]
 
     def _index(self) -> _Positions[Self.N, Self.P, True]:
@@ -436,13 +513,16 @@ struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
     def _at(self, i: Int64) -> _Pick[_Map[Self.N, Self.F]]:
         return _Pick(Plan(self.query.parent.copy()).map(self.query.projection.copy()), i)
 
-    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Return the first accepted projection, if present."""
-        return rebind_var[Optional[Self.F.Out]](self._at(self._index().run(*inputs)).run(*inputs))
+        return rebind_var[O](self._at(self._index().run(*inputs)).run(*inputs))
 
 
 @fieldwise_init
-struct _Cut[N: _Node, P: Unary & Copyable, keep: Bool]:
+struct _Cut[N: _Node, P: Unary & Copyable, keep: Bool](_HostTerminal):
+    comptime _Answer[C: _Natural] = C.Write[_Slice[Self.N]].Out
     var parent: Self.N
     var predicate: Self.P
 
@@ -456,11 +536,11 @@ struct _Cut[N: _Node, P: Unary & Copyable, keep: Bool]:
         else:
             return plan^.drop(Int(end))
 
-    def run[*Xs: Sized & Movable & Deinitable](
-        self, *inputs: *Xs,
-    ) raises -> Plan[_Slice[Self.N]]._Default[_Arguments[*Xs]].Out:
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Collect the retained positions in their original order."""
-        return self._part(self._end().run(*inputs)).run(*inputs)
+        return rebind_var[O](self._part(self._end().run(*inputs)).run(*inputs))
 
 
 comptime _OptionalQuery[N: _Node, F: Unary & Copyable, T: Movable & Deinitable] = _Query[
@@ -481,15 +561,16 @@ def _err[Y: Movable & Deinitable, E: Movable & Deinitable](var value: _Outcome[Y
 
 
 @fieldwise_init
-struct _Partition[L: ArrayJob, R: ArrayJob]:
+struct _Partition[L: ArrayJob, R: ArrayJob](_HostTerminal):
+    comptime _Answer[C: _Natural] = Tuple[Self.L._Default[C].Out, Self.R._Default[C].Out]
     var left: Self.L
     var right: Self.R
 
-    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Tuple[
-        Self.L._Default[_Arguments[*Xs]].Out, Self.R._Default[_Arguments[*Xs]].Out
-    ]:
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         var executor = Executor()
-        return (executor.run(self.left, *inputs), executor.run(self.right, *inputs))
+        return rebind_var[O]((executor.run(self.left, *inputs), executor.run(self.right, *inputs)))
 
 
 comptime _Split[N: _Node, P: Unary & Copyable] = _Partition[

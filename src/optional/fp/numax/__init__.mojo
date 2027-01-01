@@ -34,13 +34,13 @@ from ._segments import _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Partition, _Cut, _MaybeTotal, _when_present, _Following
+from fp.arrays._jobs import _Terminal, _Completed, _SelectedScan, _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Partition, _Cut, _MaybeTotal, _when_present, _Following
 from fp.arrays._terminals import _Indicator, _indicator, _Logical
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
-from fp.arrays._plan import _Node, _Zip, _Map
+from fp.arrays._plan import _Input, _Node, _Zip, _Map
 from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
@@ -1055,13 +1055,54 @@ __extension _Following:
         return _run[False](self.query._producer(), consume, x, *others)
 
 
-__extension _MaybeTotal:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.P.Algebra.Value]:
+# An explicit result parameter keeps Mojo 1.3's variadic witness
+# independent of pack expansion. Only the derived type can be returned.
+trait _TensorTerminal(_Terminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O: ...
+
+
+__extension _RunLengths(_TensorTerminal):
+    pass
+
+
+__extension _Grouping(_TensorTerminal):
+    pass
+
+
+__extension _Expansion(_TensorTerminal):
+    pass
+
+
+__extension _Completed:
+    def run[X: TensorLike, *Ys: TensorLike](
+        self, x: X, *others: *Ys,
+    ) raises -> Self.J._Answer[_Targets[_Input[0], *_TensorMatches[Self._D, *Ys]]]:
+        """Complete the selection on the input context before invoking the terminal."""
+        var values = self.query.run(x, *others)
+        comptime Out = Self.J._Answer[_Targets[_Input[0], *_TensorMatches[Self._D, *Ys]]]
+        return rebind[downcast[Self.J, _TensorTerminal]](self.job).run[O=Out](values, *others)
+
+
+__extension _SelectedScan:
+    def run[S: TensorLike, X: TensorLike, *Ys: TensorLike](
+        self, seeds: S, x: X, *others: *Ys,
+    ) raises -> _Outputs[Self.R]:
+        """Scan the compacted vector, retaining no positions for misses."""
+        var values = self.query.run(x, *others)
+        return self.job.run(seeds, values, *others)
+
+
+__extension _MaybeTotal(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Return None on an empty vector or read one completed scalar."""
         def read() raises {imm self, imm inputs} -> Self.P.Algebra.Value:
             return rebind_var[Self.P.Algebra.Value](self.total.run(*inputs))
 
-        return _when_present(self._length().run(*inputs) != 0, read)
+        return rebind_var[O](_when_present(self._length().run(*inputs) != 0, read))
 
 
 __extension _Pick:
@@ -1075,54 +1116,64 @@ __extension _Pick:
         return _when_present(self._present(), read)
 
 
-__extension _Partition:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Tuple[
-        Self.L._Default[_Targets[Self.L._Parent, *Xs]].Out,
-        Self.R._Default[_Targets[Self.R._Parent, *Xs]].Out,
-    ]:
+__extension _Partition(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Return the two completed, stable vectors on the input context."""
-        comptime A = Self.L._Default[_Targets[Self.L._Parent, *Xs]].Out
-        comptime B = Self.R._Default[_Targets[Self.R._Parent, *Xs]].Out
-        return (rebind_var[A](_natural(self.left, *inputs)), rebind_var[B](_natural(self.right, *inputs)))
+        comptime A = Self.L._Default[_Targets[_Input[0], *Xs]].Out
+        comptime B = Self.R._Default[_Targets[_Input[0], *Xs]].Out
+        return rebind_var[O]((rebind_var[A](_natural(self.left, *inputs)), rebind_var[B](_natural(self.right, *inputs))))
 
 
-__extension _Extreme:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.F.Arg]:
+__extension _Extreme(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Keep the first winning key and read only its original input."""
         comptime P = _Winner[_ScalarDType[Self.F.Out], Self.largest]
         var keys = Plan(self.parent.copy()).map(self.key.copy())
         var best = keys^.map_with_index[P.candidate]().combine_all[P]().run(*inputs)
         var job = _Pick(Plan(self.parent.copy()), rebind_var[P.Value](best^)[0])
-        return rebind_var[Optional[Self.F.Arg]](job.run(*inputs))
+        return rebind_var[O](job.run(*inputs))
 
 
-__extension _Empty:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Bool:
-        return self.length.run(*inputs) == 0
+__extension _Empty(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        return rebind_var[O](self.length.run(*inputs) == 0)
 
 
-__extension _Endpoint:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Scalar[_Inputs[*Xs].Result[Self.N]]]:
-        return self._at(self._length().run(*inputs)).run(*inputs)
+__extension _Endpoint(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        return rebind_var[O](self._at(self._length().run(*inputs)).run(*inputs))
 
 
-__extension _Match:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
+__extension _Match(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Complete the position reduction and read only the winning projection."""
-        return rebind_var[Optional[Self.F.Out]](self._at(self._index().run(*inputs)).run(*inputs))
+        return rebind_var[O](self._at(self._index().run(*inputs)).run(*inputs))
 
 
-__extension _Cut:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1]:
+__extension _Cut(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Complete the boundary search and retain the selected vector on its context."""
-        comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
-        return rebind_var[Out](self._part(self._end().run(*inputs)).run(*inputs))
+        return rebind_var[O](self._part(self._end().run(*inputs)).run(*inputs))
 
 
-__extension _Truth:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Bool:
+__extension _Truth(_TensorTerminal):
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
         """Complete a Boolean reduction and read its one scalar result."""
-        return rebind_var[_Logical[Self.some].Algebra.Value](self.job.run(*inputs)) != 0
+        return rebind_var[O](rebind_var[_Logical[Self.some].Algebra.Value](self.job.run(*inputs)) != 0)
 
 
 __extension _Forked:
@@ -1189,7 +1240,7 @@ __extension Plan:
         """Fold values sharing an integral key in original order.
 
         Use `indexed().group_by[total](stage[key]()).run(x)`. The result
-        contains two vectors, first-seen keys and scalar summaries. The
+        contains two vectors, first-seen keys and one tensor per summary field. The
         pure factory makes a fresh non-raising consumer per key. Metal
         requires `-O3`. Sorting and the completed outputs stay resident.
         """
