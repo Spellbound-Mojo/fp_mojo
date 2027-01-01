@@ -8,6 +8,7 @@ from fp.adt import (
     BorrowVisitor,
     Cases,
     ChildHandle,
+    Choice,
     ConsumableInductive,
     ConsumeFoldHandler,
     Data,
@@ -55,6 +56,7 @@ from fp.adt import (
     structural_hash,
     to_owned,
 )
+from fp.data import Err, Ok, Result
 from fp.matching import GuardedMove, Next, when_owned
 
 
@@ -2858,6 +2860,692 @@ def test_pass5_next_memo_and_direct_cases() raises:
     assert_equal(consume_fold(dc^, P5DirectConsumeFold()), 42)  # 20 + (-8) + 30
 
 
+# ----------------------------------------------------------------- Pass 6 fixtures & regression tests
+
+@fieldwise_init
+struct P6OuterRes(Movable):
+    var res: Result[Owned[P6OuterRes], Int]
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P6Num(Copyable, Equatable):
+    var v: Int
+
+
+@fieldwise_init
+struct P6If[A: Value, B: Value](Movable):
+    var cond: Self.A
+    var then: Self.B
+    var other: Self.B
+
+
+@fieldwise_init
+struct P6Arr[R: Value](Movable):
+    var pair: Array[Self.R, 2]
+    var empty: Array[Self.R, 0]
+
+
+struct P6MultiData(Data):
+    comptime Layer[R: Value] = Cases[P6Num, P6If[R, R], P6Arr[R]]
+
+
+comptime P6MNode = Node[P6MultiData]
+comptime P6MOwned = OwnedNode[P6MultiData]
+
+
+struct P6MultiLayered(LayeredInductive, Movable):
+    comptime Of = P6MultiData
+    comptime Cases = P6MultiData.Layer[Indirect[P6MultiLayered]]
+    comptime Child = Indirect[P6MultiLayered]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+struct P6MoveCtx(Movable, Deinitable):
+    var bias: Int
+
+    def __init__(out self, bias: Int):
+        self.bias = bias
+
+
+struct P6ChoiceData(Data):
+    comptime Layer[R: Value] = Cases[P6Num, ExtZero]
+
+
+def _p6_guard_num_ctx(n: P6Num, ctx: Int) -> Bool:
+    return n.v > ctx
+
+
+def _p6_clause_num_hi(n: P6Num, ctx: Int) -> Int:
+    return n.v + ctx * 10
+
+
+def _p6_clause_num_lo(n: P6Num, ctx: Int) -> Int:
+    return n.v
+
+
+def _p6_guard_if_next(c: P6If[Int, P6MNode], ctx: P6MoveCtx) -> Bool:
+    return c.cond + ctx.bias > 10
+
+
+def _p6_clause_if_next(c: P6If[Int, P6MNode], ctx: P6MoveCtx) -> Next[P6MNode]:
+    return Next(c.then)
+
+
+def _p6_clause_if_all(c: P6If[Int, Int], ctx: P6MoveCtx) -> Int:
+    return c.cond + c.then + c.other + ctx.bias
+
+
+def _p6_guard_3(a: P6Num, b: Int, c: ExtZero) -> Bool:
+    return a.v + b > 10
+
+
+def _p6_clause_3_hi(a: P6Num, b: Int, c: ExtZero) -> Int:
+    return (a.v + b) * 10
+
+
+def _p6_clause_3_lo(a: P6MOwned, b: Optional[Int], c: Choice[P6ChoiceData]) -> Int:
+    return -1
+
+
+# Direct Optional[Child], Array[Child, 2], Array[Child, 0] cases
+struct P6DirectOptArr(MutInductiveUnion, ConsumableInductive, Movable):
+    comptime Cases = Cases[
+        Int,
+        Optional[Owned[P6DirectOptArr]],
+        Array[Owned[P6DirectOptArr], 2],
+        Array[Owned[P6DirectOptArr], 0],
+    ]
+    comptime Child = Owned[P6DirectOptArr]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+    def get_mut[o: MutOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project_mut[i](self)
+
+    def take_case[i: Int](deinit self) -> Self.Cases.Case[i]:
+        return Self.Cases.take[i](self._value^)
+
+
+struct P6DOAFold(FoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[Int, _]) -> Int:
+        comptime if C == Int:
+            return rebind[Int](payload)
+        var total = 0
+        for i in range(len(children)):
+            total += children[i]
+        return total
+
+
+struct P6DOAConsume(ConsumeFoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, var payload: C, var children: List[Int]) -> Int:
+        comptime if C == Int:
+            return rebind_var[Int](payload^)
+        var total = 0
+        for i in range(len(children)):
+            total += children[i]
+        return total
+
+
+struct P6DOAMutBump(MutVisitor):
+    def __init__(out self):
+        pass
+
+    def visit[C: Value](mut self, mut payload: C):
+        comptime if C == Int:
+            rebind[Int](payload) += 1
+
+
+struct P6DOAMutRw(MutRewriteHandler):
+    comptime Target = P6DirectOptArr
+
+    def __init__(out self):
+        pass
+
+    def rewrite[C: Value](mut self, mut payload: C) -> Optional[P6DirectOptArr]:
+        comptime if C == Optional[Owned[P6DirectOptArr]]:
+            ref opt = rebind[Optional[Owned[P6DirectOptArr]]](payload)
+            if not opt:
+                return Optional(P6DirectOptArr(99))
+        return None
+
+
+# Zero-sized payload + Optional/Array direct ReclaimQueue.reclaim in native union
+union P6ZeroPayU(MutInductiveUnion, Reclaimable):
+    comptime Cases = Cases[ExtZero, Optional[Owned[P6ZeroPayU]], Array[Owned[P6ZeroPayU], 2]]
+    comptime Child = Owned[P6ZeroPayU]
+    case unit(ExtZero)
+    case opt(Optional[Owned[P6ZeroPayU]])
+    case pair(Array[Owned[P6ZeroPayU], 2])
+
+    def tag(self) -> Int:
+        match self:
+            case .unit(_):
+                return 0
+            case .opt(_):
+                return 1
+            case .pair(_):
+                return 2
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        comptime if i == 0:
+            match self:
+                case .unit(ref v):
+                    return Self.Cases.project_payload[i](self, v)
+                case _:
+                    abort()
+        elif i == 1:
+            match self:
+                case .opt(ref v):
+                    return Self.Cases.project_payload[i](self, v)
+                case _:
+                    abort()
+        else:
+            match self:
+                case .pair(ref v):
+                    return Self.Cases.project_payload[i](self, v)
+                case _:
+                    abort()
+
+    def get_mut[o: MutOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        comptime if i == 0:
+            match self:
+                case .unit(ref v):
+                    return Self.Cases.project_payload_mut[o, i](v)
+                case _:
+                    abort()
+        elif i == 1:
+            match self:
+                case .opt(ref v):
+                    return Self.Cases.project_payload_mut[o, i](v)
+                case _:
+                    abort()
+        else:
+            match self:
+                case .pair(ref v):
+                    return Self.Cases.project_payload_mut[o, i](v)
+                case _:
+                    abort()
+
+    def reclaim_children(mut self, mut queue: ReclaimQueue):
+        match self:
+            case .unit(_):
+                pass
+            case .opt(ref v):
+                queue.reclaim(v)
+            case .pair(ref v):
+                queue.reclaim(v)
+
+
+struct P6CountAll(FoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[Int, _]) -> Int:
+        var total = 1
+        for i in range(len(children)):
+            total += children[i]
+        return total
+
+
+# 30-level shared Indirect DAG with direct Array[Indirect[Self], 2] & Int cases
+struct P6DirectDag(InductiveUnion, Movable):
+    comptime Cases = Cases[Int, Array[Indirect[P6DirectDag], 2]]
+    comptime Child = Indirect[P6DirectDag]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+struct P6DagSum(FoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[Int, _]) -> Int:
+        comptime if C == Int:
+            return rebind[Int](payload)
+        return children[0] + children[1]
+
+
+struct P6DagStateSum(StatefulFoldHandler):
+    comptime Result = Int
+    comptime State = Int
+
+    def __init__(out self):
+        pass
+
+    def state_key(self, state: Int) -> UInt64:
+        return UInt64(state)
+
+    def fold[C: Value](mut self, ref payload: C, state: Int, children: Span[Int, _]) -> Int:
+        comptime if C == Int:
+            return rebind[Int](payload) + state
+        return children[0] + children[1]
+
+
+struct P6DagVis(BorrowVisitor):
+    var count: Int
+
+    def __init__(out self):
+        self.count = 0
+
+    def visit[C: Value](mut self, ref payload: C):
+        self.count += 1
+
+
+# 64-byte aligned SIMD Result + tracked copyable State error unwind
+struct P6VecFold(FoldHandler):
+    comptime Result = SIMD[DType.float64, 8]
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](
+        mut self, ref payload: C, children: Span[SIMD[DType.float64, 8], _]
+    ) -> SIMD[DType.float64, 8]:
+        comptime if C == P6Num:
+            return SIMD[DType.float64, 8](Float64(rebind[P6Num](payload).v))
+        var acc = SIMD[DType.float64, 8](0.0)
+        for i in range(len(children)):
+            acc += children[i]
+        return acc
+
+
+struct P6TrackedState(Copyable, Movable, Deinitable):
+    var depth: Int
+    var live: Pointer[Int, MutUntrackedOrigin]
+
+    def __init__(out self, depth: Int, live: Pointer[Int, MutUntrackedOrigin]):
+        self.depth = depth
+        self.live = live
+        live[] += 1
+
+    def __init__(out self, *, copy: Self):
+        self.depth = copy.depth
+        self.live = copy.live
+        self.live[] += 1
+
+    def __deinit__(deinit self):
+        self.live[] -= 1
+
+
+struct P6TrackedStateful(StatefulFoldHandler):
+    comptime Result = Int
+    comptime State = P6TrackedState
+    comptime Error = ExtErr
+    var fail_on: Int
+
+    def __init__(out self, fail_on: Int):
+        self.fail_on = fail_on
+
+    def state_key(self, state: P6TrackedState) -> UInt64:
+        return UInt64(state.depth)
+
+    def child_state[C: Value](
+        self, ref payload: C, state: P6TrackedState, index: Int
+    ) raises ExtErr -> P6TrackedState:
+        return P6TrackedState(state.depth + 1, state.live)
+
+    def fold[C: Value](
+        mut self, ref payload: C, state: P6TrackedState, children: Span[Int, _]
+    ) raises ExtErr -> Int:
+        comptime if C == P6Num:
+            var v = rebind[P6Num](payload).v
+            if v == self.fail_on:
+                raise ExtErr(v)
+            return v + state.depth
+        var total = 0
+        for i in range(len(children)):
+            total += children[i]
+        return total
+
+
+struct P6FailGraph(GraphView):
+    comptime Node = Int
+    comptime Error = ExtErr
+    var fail_node: Int
+
+    def __init__(out self, fail_node: Int):
+        self.fail_node = fail_node
+
+    def node_key(self, node: Int) -> UInt64:
+        return UInt64(node)
+
+    def child_count(self, node: Int) raises ExtErr -> Int:
+        if node == self.fail_node:
+            raise ExtErr(node)
+        return 1 if node > 0 else 0
+
+    def child(self, node: Int, index: Int) raises ExtErr -> Int:
+        return node - 1
+
+
+struct P6TrackedGraphFold(GraphFoldHandler):
+    comptime Node = Int
+    comptime Result = Int
+    comptime State = P6TrackedState
+    comptime Error = ExtErr
+
+    def __init__(out self):
+        pass
+
+    def state_key(self, state: P6TrackedState) -> UInt64:
+        return UInt64(state.depth)
+
+    def child_state(
+        self, node: Int, state: P6TrackedState, index: Int, child: Int
+    ) raises ExtErr -> P6TrackedState:
+        return P6TrackedState(state.depth + 1, state.live)
+
+    def fold(mut self, node: Int, state: P6TrackedState, children: Span[Int, _]) raises ExtErr -> Int:
+        return state.depth + (children[0] if len(children) > 0 else 0)
+
+
+struct P6Big17Bump(MutVisitor):
+    def __init__(out self):
+        pass
+
+    def visit[C: Value](mut self, mut payload: C):
+        comptime if C == B0:
+            rebind[B0](payload).v += 10
+
+
+struct P6Big17Rw(MutRewriteHandler):
+    comptime Target = Big17Owned
+
+    def __init__(out self):
+        pass
+
+    def rewrite[C: Value](mut self, mut payload: C) -> Optional[Big17Owned]:
+        comptime if C == B16[Big17Owned]:
+            ref w = rebind[B16[Big17Owned]](payload)
+            if w.inner.isa[B0]():
+                return Optional(Big17Owned(B0(w.inner[B0].v + 1)))
+        return None
+
+
+struct P6Big17Consume(ConsumeFoldHandler):
+    comptime Result = Int
+
+    def __init__(out self):
+        pass
+
+    def fold[C: Value](mut self, var payload: C, var children: List[Int]) -> Int:
+        comptime if C == B0:
+            return rebind_var[B0](payload^).v
+        elif C == B16[Big17Owned]:
+            return children[0] + 1
+        return 0
+
+
+def test_pass6_sum_admission_and_stress_coverage() raises:
+    # 1. 50,000-deep Result[Owned[P6OuterRes], Int] iterative teardown
+    var d = 0
+    var dp = Pointer(to=d).unsafe_origin_cast[MutUntrackedOrigin]()
+    comptime depth = 50_000
+    var cur = Owned(P6OuterRes(Err(0), ExtDropToken(0, dp)))
+    for i in range(1, depth + 1):
+        cur = Owned(P6OuterRes(Ok(cur^), ExtDropToken(i, dp)))
+    assert_equal(d, 0)
+    _ = cur^
+    assert_equal(d, depth + 1)
+
+    # 2. Direct Optional[Owned], Array[Owned, 2], Array[Owned, 0] cases across all Tier 1 algorithms
+    var a1: Array[Owned[P6DirectOptArr], 2] = [
+        Owned(P6DirectOptArr(Optional(Owned(P6DirectOptArr(10))))),
+        Owned(P6DirectOptArr(Optional[Owned[P6DirectOptArr]](None))),
+    ]
+    var a2: Array[Owned[P6DirectOptArr], 2] = [
+        Owned(P6DirectOptArr(Optional(Owned(P6DirectOptArr(10))))),
+        Owned(P6DirectOptArr(Optional[Owned[P6DirectOptArr]](None))),
+    ]
+    var doa1 = P6DirectOptArr(a1^)
+    var doa2 = P6DirectOptArr(a2^)
+    var doa_empty = P6DirectOptArr(Array[Owned[P6DirectOptArr], 0](uninitialized=True))
+    assert_true(structural_eq(doa1, doa2))
+    assert_equal(structural_hash(doa1), structural_hash(doa2))
+    assert_equal(bottom_up_fold(doa1, P6DOAFold()), 10)
+    assert_equal(bottom_up_fold(doa_empty, P6DOAFold()), 0)
+    assert_true(structural_eq(doa_empty, P6DirectOptArr(Array[Owned[P6DirectOptArr], 0](uninitialized=True))))
+    assert_equal(
+        structural_hash(doa_empty),
+        structural_hash(P6DirectOptArr(Array[Owned[P6DirectOptArr], 0](uninitialized=True))),
+    )
+    var doa_vis = P6DOAMutBump()
+    mut_visit(doa1, doa_vis)
+    var doa_rw = P6DOAMutRw()
+    mut_rewrite(doa1, doa_rw)
+    assert_equal(consume_fold(doa1^, P6DOAConsume()), 110)
+
+    # 3. 30-level shared Indirect DAG with direct Array[Indirect[Self], 2] & Int cases
+    var da = Indirect(P6DirectDag(1))
+    var db = Indirect(P6DirectDag(1))
+    for _ in range(30):
+        var pa: Array[Indirect[P6DirectDag], 2] = [da, da]
+        var pb: Array[Indirect[P6DirectDag], 2] = [db, db]
+        da = Indirect(P6DirectDag(pa^))
+        db = Indirect(P6DirectDag(pb^))
+    assert_true(structural_eq(da.deref(), db.deref()))
+    assert_equal(structural_hash(da.deref()), structural_hash(db.deref()))
+    var dsc = GraphScratch[Int](64)
+    assert_equal(bottom_up_fold_memoized(da.deref(), P6DagSum(), dsc), 1_073_741_824)
+    assert_equal(stateful_fold_memoized(da.deref(), P6DagStateSum(), 0), 1_073_741_824)
+    var dv = P6DagVis()
+    borrowed_visit_memoized(da.deref(), dv)
+    assert_equal(dv.count, 31)
+
+    # 4. Zero-sized payload in native union + Indirect[ExtZero] + 50,000-deep Optional[Owned[P6ZeroPayU]]
+    var z_arr: Array[Owned[P6ZeroPayU], 2] = [
+        Owned(P6ZeroPayU.unit(ExtZero())),
+        Owned(P6ZeroPayU.opt(Optional(Owned(P6ZeroPayU.unit(ExtZero()))))),
+    ]
+    var zp = P6ZeroPayU.pair(z_arr^)
+    assert_equal(bottom_up_fold(zp, P6CountAll()), 4)
+    assert_true(structural_eq(zp, zp))
+    _ = structural_hash(zp)
+    var iz = Indirect(ExtZero())
+    var iz2 = iz.copy()
+    assert_true(iz.shared() and (iz is iz2) and iz.deref() == ExtZero())
+    _ = iz^
+    assert_false(iz2.shared())
+    _ = iz2^
+    var deep_z = Owned(P6ZeroPayU.unit(ExtZero()))
+    for _ in range(depth):
+        deep_z = Owned(P6ZeroPayU.opt(Optional(deep_z^)))
+    _ = deep_z^
+
+    # 5. Move-only context + Next guard (accept & decline) + CustomLayered partial fold + OwnedNode raw/folded + 3-tuple match
+    var mctx = P6MoveCtx(5)
+    var e1: P6MNode = P6If[P6MNode, P6MNode](P6Num(10), P6Num(42), P6Num(99))
+    var e2: P6MNode = P6If[P6MNode, P6MNode](P6Num(0), P6Num(42), P6Num(99))
+    assert_equal(
+        fp.match(
+            e1,
+            lambda (l: P6Num, ctx: P6MoveCtx) -> Int: l.v + ctx.bias,
+            fp.when[_p6_guard_if_next, _p6_clause_if_next],
+            _p6_clause_if_all,
+            lambda (a: P6Arr[Int], ctx: P6MoveCtx) -> Int: a.pair[0] + a.pair[1],
+            context=mctx,
+        ),
+        47,
+    )
+    assert_equal(
+        fp.match(
+            e2,
+            lambda (l: P6Num, ctx: P6MoveCtx) -> Int: l.v + ctx.bias,
+            fp.when[_p6_guard_if_next, _p6_clause_if_next],
+            _p6_clause_if_all,
+            lambda (a: P6Arr[Int], ctx: P6MoveCtx) -> Int: a.pair[0] + a.pair[1],
+            context=mctx,
+        ),
+        161,
+    )
+
+    var ml = P6MultiLayered(
+        P6If[Indirect[P6MultiLayered], Indirect[P6MultiLayered]](
+            Indirect(P6MultiLayered(P6Num(5))),
+            Indirect(P6MultiLayered(P6Num(10))),
+            Indirect(P6MultiLayered(P6Num(2))),
+        )
+    )
+    assert_equal(
+        fp.match(
+            ml,
+            fp.when[_p6_guard_num_ctx, _p6_clause_num_hi],
+            _p6_clause_num_lo,
+            lambda (c: P6If[Int, Indirect[P6MultiLayered]], ctx: Int) -> Int: c.cond + ctx,
+            lambda (a: P6Arr[Int], ctx: Int) -> Int: a.pair[0] + a.pair[1],
+            context=3,
+        ),
+        38,
+    )
+
+    var mo: P6MOwned = P6If[P6MOwned, P6MOwned](P6Num(5), P6Num(10), P6Num(2))
+    assert_equal(
+        fp.match(
+            mo,
+            fp.when[_p6_guard_num_ctx, _p6_clause_num_hi],
+            _p6_clause_num_lo,
+            lambda (c: P6If[P6MOwned, P6MOwned], ctx: Int) -> Int: c.then[P6Num].v + ctx,
+            lambda (a: P6Arr[Int], ctx: Int) -> Int: a.pair[0] + a.pair[1],
+            context=3,
+        ),
+        13,
+    )
+
+    var ch1: Choice[P6ChoiceData] = P6Num(7)
+    assert_equal(
+        fp.match(
+            ch1,
+            lambda (l: P6Num, ctx: P6MoveCtx) -> Int: l.v + ctx.bias,
+            lambda (z: ExtZero, ctx: P6MoveCtx) -> Int: ctx.bias,
+            context=mctx,
+        ),
+        12,
+    )
+    var res_ok: Result[Int, String] = Ok(8)
+    assert_equal(
+        fp.match(
+            res_ok,
+            lambda (o: Ok[Int], ctx: P6MoveCtx) -> Int: o.value + ctx.bias,
+            lambda (e: Err[String], ctx: P6MoveCtx) -> Int: -ctx.bias,
+            context=mctx,
+        ),
+        13,
+    )
+    var opt_v = Optional[Int](9)
+    assert_equal(
+        fp.match(
+            opt_v,
+            lambda (v: Int, ctx: P6MoveCtx) -> Int: v + ctx.bias,
+            lambda (n: NoneType, ctx: P6MoveCtx) -> Int: 0,
+            context=mctx,
+        ),
+        14,
+    )
+    var s0: P6MOwned = P6Num(8)
+    var s1 = Optional[Int](5)
+    var s2: Choice[P6ChoiceData] = ExtZero()
+    assert_equal(fp.match((s0^, s1, s2^), fp.when[_p6_guard_3, _p6_clause_3_hi], _p6_clause_3_lo), 130)
+
+    # 6. fp.rewrite on Node[P6MultiData] with Array[Node, 2] & Array[Node, 0] + 64-byte SIMD Result
+    var mn_arr: P6MNode = P6Arr[P6MNode]([P6MNode(P6Num(1)), P6MNode(P6Num(2))], Array[P6MNode, 0](uninitialized=True))
+    var mn_unch = fp.rewrite(
+        mn_arr,
+        fp.when[lambda (n: P6Num) -> Bool: n.v > 99, lambda (n: P6Num) -> P6MNode: P6MNode(P6Num(0))],
+    )
+    assert_true(mn_unch is mn_arr)
+    var mn_chg = fp.rewrite(mn_arr, lambda (n: P6Num) -> P6MNode: P6MNode(P6Num(n.v * 10)))
+    assert_equal(mn_chg[P6Arr[P6MNode]].pair[0][P6Num].v, 10)
+    assert_equal(mn_chg[P6Arr[P6MNode]].pair[1][P6Num].v, 20)
+    assert_true(bottom_up_fold_memoized(mn_arr, P6VecFold()) == SIMD[DType.float64, 8](3.0))
+    var vm = fp.match(
+        mn_arr,
+        lambda (n: P6Num) -> SIMD[DType.float64, 8]: SIMD[DType.float64, 8](Float64(n.v)),
+        lambda (c: P6If[SIMD[DType.float64, 8], SIMD[DType.float64, 8]]) -> SIMD[DType.float64, 8]: c.then + c.other,
+        lambda (a: P6Arr[SIMD[DType.float64, 8]]) -> SIMD[DType.float64, 8]: a.pair[0] + a.pair[1],
+    )
+    assert_true(vm == SIMD[DType.float64, 8](3.0))
+
+    # 7. 17-ctor OwnedNode & Node across mut_visit, freeze, to_owned, mut_rewrite, consume_fold
+    var o17: Big17Owned = B16[Big17Owned](B16[Big17Owned](B0(5)))
+    var b17v = P6Big17Bump()
+    mut_visit(o17, b17v)
+    var n17 = freeze(o17^)
+    var o17_2 = to_owned(n17)
+    var b17rw = P6Big17Rw()
+    mut_rewrite(o17_2, b17rw)
+    assert_true(o17_2.isa[B0]())
+    assert_equal(consume_fold(o17_2^, P6Big17Consume()), 17)
+
+    # 8. TrackedState error-unwind live == 0 in stateful_fold & dag_fold_memoized
+    var live = 0
+    var lp = Pointer(to=live).unsafe_origin_cast[MutUntrackedOrigin]()
+    var bad_tree: P6MNode = P6Arr[P6MNode](
+        [P6MNode(P6Num(1)), P6MNode(P6Num(99))], Array[P6MNode, 0](uninitialized=True)
+    )
+    var caught = 0
+    try:
+        var st0 = P6TrackedState(0, lp)
+        _ = stateful_fold(bad_tree, P6TrackedStateful(99), st0)
+    except e:
+        caught = e.code
+    assert_equal(caught, 99)
+    assert_equal(live, 0)
+
+    var sc = GraphScratch[Int](64)
+    var caught2 = 0
+    try:
+        var st1 = P6TrackedState(0, lp)
+        var tgf = P6TrackedGraphFold()
+        _ = dag_fold_memoized(P6FailGraph(2), 5, tgf, st1, sc)
+    except e:
+        caught2 = e.code
+    assert_equal(caught2, 2)
+    assert_equal(live, 0)
+
+
 def main() raises:
     test_track_a_array_and_dag_eq_hash()
     test_track_b_native_union_scratch_stateful_cycle()
@@ -2868,3 +3556,4 @@ def main() raises:
     test_pass3_reclaim_visit_and_alignment()
     test_pass4_direct_container_move_and_edges()
     test_pass5_next_memo_and_direct_cases()
+    test_pass6_sum_admission_and_stress_coverage()

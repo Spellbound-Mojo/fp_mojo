@@ -197,7 +197,7 @@ def _admit_case_fields[
     comptime if _shape_of[Child, C]() != _FIELD:
         return True
     comptime if not reflect[C].is_struct() or _is_std_opaque[C]():
-        comptime if allow_reclaimable and _is_reclaimable_sum_field[C]():
+        comptime if allow_reclaimable and _is_reclaimable_sum_field[Child, C]():
             return True
         comptime hidden = _contains_child[Child, C]()
         comptime assert not hidden, (
@@ -212,7 +212,7 @@ def _admit_case_fields[
     comptime Fs = reflect[C].field_types()
     comptime for f in range(reflect[C].field_count()):
         comptime if _shape_of[Child, Fs[f]]() == _FIELD:
-            comptime if allow_reclaimable and _is_reclaimable_sum_field[Fs[f]]():
+            comptime if allow_reclaimable and _is_reclaimable_sum_field[Child, Fs[f]]():
                 pass
             else:
                 comptime hidden = _contains_child[Child, Fs[f]]()
@@ -255,7 +255,7 @@ def _admit_handle_target[H: Value, T: Value, caller: String]() -> Bool:
             comptime Fs = reflect[T].field_types()
             comptime for f in range(reflect[T].field_count()):
                 comptime if f != sf and _shape_of[H, Fs[f]]() == _FIELD:
-                    comptime if not _is_reclaimable_sum_field[Fs[f]]():
+                    comptime if not _is_reclaimable_sum_field[H, Fs[f]]():
                         comptime hidden = _contains_child[H, Fs[f]]()
                         comptime assert not hidden, (
                             caller
@@ -282,7 +282,7 @@ def _admit_handle_target[H: Value, T: Value, caller: String]() -> Bool:
         comptime Fs = reflect[T].field_types()
         comptime for f in range(reflect[T].field_count()):
             comptime if _shape_of[H, Fs[f]]() == _FIELD:
-                comptime if not _is_reclaimable_sum_field[Fs[f]]():
+                comptime if not _is_reclaimable_sum_field[H, Fs[f]]():
                     comptime hidden = _contains_child[H, Fs[f]]()
                     comptime assert not hidden, (
                         caller
@@ -297,13 +297,53 @@ def _admit_handle_target[H: Value, T: Value, caller: String]() -> Bool:
     return True
 
 
-def _is_reclaimable_sum_field[T: AnyType]() -> Bool:
-    """Whether `T` is a `Reclaimable`, inline `SumView`, or `List`/`Optional`/`Array` thereof handled iteratively."""
+def _slot_hides_unreclaimable[H: Value, U: AnyType, depth: Int]() -> Bool:
+    """Whether a slot of type `U` inside an inline `SumView` hides `H` in a non-reclaimable way."""
+    comptime if depth >= 8:
+        return False
+    comptime if _shape_of[H, U]() != _FIELD:
+        return False
+    comptime if conforms_to(U, Reclaimable) or conforms_to(U, _ReclaimableHandle):
+        return False
+    comptime if _is_reclaimable_sum_field[H, U, depth + 1]():
+        return False
+    return _contains_child[H, U]()
+
+
+def _sum_case_hides_unreclaimable[H: Value, C: AnyType, depth: Int]() -> Bool:
+    """Whether case payload `C` of an inline `SumView` hides `H` in a non-reclaimable way."""
+    comptime if depth >= 8 or _shape_of[H, C]() != _FIELD:
+        return False
+    comptime if not reflect[C].is_struct() or _is_std_opaque[C]():
+        return _slot_hides_unreclaimable[H, C, depth]()
+    comptime Fs = reflect[C].field_types()
+    comptime for f in range(reflect[C].field_count()):
+        comptime if _slot_hides_unreclaimable[H, Fs[f], depth + 1]():
+            return True
+    return False
+
+
+def _is_reclaimable_sum_field[H: Value, T: AnyType, depth: Int = 0]() -> Bool:
+    """Whether `T` is a `Reclaimable`, safe inline `SumView`, or `List`/`Optional`/`Array` thereof handled iteratively."""
+    comptime if depth >= 8:
+        return False
     comptime if conforms_to(T, Reclaimable):
         return True
     comptime if conforms_to(T, SumView):
         comptime S = downcast[T, SumView]
-        return _subject_field_of[S, S.Cases.Subject]() >= 0
+        comptime sf = _subject_field_of[S, S.Cases.Subject]()
+        comptime if sf < 0:
+            return False
+        comptime for i in range(S.Cases.count):
+            comptime if _sum_case_hides_unreclaimable[H, S.Cases.Case[i], depth + 1]():
+                return False
+        comptime if reflect[T].is_struct() and not _is_std_opaque[T]():
+            comptime Fs = reflect[T].field_types()
+            comptime for f in range(reflect[T].field_count()):
+                comptime if f != sf:
+                    comptime if _slot_hides_unreclaimable[H, Fs[f], depth + 1]():
+                        return False
+        return True
     comptime if conforms_to(T, Iterable):
         comptime if _is_non_owning_or_primitive[T]():
             return False
@@ -312,7 +352,7 @@ def _is_reclaimable_sum_field[T: AnyType]() -> Bool:
         comptime if conforms_to(Elem, Value):
             comptime V = downcast[Elem, Value]
             comptime if T == List[V] or T == Optional[V] or _is_array_of[V, T]():
-                return _is_reclaimable_sum_field[Elem]()
+                return _is_reclaimable_sum_field[H, Elem, depth + 1]()
     return False
 
 
