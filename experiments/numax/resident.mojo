@@ -19,6 +19,10 @@ def difference[T: FloatLike](x: T, y: T) -> T:
     return x - y
 
 
+def integer(var x: Float32) -> Int32:
+    return Int32(x)
+
+
 def numerical(ctx: DeviceContext.Unknown) raises:
     var x = Static[.float32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
     var y = Static[.float32, 2, 3]([1, 3, 5, 1, 3, 5], ctx)
@@ -38,6 +42,10 @@ def numerical(ctx: DeviceContext.Unknown) raises:
     bound.run_into(z, x)
     assert_equal(z.to_host(), [Float32(0), 2, 4, 6, 8, 10])
     assert_equal(bound.run(x).to_host(), z.to_host())
+    var converted = f.copy().map[integer]()
+    assert_equal(converted.run(x).to_host(), [Int32(2), 4, 6, 8, 10, 12])
+    var typed = pairs.copy().map(stage[integer]())
+    assert_equal(typed.run(x, y).to_host(), [Int32(1), 1, 1, 7, 7, 7])
     var swapped = empty_dyn[.float32, 2](3, 2, ctx=ctx)
     var rejected = False
     try:

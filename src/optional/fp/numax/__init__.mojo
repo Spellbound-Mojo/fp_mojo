@@ -32,7 +32,7 @@ from ._targets import _apply, _Targets, _natural, _into
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
-from fp.arrays._stages import _StaticFilters
+from fp.arrays._stages import _Fluent
 from fp.callables.protocols import Unary
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
@@ -61,7 +61,7 @@ def _then_binary[first: _Binary, second: _Unary, T: FloatLike](x: T, y: T) -> T:
 
 # Keep specialization at the FP boundary. A generic producer has no
 # concrete result dtype until Mojo binds the actual host input pack.
-trait _Specializable(_StaticFilters):
+trait _Specializable(_Fluent):
     comptime _Producer[T: FloatLike]: _Node
     comptime _Arity: Int
     comptime _Capture: AnyType = NoneType
@@ -72,11 +72,15 @@ trait _Specializable(_StaticFilters):
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]: ...
 
-    # A typed predicate fixes the scalar type of the whole numerical
-    # branch. Keep the ordinary filter and its static overloads.
-    comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable = Plan[
-        Self._Producer[downcast[P.Arg, FloatLike]]
-    ]._Filtered[P]
+    # The next typed stage fixes the scalar type for the entire branch.
+    # Static functions and bound parameters use the ordinary fluent adapters.
+    comptime _Typed[F: Unary & Copyable] = Plan[Self._Producer[downcast[F.Arg, FloatLike]]]
+    comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable = Self._Typed[F]._Mapped[F]
+    comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable = Self._Typed[P]._Filtered[P]
+
+    def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]:
+        """Bind a numerical producer to the input type of a typed map."""
+        return rebind_var[Self._Mapped[F]](self.specialize[downcast[F.Arg, FloatLike]]().map(stage^))
 
     def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]:
         """Use the predicate's scalar type for a numerical map followed by a guard."""
