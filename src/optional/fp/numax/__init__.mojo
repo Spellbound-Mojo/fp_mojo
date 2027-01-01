@@ -60,6 +60,11 @@ def _then_binary[first: _Binary, second: _Unary, T: FloatLike](x: T, y: T) -> T:
 trait _Specializable(_StaticFilters):
     comptime _Producer[T: FloatLike]: _Node
     comptime _Arity: Int
+    comptime _Capture: AnyType = NoneType
+
+    def _reduce[O: AnyType, X: TensorLike, *Ys: TensorLike](
+        self, mut out: O, x: X, *others: *Ys,
+    ) raises: ...
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]: ...
 
@@ -261,10 +266,10 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyabl
 
         return _execute(_on_host(x), launch)
 
-    def sum(self) -> _FloatingSum[Self.kernel, Self.Source]:
+    def sum(self) -> _FloatingSum[Self]:
         """Build a reassociated sum for a floating vector, as in `score.sum().run(x)`."""
         Self._require[_First]()
-        return _FloatingSum[Self.kernel, Self.Source]()
+        return _FloatingSum(self.copy())
 
     def sum[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
         """Sum a mapped vector with reassociation. Return one host scalar.
@@ -290,24 +295,14 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyabl
 
         _execute(host, launch)
 
-
-@fieldwise_init
-struct _FloatingSum[f: _Unary, Source: _Branch](Copyable):
-    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
-        """Complete the mapped floating sum and return one host scalar."""
-        var total = Scalar[X.dtype](0)
-        self._reduce(total, x)
-        return total
-
-    def run_into[O: TensorLike, X: TensorLike](self, mut out: O, x: X) raises where X.rank == 1 and _Dense[X]:
-        """Complete the sum in a disjoint one-element tensor on the input context."""
-        self._reduce(out, x)
-
-    def _reduce[O: AnyType, X: TensorLike](self, mut out: O, x: X) raises:
+    def _reduce[O: AnyType, X: TensorLike, *Ys: TensorLike](
+        self, mut out: O, x: X, *others: *Ys,
+    ) raises:
+        comptime assert Ys.length == 0
         def contribute[w: Int](
             v: SIMD[X.dtype, w], index: RowCoord[1],
         ) {} -> SIMD[X.dtype, w]:
-            return _Mapped[Self.f, Self.Source]._apply(v)
+            return Self._apply(v)
 
         _floating_sum(out, x, contribute)
 
@@ -323,14 +318,15 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
         """Compose inside the binary traversal and retain any right scalar."""
         return _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture](self.value.copy())
 
-    def sum(self) -> _BinarySum[Self.kernel, Self.Capture]:
+    def sum(self) -> _FloatingSum[Self]:
         """Sum numerical pairs or a broadcast without storing a mapped vector.
 
         Use `paired.sum().run(left, right)` for equal-length floating
         vectors or `scaled.sum().run(x)` for a bound scalar.
         """
-        return _BinarySum[Self.kernel, Self.Capture](self.value.copy())
+        return _FloatingSum(self.copy())
 
+    comptime _Capture = Self.Capture
     comptime _Zip = Self.Capture == NoneType
     comptime _Arity = 2 if Self._Zip else 1
     comptime _Scalar[T: FloatLike] = Scalar[_ScalarDType[T]]
@@ -416,67 +412,58 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
 
         _execute(host, launch)
 
+    def _reduce[O: AnyType, X: TensorLike, *Ys: TensorLike](
+        self, mut out: O, x: X, *others: *Ys,
+    ) raises:
+        # NuMax requires a register-passable capture, either a tile or
+        # a scalar. Only the tile form needs the global tail coordinate.
+        comptime if Self._Zip:
+            comptime assert Ys.length == 1 and X.dtype == Ys[0].dtype
+            ref right = others[0]
+            _vector(right)
+            _equal_vectors(x, right)
+            var rhs = right.tile_as[X.dtype]()
+
+            @inline(.always)
+            def contribute[w: Int](v: SIMD[X.dtype, w], index: RowCoord[1]) {var rhs} -> SIMD[X.dtype, w]:
+                return Self.kernel(v, rhs.load[w](index))
+
+            _floating_sum(out, x, contribute, right)
+        else:
+            comptime assert Ys.length == 0 and Self.Capture == Scalar[X.dtype]
+            var value = rebind[Scalar[X.dtype]](self.value)
+
+            @inline(.always)
+            def broadcast[w: Int](v: SIMD[X.dtype, w], index: RowCoord[1]) {var value} -> SIMD[X.dtype, w]:
+                return Self.kernel(v, SIMD[X.dtype, w](value))
+
+            _floating_sum(out, x, broadcast)
+
+
+comptime _SumInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
+    J._Arity == 1 + Ys.length and _Dense[X] and X.rank == 1
+    and (J._Capture == NoneType or J._Capture == Scalar[X.dtype])
+    and (Ys.length == 0 or (_Dense[Ys[0]] and Ys[0].rank == 1 and X.dtype == Ys[0].dtype))
+)
+
 
 @fieldwise_init
-struct _BinarySum[kernel: _Binary, Capture: Copyable & Deinitable](Copyable):
-    var value: Self.Capture
+struct _FloatingSum[J: _Specializable & Copyable](Copyable):
+    var producer: Self.J
 
-    def run[X: TensorLike, Y: TensorLike](self, left: X, right: Y) raises -> Scalar[X.dtype] where (
-        Self.Capture == NoneType and _Dense[X] and _Dense[Y]
-        and X.rank == 1 and Y.rank == 1 and X.dtype == Y.dtype
+    def run[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> Scalar[X.dtype] where (
+        _SumInputs[Self.J, X, *Ys]
     ):
-        """Reduce two floating vectors on their shared context."""
+        """Complete a mapped or zipped floating sum and return one host scalar."""
         var total = Scalar[X.dtype](0)
-        self._reduce(total, left, right)
+        self.producer._reduce(total, x, *others)
         return total
 
-    def run_into[O: TensorLike, X: TensorLike, Y: TensorLike](self, mut out: O, left: X, right: Y) raises where (
-        Self.Capture == NoneType and _Dense[X] and _Dense[Y]
-        and X.rank == 1 and Y.rank == 1 and X.dtype == Y.dtype
-    ):
+    def run_into[O: TensorLike, X: TensorLike, *Ys: TensorLike](
+        self, mut out: O, x: X, *others: *Ys,
+    ) raises where _SumInputs[Self.J, X, *Ys]:
         """Complete the sum in a disjoint one-element tensor on the input context."""
-        self._reduce(out, left, right)
-
-    def _reduce[O: AnyType, X: TensorLike, Y: TensorLike](self, mut out: O, left: X, right: Y) raises:
-        _vector(right)
-        _equal_vectors(left, right)
-        comptime assert X.dtype == Y.dtype
-        var rhs = right.tile_as[X.dtype]()
-
-        # As in NuMax dot, the coordinate is global even in a tail
-        # tile. Only the first pass reads the original operands.
-        @inline(.always)
-        def contribute[w: Int](
-            v: SIMD[X.dtype, w], index: RowCoord[1],
-        ) {var rhs} -> SIMD[X.dtype, w]:
-            return Self.kernel(v, rhs.load[w](index))
-
-        _floating_sum(out, left, contribute, right)
-
-    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where (
-        Self.Capture == Scalar[X.dtype] and _Dense[X] and X.rank == 1
-    ):
-        """Reduce a floating vector with the captured right scalar."""
-        var total = Scalar[X.dtype](0)
-        self._reduce(total, x)
-        return total
-
-    def run_into[O: TensorLike, X: TensorLike](self, mut out: O, x: X) raises where (
-        Self.Capture == Scalar[X.dtype] and _Dense[X] and X.rank == 1
-    ):
-        """Complete the sum in a disjoint one-element tensor on the input context."""
-        self._reduce(out, x)
-
-    def _reduce[O: AnyType, X: TensorLike](self, mut out: O, x: X) raises:
-        var value = rebind[Scalar[X.dtype]](self.value)
-
-        @inline(.always)
-        def contribute[w: Int](
-            v: SIMD[X.dtype, w], index: RowCoord[1],
-        ) {var value} -> SIMD[X.dtype, w]:
-            return Self.kernel(v, SIMD[X.dtype, w](value))
-
-        _floating_sum(out, x, contribute)
+        self.producer._reduce(out, x, *others)
 
 
 __extension _Rows:
