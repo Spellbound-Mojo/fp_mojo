@@ -5,6 +5,7 @@ import re
 import textwrap
 from pathlib import Path
 
+from declaration_contract import declarations
 from export_contract import audit_exports
 from fp_tools.runtime import ROOT
 from module_layout import PUBLIC_PACKAGES, split_public_name
@@ -132,8 +133,39 @@ def api_problems(package, api):
     return problems
 
 
+def audit_operation_index(text, operations):
+    """Check the rows against the same signatures used for the public exports."""
+    package = None
+    covered = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith('## '):
+            heading = re.fullmatch(r'## `fp\.([\w.]+)`', line)
+            package = heading[1] if heading else None
+            continue
+        if not package or not line.startswith('| ') or line.startswith('| Owner |'):
+            continue
+        where = f'operation-basis.md:{number}'
+        owners, names, total, rule, scope = (s.strip() for s in line.strip('|').split('|'))
+        assert rule and scope in {'Local', 'Conditional', 'Protocol', 'Host'}, f'{where}: missing rule or scope'
+        count = 0
+        for owner in owners.split(', '):
+            prefix = package if owner == 'Module' else package + '.' + owner.strip('`')
+            for name in names.split(', '):
+                key = prefix + '.' + name.strip('`')
+                assert key in operations, f'{where}: unknown operation {key}'
+                assert key not in covered, f'{where}: duplicate operation {key}'
+                covered.add(key)
+                count += len(operations[key])
+        assert count == int(total), f'{where}: expected {count} signatures, found {total}'
+    missing = operations.keys() - covered
+    assert not missing, 'Missing operation routes: ' + ', '.join(sorted(missing))
+    return len(covered)
+
+
 def audit_docs():
     reviewed = audit_exports()
+    index = CONTENT / 'architecture' / 'operation-basis.md'
+    operations = audit_operation_index(index.read_text(), declarations())
     exports = data('public-exports.json')
     modules, examples = [], set()
     pages = sorted(CONTENT.rglob('*.md'))
@@ -164,5 +196,5 @@ def audit_docs():
     for name, spec in manifest.items():
         assert (ROOT / name).is_file() and name.endswith('.mojo')
         assert isinstance(spec['stdout'], str) and spec['stdout'].endswith('\n')
-    return dict(pages=len(pages), exports=reviewed['exports'], modules=len(exports['modules']),
+    return dict(pages=len(pages), exports=reviewed['exports'], operations=operations, modules=len(exports['modules']),
                 packages=len(modules), examples=len(examples))

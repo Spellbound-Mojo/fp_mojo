@@ -6,10 +6,12 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** Each [variadic product](#how-a-product-grows) starts
-with a singleton and extends it with the same binary operation as
-`map2`. The family supplies the evaluation rules. This gives a base case
-and a step for reasoning about longer products by induction.
+The [operation index](operation-basis.md) covers all 1,183 public
+operation names in the core inventory. To follow a computation, start
+with its row, then resolve the selected carrier, callback and storage.
+For example, a variadic product starts with a singleton and extends it
+with the same binary operation as `map2`. Its family decides when to
+evaluate the next operand.
 
 | Finding | What follows |
 |---|---|
@@ -21,7 +23,7 @@ and a step for reasoning about longer products by induction.
 | [Array plans](#indexed-jobs) already reuse ordinary folds, maps and zips. The [latest tensor work](#results-of-passes-506545) shares selected views, range scans and output writers. | Start a new operation with a reference expression over those owners. |
 | [Ordered folds](#ordered-folds) and independent reductions can have the same value law and different demand. | Preserve early stopping, permitted regrouping, moves and borrows separately. |
 
-This source audit traces selected operations to their owners. The
+The sections below examine selected derivations in detail. The
 [laws](laws.md) state the assumptions behind the equations. Tests and
 [device qualification](#qualification-for-passes-377388)
 supply evidence for particular specializations. The audit establishes
@@ -29,43 +31,41 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-Since `c111b83` (pass 545), the [core API](../reference/index.md) covers 13 namespaces.
+The [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 924 qualified methods. The **1,183 operation names** have
 4,639 signature entries at 4,605 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,655 entries across 336 operation names** whose
-initial call, construction or branch was checked. Groups are disjoint.
-One entry may specialize to several execution paths.
+The [operation index](operation-basis.md) groups every name by its
+first execution decision, constructor or protocol requirement. Rows
+in each namespace are disjoint. The index covers the 12 namespaces
+with operations. `fp.algebra.contracts` exports types only. Of the
+4,639 entries, 140 declare protocol methods. The implementation
+chosen by a caller can introduce further obligations.
 
-| Core declarations reviewed | Names | Signatures |
+| Namespace | Names | Signatures |
 |---|---:|---:|
-| `call_once`, `call_repeated` and the three `invoke_borrowed` forms | 5 | 9 |
-| [`pipe`, `flow`, `compose` and the five methods on `Composition`](#function-composition) | 8 | 225 |
-| `merge`, `split` | 2 | 242 |
-| [Free functions in `fp.algebra`](#algebra-and-family-selection) | 28 | 101 |
-| [All declared operations on `IdentityFamily` and `ResultFamily`](#which-constructor-does-a-layer-use) | 14 | 14 |
-| [Other family methods, monoids and protocols in `fp.algebra`](#remaining-algebra-operations) | 49 | 49 |
-| [All declared operations on `ListFamily`](#why-the-empty-product-has-one-branch) | 6 | 6 |
-| [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
-| [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
-| [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
-| [Run, projection and capability operations](#selecting-a-base-effect), including 11 protocol methods | 35 | 73 |
-| [Declared Reader, State and Writer operations](#how-effects-carry-their-input) | 38 | 38 |
-| [All inventoried operations in `fp.matching`](#matching-and-rewriting) | 9 | 105 |
-| `Pipeline.fold`, `fold_owned` and `ensure` | 3 | 385 |
-| `Pipeline.recover_if`, `or_else_if`, `map_both`, `redeem`, `redeem_with` | 5 | 664 |
-| `Result.fold`, `fold_owned` and the six conditional or two-handler transformations below | 8 | 160 |
-| Free `iteration.partition` | 1 | 7 |
-| [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
-| [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
+| [`fp.callables`](operation-basis.md#fpcallables) | 38 | 104 |
+| [`fp.functions`](operation-basis.md#fpfunctions) | 142 | 2,431 |
+| [`fp.data`](operation-basis.md#fpdata) | 62 | 299 |
+| [`fp.matching`](operation-basis.md#fpmatching) | 9 | 105 |
+| [`fp.algebra`](operation-basis.md#fpalgebra) | 104 | 177 |
+| [`fp.control`](operation-basis.md#fpcontrol) | 5 | 39 |
+| [`fp.iteration`](operation-basis.md#fpiteration) | 174 | 589 |
+| [`fp.arrays`](operation-basis.md#fparrays) | 69 | 112 |
+| [`fp.adt`](operation-basis.md#fpadt) | 107 | 114 |
+| [`fp.effects`](operation-basis.md#fpeffects) | 272 | 424 |
+| [`fp.effects.async_runtime`](operation-basis.md#fpeffectsasync_runtime) | 189 | 233 |
+| [`fp.effects.async_runtime.protocols`](operation-basis.md#fpeffectsasync_runtimeprotocols) | 12 | 12 |
+| **Total** | **1,183** | **4,639** |
 
-The remaining **847 names** have 1,984 entries, including 116 trait
-requirements. The three effects namespaces account for 400 of those
-names. A signature count alone overstates coverage of the library's
-behavior, especially for operations with many native callback forms.
+`pixi run -e docs --locked docs-check` rejects missing, duplicate and
+unknown operations and a changed number of declarations in a row.
+The existing export check catches signature and provider changes.
+Both checks need a human review when a body changes without changing
+its signature.
 
 The inventory excludes the optional
 [NuMax extension](../reference/numax.md) and omits some operations
@@ -78,7 +78,7 @@ To refresh the counts, compare `export_inventory()` in
 `scripts/export_contract.py` with `docs/public-exports.json`. Group
 `declaration_sites()` from `scripts/declaration_contract.py` by
 `operation` for names and by `(path, line)` for distinct locations.
-For each group above, inspect the first decision in the body and follow
+For each operation, inspect the first decision in the body and follow
 the selected [shared implementation](overview.md#shared-mechanisms).
 Count a factory separately from the operation it eventually runs. Use
 `split_public_name` in `scripts/module_layout.py` to distinguish a method
@@ -387,6 +387,10 @@ can run.
 | `flat_map` | `_gather` uses the same driver with list concatenation. `_ListProducer` preserves cleanup order on a native error. |
 | `map2_lazy` | Skip the thunk for an empty left list. Otherwise produce the right once and call `_expand` for each left value. |
 
+The two axes of a Cartesian product now use `_each_index` with the
+original error type. Each pair copies the left operand before the right
+and invokes the same mutable combiner. If the first pair in the second
+row raises, the rest of that row and later rows are never visited.
 The traversal loop also uses `_expand` for each live branch. Stopped
 branches move through once. In `test_algebra_traversal.mojo`, mapping
 `x → [x, x + 10]` over `[1, 2]` gives `[[1, 11], [2, 12]]`. Traversing
@@ -781,7 +785,7 @@ reads whole packs and folds lanes from left to right. The tail starts
 at the first unprocessed element and carries the same accumulator.
 There is no partial pack read or second identity. Native vectorized
 writers still use the pack iterator because its load width varies at
-the tail. The loop mapping kernel checks an order-sensitive sequence
+the tail. The indexed GPU experiment checks an order-sensitive sequence
 of writes to thread-local state. Owning output lists and choosing a
 backend stay with the host.
 
@@ -795,8 +799,9 @@ needs to increment the key or negate it.
 
 A unique key has at most one hit. Its count equals the integer value
 of `any` over the positions. To keep indexed queries independent of
-iterator storage, the implementation runs `while_loop` while the
-position is valid and the key is missing. The first hit or the end
+iterator storage, `_any_index` runs `while_loop` while the position is
+valid and the predicate declines. `ListFamily._any_live` uses the
+same search with the liveness predicate on its borrowed branches. The first hit or the end
 of the domain stops the search. An inverted test subtracts the count
 from the length. Admission and cost selection perform no reads.
 
@@ -1067,14 +1072,22 @@ receives the payload. A rejected value alone demands error construction.
 Inlining an eager carrier into a family continuation could move that
 construction to an earlier time.
 
-## Next unification targets
+## How to extend the basis
 
-Start with one decision that has two implementations. Keep a change
-only if it removes a repeated rule and preserves the public contract.
+Before adding a new primitive, write the expansion of the proposed
+operation and look for a decision with two implementations. A native
+signature, argument order or result shape can require a separate
+adapter. Keep execution in the existing owner wherever the expansion
+preserves moves, origins, cleanup, call order and device placement.
 
-Trace the remaining packages to a concrete implementation or a native
-boundary. In particular, distinguish constructing a suspended IO action
-from running its scheduler or acquiring a host resource.
+For example, the indexed unique-key search has the same value law as
+`any`. It shares the conditional loop below the iterator layer. Calling
+the public iterator terminal would pull cursor storage into an indexed
+query. The module-layer tests enforce that boundary.
+
+A host effect can combine a portable projection with a native operation
+such as acquiring a lock. The proof obligations then include both the
+local calculation and the guarantees of the host operation.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their
@@ -1125,6 +1138,26 @@ and checks which payloads were read. The recursive checks include
 sixteen clauses, shared children, two declining guards and a raising
 guard. `inductive_rewrite_owned_unreachable.mojo` checks that inserting
 a different constructor between two rules cannot hide shadowing.
+
+Later passes exercised the following paths on Mojo 1.3.0. All Metal
+runs in these passes used `-O3` and the Apple linker on the M2 Max.
+The earlier lower-level runs above are historical observations. The
+optional tensor launch checks have operation-specific minimum levels.
+Direct kernels have no blanket optimization-level check.
+
+| Changed path | Independent checks |
+|---|---|
+| Reader, State, Writer and lifted capabilities | Copy timing, move and origin rejections, and scalar expectations in the pure array kernel |
+| Failure, cleanup, coordination and timers | Host success and failure paths, cancellation, retained errors, exclusive updates and bounded virtual time |
+| Trees and graphs | Borrowed and consuming walks on Linux, plus pruning and a retained workspace on Linux and ARM |
+| Counted iteration and indexed search | Empty and partial rows, read counts, loop checksums and frequency queries on Metal |
+| Result error extraction | Move-only errors and borrowed origins on the host, plus locally caught integer errors in a Metal kernel |
+| Ordered tensor prefixes | Scalar suffix oracle, structured ranges, rank-dependent axes and multiple levels on host and Metal |
+
+The direct device clients and NuMax device, range and axis clients
+also cross-compiled for `sm_75` at `-O3` from source and package.
+The T4 execution for the earlier inclusive-or pass does not cover
+these later changes.
 
 The remaining sections record earlier plans and their outcomes. Costs,
 test totals and device results refer to the revisions named in each

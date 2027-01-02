@@ -104,6 +104,7 @@ nav:
       - Overview: architecture/overview.md
       - Design principles: architecture/principles.md
       - Composition audit: architecture/composition-audit.md
+      - Operation index: architecture/operation-basis.md
       - Composing tensor sequences: architecture/sequence-composition.md
       - Composing jobs and results: architecture/composing-results.md
       - Structured results and segmented jobs: architecture/structured-jobs.md

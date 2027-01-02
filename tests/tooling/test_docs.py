@@ -70,9 +70,26 @@ class DocumentationContractTests(unittest.TestCase):
         self.assertEqual(overload['parameters'][0]['name'], 'guard')
         self.assertEqual(overload['parameters'][0]['description'], 'Select a clause.')
 
+    def test_operation_index_accounts_for_every_name_and_overload_once(self):
+        heading = '## `fp.effects.async_runtime`\n'
+        row = '| Module, `Runtime` | `run` | 3 | Drive a root. | Host |\n'
+        declarations = {'effects.async_runtime.run': [1], 'effects.async_runtime.Runtime.run': [2, 3]}
+        check = docs_contract.audit_operation_index
+        self.assertEqual(check(heading + row, declarations), 2)
+        for invalid, message in [
+            ('', 'Missing operation routes'),
+            (row * 2, 'duplicate operation'),
+            (row.replace('run', 'stale'), 'unknown operation'),
+            (row.replace('3', '2'), 'expected 3 signatures'),
+            (row.replace('Drive a root.', ''), 'missing rule'),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(AssertionError, message):
+                check(heading + invalid, declarations)
+
     def test_complete_reviewed_inventory(self):
         result = docs_contract.audit_docs()
         self.assertEqual(result['exports'], 593)
+        self.assertEqual(result['operations'], 1183)
         self.assertEqual(result['modules'], 13)
         self.assertEqual(result['examples'], 162)
 
