@@ -44,6 +44,17 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(present.to_host(), [Int32(1)])
     assert_equal(value.to_host(), [Int32(2)])
     assert_equal(indexed().all(Above(Int32(0))).run_resident(empty).to_host(), [Int32(1)])
+    var filtered = indexed().filter(Above(Int32(0))).then(indexed().combine_all[Add]())
+    assert_equal(filtered.run_resident(x).to_host(), [Int32(5)])
+    assert_equal(filtered.run_resident(empty).to_host(), [Int32(0)])
+    var tail = indexed().filter(Above(Int32(0))).then(indexed().last())
+    var (found, last) = tail.run_resident(x)
+    assert_equal(found.to_host(), [Int32(1)])
+    assert_equal(last.to_host(), [Int32(2)])
+    var (miss, _) = tail.run_resident(empty)
+    assert_equal(miss.to_host(), [Int32(0)])
+    var flag = indexed().filter(Above(Int32(6))).then(indexed().is_empty())
+    assert_equal(flag.run_resident(x).to_host(), [Int32(1)])
     var level = Int(optimization_level) if ctx.api() == "metal" else 3
     if level >= 1:
         var count = indexed().filter(Above(Int32(0))).count()
@@ -52,6 +63,15 @@ def check(ctx: DeviceContext.Unknown) raises:
     if level >= 2:
         var f = Static[.float32, 2]([2, 3], ctx)
         assert_equal(indexed().map[squared]().sum().run_resident(f).to_host(), [Float32(13)])
+        assert_equal(indexed().map[squared]().mean().run_resident(f).to_host(), [Float32(6.5)])
+        assert_equal(indexed().maximum().run_resident(f).to_host(), [Float32(3)])
+        assert_equal(indexed().minimum().run_resident(f).to_host(), [Float32(2)])
+        assert_equal(indexed().filter(Above(Float32(2))).mean().run_resident(f).to_host(), [Float32(3)])
+        assert_equal(indexed().filter(Above(Float32(2))).sum().run_resident(f).to_host(), [Float32(3)])
+        var blank = empty_dyn[.float32, 1](0, ctx=ctx)
+        assert_equal(indexed().product().run_resident(blank).to_host(), [Float32(1)])
+        assert_equal(indexed().product().run_resident(f).to_host(), [Float32(6)])
+        assert_equal(indexed().drop(1).mean().run_resident(f).to_host(), [Float32(3)])
 
 
 def main() raises:
