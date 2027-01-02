@@ -11,10 +11,11 @@ from numax.core import TensorLike, is_row_major
 from numax.core.tensor import Dynamic
 from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
-from ._binding import _run, _visit, _Inputs, _Action, _Writer, _Resident
+from fp.arrays._expression import ArrayBinding
+from ._binding import _Template, _run, _visit, _Inputs, _Action, _Writer, _Resident
 from ._placement import _Context, _destination, _domain, _constant
 from ._matrix import _RowShape, _Dims, _RowLayout, _dimensions
-from ._results import _Buffer, _Storage, _Product, _Columns, _vector_layout
+from ._results import _Column, _Buffer, _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count, _gather
 from ._read import _each_read, _dense, _materialize
@@ -166,9 +167,18 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
         return _materialize[gpu, Self.Storage](ctx, both, layout)
 
 
-struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
-    comptime _Slot[d: DType, i: Int]: TensorLike = Dynamic[d, 1] if i == 0 else Self.Xs[i]
-    comptime Matches[M: _Node, d: DType] = _Targets[M, *TypeList.Tabulate[Self.Xs.length, Self._Slot[d, _]]()]
+# Resolve the next job against the logical projection. Only the real
+# invocation borrows the position buffer and the remaining tensor slots.
+comptime _Targets[N: _Node, *Xs: TensorLike] = _Bindings[N, *Xs.Map[_Template]()]
+
+
+struct _Bindings[N: _Node, *Bs: ArrayBinding & Copyable](_Natural, _PairTargets):
+    comptime _Slot[S: _Node, i: Int]: ArrayBinding & Copyable = (
+        downcast[S.Bound[*Self.Bs], ArrayBinding & Copyable] if i == 0 else Self.Bs[i]
+    )
+    comptime Matches[M: _Node, source: _Node] = _Bindings[
+        M, *TypeList.Tabulate[Self.Bs.length, Self._Slot[source, _]]()
+    ]
     comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
 
     @staticmethod
@@ -177,9 +187,10 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
     ) -> Self.Pair[L, R, expensive]:
         return Self.Pair[L, R, expensive](left.copy(), right.copy())
 
-    comptime Result[M: _Node] = _Inputs[*Self.Xs].Result[M]
+    comptime Item[M: _Node] = M.Bound[*Self.Bs].Element
+    comptime Result[M: _Node] = _ScalarDType[Self.Item[M]]
     comptime Length = _Length
-    comptime Write[M: _Node] = _Write[_Inputs[*Self.Xs].Element[M]]
+    comptime Write[M: _Node] = _Write[Self.Item[M]]
     comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Select[P, F, T == Compact]
 
     @staticmethod
@@ -190,8 +201,8 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
 
     comptime Folded[C: Fold, make: def() thin -> C, parallel: AnyType] = _FoldEach[C, make, parallel]
 
-    comptime Total[P: ParallelMonoid] = _Ordered[_Inputs[*Self.Xs].Element[Self.N], P, False]
-    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[_Inputs[*Self.Xs].Element[Self.N], P, True, reverse, exclusive]
+    comptime Total[P: ParallelMonoid] = _Ordered[Self.Item[Self.N], P, False]
+    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[Self.Item[Self.N], P, True, reverse, exclusive]
 
     @staticmethod
     def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]:
@@ -254,6 +265,7 @@ def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
 
 
 comptime _OptionalOutput[d: DType] = Tuple[Dynamic[.int32, 1], Dynamic[d, 1]]
+comptime _Found[T: Movable & Deinitable] = Tuple[Dynamic[.int32, 1], _Storage[T].Out]
 
 
 # Both calculated endpoints and a resident winning index use this
@@ -261,10 +273,10 @@ comptime _OptionalOutput[d: DType] = Tuple[Dynamic[.int32, 1], Dynamic[d, 1]]
 def _lookup[
     N: _Node, F: DevicePassable & ImplicitlyCopyable & RegisterPassable & def(Int) -> Int64,
     *Xs: TensorLike,
-](node: N, position: F, *inputs: *Xs) raises -> _OptionalOutput[_Inputs[*Xs].Result[N]]:
-    comptime d = _Inputs[*Xs].Result[N]
-    comptime Out = _OptionalOutput[d]
-    comptime Storage = _Storage[Optional[Scalar[d]]]
+](node: N, position: F, *inputs: *Xs) raises -> _Found[_Inputs[*Xs].Element[N]]:
+    comptime T = _Inputs[*Xs].Element[N]
+    comptime Out = _Found[T]
+    comptime Storage = _Product[_Column[Int32], _Storage[T]]
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
@@ -273,10 +285,10 @@ def _lookup[
             def choose[A: _IndexedView](i: Int, src: A) {var dst, var position}:
                 var at = position(len(src))
                 var present = at >= 0 and at < Int64(len(src))
-                var value = Optional[Scalar[d]]()
                 if present:
-                    value = Optional(rebind_var[Scalar[d]](src._read(Int(at))))
-                dst.put(i, rebind_var[D.Value](value^))
+                    dst.put(i, rebind_var[D.Value]((Int32(1), src._read(Int(at)))))
+                else:
+                    dst.put(i, rebind_var[D.Value](Storage.blank()))
 
             _each_read[gpu](ctx, 1, view, choose)
             ctx.synchronize()
@@ -288,13 +300,13 @@ def _lookup[
 
 def _winner[N: _Node, *Xs: TensorLike](
     node: N, indices: Dynamic[.int64, 1], *inputs: *Xs,
-) raises -> _OptionalOutput[_Inputs[*Xs].Result[N]]:
+) raises -> _Found[_Inputs[*Xs].Element[N]]:
     var index = indices.tile()
 
     def selected(n: Int) {var index} -> Int64:
         return index[0]
 
-    return rebind_var[_OptionalOutput[_Inputs[*Xs].Result[N]]](_lookup(node, selected, *inputs))
+    return rebind_var[_Found[_Inputs[*Xs].Element[N]]](_lookup(node, selected, *inputs))
 
 
 def _presence[empty: Bool, N: _Node, *Xs: TensorLike](

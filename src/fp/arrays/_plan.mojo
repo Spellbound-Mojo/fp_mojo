@@ -252,7 +252,8 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
 trait _Natural(_RowTargets):
     # Rebinding slot zero also changes the natural result of the
     # continuation. Keep the input types and all later slots intact.
-    comptime Matches[N: _Node, d: DType]: _Natural
+    comptime Matches[N: _Node, source: _Node]: _Natural
+    comptime Item[N: _Node]: Movable & Deinitable
     comptime Result[N: _Node]: DType
     comptime Length: _Result & Defaultable
     comptime Write[N: _Node]: _Result & Defaultable

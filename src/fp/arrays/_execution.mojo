@@ -178,7 +178,10 @@ __extension Span(_SpanInput):
 # that resolution outside both the plan and its physical consumers.
 struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets, _PairTargets):
     comptime _Slot[d: DType, i: Int]: Movable & Deinitable = List[Scalar[d]] if i == 0 else Self.Xs[i]
-    comptime Matches[M: _Node, d: DType] = _Arguments[*TypeList.Tabulate[Self.Xs.length, Self._Slot[d, _]]()]
+    comptime Matches[M: _Node, source: _Node] = _Arguments[
+        *TypeList.Tabulate[Self.Xs.length, Self._Slot[Self.Result[source], _]]()
+    ]
+    comptime Item[N: _Node] = Scalar[Self.Result[N]]
     comptime Result[N: _Node] = _ScalarDType[N.Bound[*Self.Xs.Map[_Host]()].Element]
     comptime Bound[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,

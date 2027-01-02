@@ -366,7 +366,7 @@ trait _HostSequence(_Terminal):
 struct _Following[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: ArrayJob](_HostSequence):
     var query: _Query[Self.N, Self.P, Self.F]
     var job: Self.J
-    comptime _Target[C: _Natural] = C.Matches[Self.J._Parent, _ScalarDType[Self.F.Out]]
+    comptime _Target[C: _Natural] = C.Matches[Self.J._Parent, _Map[Self.N, Self.F]]
     comptime _Answer[C: _Natural] = Self.J._Default[Self._Target[C]].Out
 
     def run[
@@ -385,7 +385,7 @@ struct _Completed[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: _Termin
 ):
     var query: _Query[Self.N, Self.P, Self.F]
     var job: Self.J
-    comptime _Answer[C: _Natural] = Self.J._Answer[C.Matches[_Input[0], _ScalarDType[Self.F.Out]]]
+    comptime _Answer[C: _Natural] = Self.J._Answer[C.Matches[_Input[0], _Map[Self.N, Self.F]]]
 
     def run[
         X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable,
@@ -532,7 +532,7 @@ struct _Whole[N: _Node, C: Fold, make: def() thin -> C](_HostTerminal):
 
 @fieldwise_init
 struct _Endpoint[N: _Node, last: Bool](_HostTerminal):
-    comptime _Answer[C: _Natural] = Optional[Scalar[C.Result[Self.N]]]
+    comptime _Answer[C: _Natural] = Optional[C.Item[Self.N]]
     var parent: Self.N
 
     def _length(self) -> _Counting[Plan[Self.N]]:

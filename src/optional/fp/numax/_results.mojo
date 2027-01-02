@@ -69,6 +69,10 @@ def _vector_layout(n: Int) -> type_of(row_major(Coord(Int64(0)))):
 trait _Columns:
     comptime Value: Movable & Deinitable
 
+    # Initialize inactive fields without evaluating any user projection.
+    @staticmethod
+    def blank() -> Self.Value: ...
+
     @staticmethod
     def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value: ...
 
@@ -84,6 +88,10 @@ struct _Column[T: Movable & Deinitable](_Columns):
     comptime Output[L: TensorLayout] = Tensor[Self.d, L]
 
     comptime Value = Self.T
+
+    @staticmethod
+    def blank() -> Self.Value:
+        return rebind_var[Self.T](Scalar[Self.d](0))
 
     @staticmethod
     def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value:
@@ -119,6 +127,10 @@ struct _Product[A: _Columns, B: _Columns](_Columns):
     comptime Output[L: TensorLayout] = Tuple[Self.A.Output[L], Self.B.Output[L]]
 
     comptime Value = Tuple[Self.A.Value, Self.B.Value]
+
+    @staticmethod
+    def blank() -> Self.Value:
+        return (Self.A.blank(), Self.B.blank())
 
     @staticmethod
     def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value:
@@ -159,6 +171,10 @@ struct _Tagged[T: Movable & Deinitable](_Columns):
     comptime Fields = _Product[
         _Column[Int32], _Product[_Column[Self.X], _Column[Self.Y]] if Self.result else _Column[Self.X]
     ]
+
+    @staticmethod
+    def blank() -> Self.Value:
+        return Self.unpack(Self.Fields.blank())
 
     @staticmethod
     def pack(var value: Self.T) -> Self.Fields.Value:

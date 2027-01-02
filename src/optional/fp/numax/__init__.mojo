@@ -32,7 +32,7 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Winner, _require_fold
-from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
+from ._targets import _Found, _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _edit, _Change, _Shape, _AlongFold, _AlongOrder, _AlongStatistic
 from ._segments import _Segments, _Packed, _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
@@ -1357,7 +1357,7 @@ __extension _Following(_TensorTerminal):
         return self._follow[True, downcast[A, _Resident].Stored](*inputs)
 
     def _follow[resident: Bool, Out: Movable & Deinitable, *Xs: TensorLike](self, *inputs: *Xs) raises -> Out:
-        type_of(self.query)._check_scalar()
+        type_of(self.query)._check_membership()
         comptime Target = Self._Target[_Targets[_Input[0], *Xs]]
         var action = self.job._natural[Target]()
         comptime A = downcast[type_of(action), _Action]
@@ -1389,7 +1389,7 @@ comptime _TensorPack[X: TensorLike, *Ys: TensorLike] = TypeList._Concat[
 
 
 trait _TensorSequence(_Terminal):
-    def run_resident[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> _Kept[Self, *_TensorPack[X, *Ys]]: ...
+    def run_resident[X: TensorLike, *Ys: TensorLike, O: Movable & Deinitable = _Kept[Self, *_TensorPack[X, *Ys]]](self, x: X, *others: *Ys) raises -> O: ...
 
     def run[
         X: TensorLike, *Ys: TensorLike,
@@ -1400,7 +1400,7 @@ trait _TensorSequence(_Terminal):
 # A completed selection may replace slot zero with a different dtype.
 # Derive the resident columns from the downstream answer after binding.
 comptime _AnswerColumns[T: Movable & Deinitable] = (
-    Dynamic[.int32, 1] if T == Bool else _OptionalOutput[_ScalarDType[_Payload[T]]]
+    Dynamic[.int32, 1] if T == Bool else _Found[_Payload[T]]
 )
 
 
@@ -1408,18 +1408,18 @@ comptime _Kept[J: _Terminal, *Xs: TensorLike] = _AnswerColumns[J._Answer[_Target
 
 
 trait _KeepAnswer(_TensorTerminal):
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]: ...
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O: ...
 
 
 __extension _Completed(_TensorSequence):
-    def run_resident[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> _Kept[Self, *_TensorPack[X, *Ys]]:
+    def run_resident[X: TensorLike, *Ys: TensorLike, O: Movable & Deinitable = _Kept[Self, *_TensorPack[X, *Ys]]](self, x: X, *others: *Ys) raises -> O:
         """Retain the downstream answer with `query.then(indexed().last()).run_resident(x)`."""
         var values = self.query._vector_result(x, *others)
-        comptime Out = _Kept[Self, *_TensorPack[X, *Ys]]
+        comptime Out = O
         comptime if conforms_to(Self.J, _KeepAnswer):
-            return rebind_var[Out](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident(values, *others))
+            return rebind_var[Out](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident[O=O](values, *others))
         else:
-            return rebind_var[Out](rebind[downcast[Self.J, _TensorSequence]](self.job).run_resident(values, *others))
+            return rebind_var[Out](rebind[downcast[Self.J, _TensorSequence]](self.job).run_resident[O=O](values, *others))
 
     def run[
         X: TensorLike, *Ys: TensorLike,
@@ -1457,11 +1457,11 @@ __extension _SelectedScan:
 
 
 __extension _MaybeTotal(_KeepAnswer):
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
         """Keep presence and total separate with `plan.reduce_optional[M]().run_resident(x)`."""
         var present = _presence[False](self.total.parent, *inputs)
         var total = Plan(self.total.parent.copy()).combine_all[Self.P]().run_resident(*inputs)
-        return rebind_var[_Kept[Self, *Xs]]((present^, total^))
+        return rebind_var[O]((present^, total^))
 
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
@@ -1474,12 +1474,13 @@ __extension _MaybeTotal(_KeepAnswer):
 
 
 __extension _Pick:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Scalar[_Inputs[*Xs].Result[Self.N]]]:
-        comptime d = _Inputs[*Xs].Result[Self.N]
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[_Inputs[*Xs].Element[Self.N]]:
+        comptime T = _Inputs[*Xs].Element[Self.N]
+        comptime S = _Storage[T]
 
-        def read() raises {imm} -> Scalar[d]:
-            var one = rebind_var[Dynamic[d, 1]](self._one().run(*inputs))
-            return one[0]
+        def read() raises {imm} -> T:
+            var one = rebind_var[S.Output[type_of(_vector_layout(0))]](self._one().run(*inputs))
+            return rebind_var[T](S.first(one))
 
         return _when_present(self._present(), read)
 
@@ -1507,10 +1508,10 @@ __extension _Extreme(_KeepAnswer):
         else:
             return rebind_var[Int64](rebind_var[P.Value](best.run(*inputs))[0])
 
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
         """Use `plan.min_by(key).run_resident(x)` to keep the first winner on the device."""
         var pos = self._best[True](*inputs)
-        return rebind_var[_Kept[Self, *Xs]](_winner(self.parent, pos, *inputs))
+        return rebind_var[O](_winner(self.parent, pos, *inputs))
 
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
@@ -1521,9 +1522,9 @@ __extension _Extreme(_KeepAnswer):
 
 
 __extension _Empty(_KeepAnswer):
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
         """Keep the empty flag on the input context with `plan.is_empty().run_resident(x)`."""
-        return rebind_var[_Kept[Self, *Xs]](_presence[True](self.length._producer(), *inputs))
+        return rebind_var[O](_presence[True](self.length._producer(), *inputs))
 
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
@@ -1532,12 +1533,12 @@ __extension _Empty(_KeepAnswer):
 
 
 __extension _Endpoint(_KeepAnswer):
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
         """Use `var (present, value) = plan.first().run_resident(x)` for a resident endpoint."""
         def position(n: Int) {} -> Int64:
             return Int64(n - 1 if Self.last else 0)
 
-        return rebind_var[_Kept[Self, *Xs]](_lookup(self.parent, position, *inputs))
+        return rebind_var[O](_lookup(self.parent, position, *inputs))
 
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
@@ -1546,11 +1547,11 @@ __extension _Endpoint(_KeepAnswer):
 
 
 __extension _Match(_KeepAnswer):
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
         """Use `plan.find(predicate).run_resident(x)` to project only a winning position."""
         var pos = rebind_var[Dynamic[.int64, 1]](self._index().run_resident(*inputs))
         var pick = self._at(0)
-        return rebind_var[_Kept[Self, *Xs]](_winner(pick.plan._producer(), pos, *inputs))
+        return rebind_var[O](_winner(pick.plan._producer(), pos, *inputs))
 
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
@@ -1568,9 +1569,9 @@ __extension _Cut(_TensorTerminal):
 
 
 __extension _Truth(_KeepAnswer):
-    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Kept[Self, *Xs]:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
         """Keep the Boolean answer as an Int32 flag with `query.run_resident(x)`."""
-        return rebind_var[_Kept[Self, *Xs]](_resident(self.job, *inputs))
+        return rebind_var[O](_resident(self.job, *inputs))
 
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
