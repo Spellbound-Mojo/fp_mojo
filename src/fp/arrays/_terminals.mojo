@@ -190,12 +190,13 @@ comptime _Payload[T: Movable & Deinitable]: Movable & Deinitable = (
     downcast[T, _ResultType].Value if conforms_to(T, _ResultType) else _OptionalElement[T]
 )
 comptime _Conditional[T: Movable & Deinitable] = _NativeScalar[_Payload[T]] and (
-    _NativeScalar[downcast[T, _ResultType].Error] if conforms_to(T, _ResultType) else T == Optional[_Payload[T]]
+    _NativeScalar[downcast[T, _ResultType].Error] if conforms_to(T, _ResultType)
+    else T == Optional[_Payload[T]]
 )
 
 
-struct _RowResults(_ResultForm):
-    comptime Leaf[T: Movable & Deinitable] = T if _NativeScalar[T] or _Conditional[T] else Never
+struct _RowResults[conditional: Bool](_ResultForm):
+    comptime Leaf[T: Movable & Deinitable] = T if _NativeScalar[T] or (Self.conditional and _Conditional[T]) else Never
     comptime Pair[A: AnyType, B: AnyType] = Tuple[
         downcast[A, Movable & Deinitable], downcast[B, Movable & Deinitable]
     ]
@@ -233,13 +234,13 @@ struct _FoldRows[C: Fold, make: def() thin -> C, parallel: AnyType = NoneType](_
     @staticmethod
     def _check():
         comptime assert Self.C.Error == Never, "row folds require a non-raising consumer"
-        comptime assert Self.C.Out == _FormOf[Self.C, _RowResults], "row folds require native scalar leaves"
+        comptime assert Self.C.Out == _FormOf[Self.C, _RowResults[True]], "row folds require native scalar leaves"
         comptime if Self.parallel != NoneType:
             comptime assert conforms_to(Self.parallel, ParallelMonoid), "expected a ParallelMonoid witness"
             comptime P = downcast[Self.parallel, ParallelMonoid]
             _check_parallel[P]()
             _require_summary[Self.C, P.Algebra]()
-            comptime assert Self.C.Acc == _StatesOf[Self.C, _RowResults], "parallel row folds require scalar state leaves"
+            comptime assert Self.C.Acc == _StatesOf[Self.C, _RowResults[False]], "parallel row folds require scalar state leaves"
 
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
         return Self._Consumer[T](self.rows)

@@ -2,7 +2,7 @@
 
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import ParallelMonoid, Executor, indexed, stage, add, Above
-from fp.iteration import Fold, sum
+from fp.iteration import Fold, sum, minimum
 from std.testing import assert_equal, assert_true
 
 
@@ -51,6 +51,12 @@ def transformed() -> type_of(sum[.int32, 1]().contramap(twice).map(adjust)):
 
 def main() raises:
     var values: List[Int32] = [9, 1, 2, 3, 4, 5, 6]
+    var whole = indexed().filter_map[even]().fold[digits]()
+    assert_equal(whole.run(values), Int64(1249))
+    assert_equal(whole.run(Span(values)[:0]), Int64(1))
+    var low = indexed().fold[minimum[Int32]]()
+    assert_equal(low.run(Span(values)), Optional(Int32(1)))
+    assert_equal(low.run(Span(values)[:0]), Optional[Int32]())
     var grouped = indexed().drop(1).filter_map[even]().fold_rows[transformed, parallel=Add](2)
     assert_equal(grouped.run(values), [Int64(5), 21])
     assert_equal(grouped.run(Span(values)[:0]), [Int64(1), 1])

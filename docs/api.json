@@ -21489,6 +21489,41 @@
       "summary": "Read the first scalar if the bound vector has any positions."
      }
     ],
+    "fold": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var answer = indexed().fold[total]().run(xs)\nassert_equal(answer, Int32(9))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The fold type inferred from the factory.",
+        "inferred": true,
+        "name": "C",
+        "type": "Fold",
+        "variadic": false
+       },
+       {
+        "description": "A pure, non-raising factory.",
+        "inferred": false,
+        "name": "make_consumer",
+        "type": "def() thin -> C",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning the consumer's native result, even for empty input.",
+       "type": "_Whole[Self.N, C, make_consumer]"
+      },
+      "signature": "def fold[C: Fold, //, make_consumer: def() thin -> C](deinit self) -> _Whole[Self.N, C, make_consumer]",
+      "summary": "Consume one vector in order with a fresh consumer."
+     }
+    ],
     "fold_map": [
      {
       "args": [],
@@ -21590,7 +21625,7 @@
         "variadic": false
        }
       ],
-      "description": "A row stops pulling positions when its consumer finishes. Empty\nrows still start and finish their consumer. Use a pure, non-raising\nfactory with a scalar consumer or a product of them. On a GPU all\nlocal values must also be device-compatible.",
+      "description": "A row stops pulling positions when its consumer finishes. Empty\nrows still start and finish their consumer. Use a pure, non-raising\nfactory returning a scalar, optional scalar, scalar Result or a\nproduct of such consumers. On a GPU all\nlocal values must also be device-compatible.",
       "error": "",
       "example": {
        "code": "var rows = indexed().fold_rows[total](2)\nvar totals = rows.run(xs)\nassert_equal(totals, [Int32(2), 7])",

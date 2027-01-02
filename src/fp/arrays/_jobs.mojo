@@ -241,19 +241,10 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         return self^._items().scan[step, reverse](rows)
 
     def fold[C: Fold, //, make_consumer: def() thin -> C](deinit self) -> _Whole[Self._Items, C, make_consumer]:
-        """Consume one vector in order with a fresh consumer.
+        """Fold the projected matches in order, stopping on demand.
 
-        Parameters:
-            C: The fold type inferred from the factory.
-            make_consumer: A pure, non-raising factory.
-
-        Returns:
-            A job returning the consumer's native result, even for empty input.
-
-        Examples:
-            ```mojo
-            var answer = indexed().fold[total]().run(xs)
-            ```
+        Use `indexed().filter[above_zero]().fold[total]().run(xs)` to
+        skip misses without allocating a list of accepted values.
         """
         return self^._items().fold[make_consumer]()
 
@@ -1605,7 +1596,11 @@ struct Plan[N: _Node](_Steps):
         Examples:
             ```mojo
             var answer = indexed().fold[total]().run(xs)
+            assert_equal(answer, Int32(9))
             ```
+
+        See also:
+            `docs/examples/array_job.mojo`
         """
         return _Whole(self^.fold_rows[make_consumer](1))
 
@@ -1616,7 +1611,8 @@ struct Plan[N: _Node](_Steps):
 
         A row stops pulling positions when its consumer finishes. Empty
         rows still start and finish their consumer. Use a pure, non-raising
-        factory with a scalar consumer or a product of them. On a GPU all
+        factory returning a scalar, optional scalar, scalar Result or a
+        product of such consumers. On a GPU all
         local values must also be device-compatible.
 
         Examples:

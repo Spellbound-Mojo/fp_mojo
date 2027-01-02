@@ -12110,6 +12110,12 @@
             "sha256": "c90db20951505d2348d17d5515af7666c3b1c805208e58517b1b6b48a6f78e2c"
           }
         ],
+        "fold": [
+          {
+            "signature": "def fold[C: Fold, //, make_consumer: def() thin -> C](deinit self) -> _Whole[Self.N, C, make_consumer]:",
+            "sha256": "fb2850db5e0de69b89414b13e0a87af1dfcee6d4cca20fafd49adcc45b50a7e3"
+          }
+        ],
         "fold_rows": [
           {
             "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType]( deinit self, rows: Int, ) -> _Rows[Self.N, _FoldRows[C, make_consumer, parallel]]:",
