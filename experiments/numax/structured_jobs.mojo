@@ -7,6 +7,7 @@ from fp.iteration import minimum, maximum
 from fp.arrays import Above, stage
 from coordinate_jobs import total
 from std.testing import assert_equal, assert_true
+from std.sys.compile import optimization_level
 from segment_jobs import route
 
 
@@ -81,9 +82,12 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_true(rejected)
     assert_equal(base.to_host(), [Int32(9), 9, 9, 9])
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    var failed = Static[.int32, 2]([0, -2], ctx)
+    var (no, _, errs) = indexed().map[route]().run(failed)
+    assert_equal(no.to_host(), [Int32(0), 0])
+    assert_equal(errs.to_host(), [Int32(0), -2])
     var (flags, good, errors) = indexed().map[route]().run(empty)
     assert_equal(flags.size() + good.size() + errors.size(), 0)
-    from std.sys.compile import optimization_level
     if ctx.api() != "metal" or Int(optimization_level) >= 3:
         folds(ctx)
         var seeds = Static[.int32, 2]([4, 7], ctx)
@@ -111,6 +115,9 @@ def folds(ctx: DeviceContext.Unknown) raises:
     assert_equal(job.run(x), expected)
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
     assert_equal(indexed().fold[minimum[Int32]]().run(empty), Optional[Int32]())
+    var blank = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    var (absent, _) = indexed().last(axis=1).run(blank)
+    assert_equal(absent.to_host(), [Int32(0), 0])
     assert_true(indexed().fold[routed]().run(x).is_ok())
     assert_true(not indexed().fold[routed]().run(empty).is_ok())
     var m = Static[.int32, 2, 2]([-1, 0, 3, 5], ctx)
@@ -145,8 +152,20 @@ def packs(ctx: DeviceContext.Unknown) raises:
     var columns = indexed().filter(Above(Int32(0))).compact(axis=0).run(m)
     assert_equal(columns.ends().to_host(), [Int32(2), 2, 4])
     assert_equal(columns.values().to_host(), [Int32(1), 4, 3, 6])
-    from std.sys.compile import optimization_level
-    if ctx.api() != "metal" or Int(optimization_level) >= 3:
+    var empty_columns = indexed().filter(Above(Int32(9))).compact(axis=0).run(m)
+    assert_equal(empty_columns.ends().to_host(), [Int32(0), 0, 0])
+    assert_equal(empty_columns.values().size(), 0)
+    var all_rows = indexed().filter(Above(Int32(-10))).compact(axis=1).run(m)
+    assert_equal(all_rows.ends().to_host(), [Int32(3), 6])
+    assert_equal(all_rows.values().to_host(), m.to_host())
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var refused = False
+        try:
+            _ = packed.fold[total]()
+        except e:
+            refused = "-O3" in String(e)
+        assert_true(refused)
+    else:
         assert_equal(packed.fold[total]().to_host(), [Int32(0), 12, 16, 0])
         assert_equal(packed.fold[first_pair]().to_host(), [Int32(0), 6, 16, 0])
         var ((has, lo), (_, hi)) = packed.fold[bounds]()

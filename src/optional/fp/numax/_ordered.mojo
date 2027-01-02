@@ -233,11 +233,15 @@ struct _Finish[C: Fold, make: def() thin -> C, D: _Destination](_Destination):
         self.output.put(i, rebind_var[Self.D.Value](result^))
 
 
+def _fold_error() -> Error:
+    return Error("tensor row fold on Metal requires -O3")
+
+
 def _require_fold[gpu: Bool]() raises:
     # At O0 Metal can skip the fold and at O1/O2 the linker can
     # fail on its kernel. Even empty rows must call start and finish.
     comptime if _MetalBelow[gpu, 3]:
-        raise Error("tensor row fold on Metal requires -O3")
+        raise _fold_error()
 
 
 @fieldwise_init

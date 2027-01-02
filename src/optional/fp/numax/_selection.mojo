@@ -72,6 +72,12 @@ struct _Matches[can_prove: Bool]:
     # indices alive until the gather has completed on the same context.
     var positions: Optional[Dynamic[.int64, 1]]
 
+    @staticmethod
+    def from_mask[gpu: Bool](mask: Dynamic[.int32, 1]) raises -> Self:
+        var indices = nonzero[gpu=gpu](mask)
+        var n = indices.size()
+        return Self(n, Optional(indices^))
+
 
 def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     ctx: _Context, view: V, predicate: P,
@@ -82,9 +88,7 @@ def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     if known and (known.value() == 0 or known.value() == len(view)):
         return Result(known.value(), None)
     var mask = _mask[gpu](ctx, view, predicate)
-    var indices = nonzero[gpu=gpu](mask)
-    var n = indices.size()
-    return Result(n, Optional(indices^))
+    return Result.from_mask[gpu](mask)
 
 
 # The position buffer must outlive every use of the projected view.

@@ -290,7 +290,7 @@ struct _Across[N: _Node]:
 
 __extension Plan:
     def broadcast(deinit self, axis: Int) -> _Across[Self.N]:
-        """Repeat a vector along the indicated matrix axis.
+        """Repeat the retained coordinates along the indicated axis.
 
         Use `indexed[1]().broadcast(axis=1)` for one value per row,
         or axis zero for one value per column. The vector must have
@@ -346,9 +346,10 @@ __extension Plan(_Branch):
     def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, mut output: Tuple[A, B], *inputs: *Xs,
     ) raises:
-        """Write a mapped pair into two disjoint columns and complete.
+        """Write a mapped pair or an optional scalar into two disjoint columns.
 
         Use `var out = (left^, right^)` then `indexed().map[parts]().run_into(out, x)`.
+        An optional writes an Int32 presence flag and its scalar payload.
         Each column must match its scalar result. Both columns must have
         enough room and be disjoint from each other and all inputs.
         """
@@ -1620,12 +1621,13 @@ __extension Plan:
     def flatten(deinit self) -> _Reshape[Self.N, False]:
         """Return the scalar results in row-major order as one completed vector.
 
-        Use `indexed().map[f]().flatten().run(x)` for a contiguous tensor.
+        Use `indexed().map[f]().flatten().run(x)` for a dense tensor.
+        Positive-stride views can require a resident gather.
         """
         return _Reshape[Self.N, False](self^._take(), List[Int]())
 
     def transpose(deinit self) -> _Reshape[Self.N, True, matrix_only=True]:
-        """Transpose a contiguous matrix, preserving original input coordinates.
+        """Transpose a matrix, preserving original input coordinates.
 
         Use `indexed().transpose().run(x)` to obtain an owned matrix.
         """
@@ -1640,7 +1642,7 @@ __extension Plan:
         return _Reshape[Self.N, True, reverse=True](self^._take(), [axis])
 
     def permute(deinit self, *axes: Int) -> _Reshape[Self.N, True]:
-        """Reorder the axes of a contiguous tensor and complete on its context.
+        """Reorder the axes of a tensor and complete on its context.
 
         For a tensor with shape (2, 3, 4), `indexed().permute(2, 0, 1).run(x)`
         has shape (4, 2, 3). Name each zero-based input axis exactly once.

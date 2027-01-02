@@ -140,23 +140,26 @@ struct _Arms[T: Movable & Deinitable, D: _Buffer](_Buffer):
     var columns: Self.D
 
     def put(self, i: Int, var value: Self.Value):
-        comptime S = _Encoding[Self.T]
+        comptime S = _Tagged[Self.T]
         comptime assert Self.D.Value == S.Fields.Value, "destination must match the projection"
         self.columns.put(i, rebind_var[Self.D.Value](S.pack(value^)))
 
     def get(self, i: Int) -> Self.Value:
-        comptime S = _Encoding[Self.T]
+        comptime S = _Tagged[Self.T]
         return S.unpack(rebind_var[S.Fields.Value](self.columns.get(i)))
 
 
-struct _Encoding[T: Movable & Deinitable]:
+struct _Tagged[T: Movable & Deinitable](_Columns):
     comptime Value = Self.T
     comptime result = conforms_to(Self.T, _ResultType)
     comptime A = _Payload[Self.T]
     comptime B = downcast[Self.T, _ResultType].Error if Self.result else Self.A
     comptime X = Scalar[_ScalarDType[Self.A]]
     comptime Y = Scalar[_ScalarDType[Self.B]]
-    comptime Fields = _Product[_Column[Int32], _Product[_Column[Self.X], _Column[Self.Y]] if Self.result else _Column[Self.X]]
+    comptime Fields = _Product[
+        _Column[Int32], _Product[_Column[Self.X], _Column[Self.Y]] if Self.result else _Column[Self.X]
+    ]
+
     @staticmethod
     def pack(var value: Self.T) -> Self.Fields.Value:
         var a = Self.X(0)
@@ -186,30 +189,28 @@ struct _Encoding[T: Movable & Deinitable]:
             var (present, value) = rebind_var[Tuple[Int32, Self.X]](fields^)
             return rebind_var[Self.T](Optional(value) if present != 0 else Optional[Self.X]())
 
-
-struct _Tagged[T: Movable & Deinitable](_Columns):
-    comptime Value = Self.T
-    comptime S = _Encoding[Self.T]
+    # The device sees a binary product. Flatten only the public Result
+    # columns so both arms retain their exact native dtype and layout.
     comptime Output[L: TensorLayout] = (
-        Tuple[Tensor[.int32, L], _Column[Self.S.X].Output[L], _Column[Self.S.Y].Output[L]]
-        if Self.S.result else Tuple[Tensor[.int32, L], Tensor[_ScalarDType[Self.S.A], L]]
+        Tuple[Tensor[.int32, L], _Column[Self.X].Output[L], _Column[Self.Y].Output[L]]
+        if Self.result else Tuple[Tensor[.int32, L], _Column[Self.X].Output[L]]
     )
 
     @staticmethod
     def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value:
-        comptime if Self.S.result:
-            return Self.S.unpack(rebind_var[Self.S.Fields.Value]((x[0][0], (x[1][0], x[2][0]))))
+        comptime if Self.result:
+            return Self.unpack(rebind_var[Self.Fields.Value]((x[0][0], (x[1][0], x[2][0]))))
         else:
-            return Self.S.unpack(rebind_var[Self.S.Fields.Value]((x[0][0], x[1][0])))
+            return Self.unpack(rebind_var[Self.Fields.Value]((x[0][0], x[1][0])))
 
     @staticmethod
     def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
         def columns[D: _Buffer](var dst: D) raises {imm use}:
             use(_Arms[Self.T, D](dst))
 
-        var fields = Self.S.Fields.allocate(ctx, layout, columns)
-        comptime if Self.S.result:
-            comptime R = Tuple[Tensor[.int32, L], Tuple[_Column[Self.S.X].Output[L], _Column[Self.S.Y].Output[L]]]
+        var fields = Self.Fields.allocate(ctx, layout, columns)
+        comptime if Self.result:
+            comptime R = Tuple[Tensor[.int32, L], Tuple[_Column[Self.X].Output[L], _Column[Self.Y].Output[L]]]
             var (ok, (a, b)) = rebind_var[R](fields^)
             return rebind_var[Self.Output[L]]((ok^, a^, b^))
         else:

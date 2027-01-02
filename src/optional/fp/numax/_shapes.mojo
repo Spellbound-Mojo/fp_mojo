@@ -39,6 +39,9 @@ struct _Permutation[rank: Int](_IndexedView, _ScalarFields):
         # Positions index the logical producer, even when a strided
         # source had to be gathered before its slot could be bound.
         var logical = row_major(_dimensions(x))
+        var strides = List[Int64](capacity=Self.rank)
+        comptime for i in range(Self.rank):
+            strides.append(Int64(logical.stride[i]().value()))
         var seen = List[Bool](length=Self.rank, fill=False)
         comptime for i in range(Self.rank):
             var axis = i if reverse else axes[i]
@@ -47,10 +50,7 @@ struct _Permutation[rank: Int](_IndexedView, _ScalarFields):
             seen[axis] = True
             comptime T = _Dims[Self.rank].Ts[i]
             self.dims[i] = rebind_var[T](Int64(x.dim_at(axis)))
-            var stride = Int64(0)
-            comptime for j in range(Self.rank):
-                if axis == j:
-                    stride = Int64(logical.stride[j]().value())
+            var stride = strides[axis]
             if reverse and axis == axes[0] and self.size and x.dim_at(axis) > 1:
                 self.base = Int64(x.dim_at(axis) - 1) * stride
                 stride = -stride

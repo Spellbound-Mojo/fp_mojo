@@ -14,7 +14,7 @@ from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var, downcast
 from ._binding import _tile, _Inputs, _run
 from ._matrix import _matrix
-from ._ordered import _require_fold
+from ._ordered import _fold_error
 from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
 from ._read import _dense
 from ._selection import _check_size, _mask, _gather, _Matches
@@ -100,15 +100,14 @@ struct _Segments[d: DType](Movable):
         comptime Out = _FoldStorage[C].Out
 
         def launch[gpu: Bool]() raises {imm} -> Out:
-            _require_fold[gpu]()
-            comptime if not _MetalBelow[gpu, 3]:
+            comptime if _MetalBelow[gpu, 3]:
+                raise _fold_error()
+            else:
                 var indices = _tile(self._ends)
                 var values = _tile(self._values)
                 var bounds = _Boundaries[type_of(indices), True](indices^, Int64(len(values)))
                 var slices = _Slices[type_of(indices), type_of(values), C, make](bounds^, values^)
                 return rebind_var[Out](_dense[gpu, _FoldStorage[C]](self._values.context(), slices))
-            else:
-                raise Error("unreachable")
 
         return _execute(_on_host(self._values, self._ends), launch)
 
@@ -130,12 +129,12 @@ struct _Packed[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
         def pack[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> Self.Out:
             _check_size(len(view))
             if not len(view):
-                return Self.Out(empty_dyn[Self.d, 1](0, ctx=ctx), empty_dyn[.int32, 1](shape.rows, ctx=ctx))
+                var empty = Self.Out(empty_dyn[Self.d, 1](0, ctx=ctx), empty_dyn[.int32, 1](shape.rows, ctx=ctx))
+                ctx.synchronize()
+                return empty^
             var ordered = _Reindexed(view.copy(), shape.order(shape.columns))
             var mask = _mask[gpu](ctx, ordered, self.query.predicate)
-            var positions = nonzero[gpu=gpu](mask)
-            var n = positions.size()
-            var matches = _Matches[False](n, Optional(positions^))
+            var matches = _Matches[False].from_mask[gpu](mask)
             var values = _gather[gpu](ctx, ordered, matches, self.query.projection)
             var prefix = cumsum[axis=0, gpu=gpu](mask)
             var tails = _Stride(shape.columns - 1, shape.rows, shape.columns)
@@ -240,7 +239,7 @@ def _group[
 
     def launch[gpu: Bool]() raises {imm} -> Out:
         comptime if _MetalBelow[gpu, 3]:
-            raise Error("tensor row fold on Metal requires -O3")
+            raise _fold_error()
         else:
             # Stable sorting preserves the original order within each run.
             # Sort only first positions to restore first-seen key order.
