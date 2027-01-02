@@ -36,7 +36,7 @@ functions and 924 qualified methods. The **1,183 operation names** have
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,582 entries across 301 operation names** whose
+The table groups the **2,655 entries across 336 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -52,6 +52,7 @@ One entry may specialize to several execution paths.
 | [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
 | [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
 | [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
+| [Run, projection and capability operations](#selecting-a-base-effect), including 11 protocol methods | 35 | 73 |
 | [Declared Reader, State and Writer operations](#how-effects-carry-their-input) | 38 | 38 |
 | [All inventoried operations in `fp.matching`](#matching-and-rewriting) | 9 | 105 |
 | `Pipeline.fold`, `fold_owned` and `ensure` | 3 | 385 |
@@ -61,8 +62,8 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The remaining **882 names** have 2,057 entries, including 127 trait
-requirements. The three effects namespaces account for 435 of those
+The remaining **847 names** have 1,984 entries, including 116 trait
+requirements. The three effects namespaces account for 400 of those
 names. A signature count alone overstates coverage of the library's
 behavior, especially for operations with many native callback forms.
 
@@ -463,6 +464,25 @@ On a GPU a lane can own the entire fixed-size computation. The device
 test uses a scalar environment, state and log. A shared `Ref` requires
 the host's lock, cancellation and wakeup protocol even though the local
 projection is identical.
+
+### Selecting a base effect
+
+A lifted operation has two construction steps. `_lift_constructed`
+invokes the selected base capability once, then `_lift_as` places the
+result in the enclosing layer. If either construction raises, the caller
+receives its original native error. Neither step runs a deferred action.
+
+| Surface | Signatures | How it composes |
+|---|---:|---|
+| `project`, `asks`, `inspect` | 31 | Adapt the borrow and invoke the chosen projection. `LiftProject` passes the callback through the shared construction rule. |
+| Ask, Local, Stateful, Tell, Listen and Censor operations and selections | 22 | `LiftAsk`, `LiftStateful` and `LiftTell` use the same rule. `put` modifies by replacement. Scope, observation and log transformation transport the selected operation through the layer. Appending to an existing writer uses `censor` with a bound semigroup operation. |
+| `run`, `run_value`, `run_state`, `run_log`, `action`, `lift` | 9 | Run a Reader or State action, or unwrap a writer. A projection maps `_KeepOperand` over the resulting base action. Construction delegates to the chosen endpoint or lift. |
+| `effects.protocols` | 11 | The eight capability methods and the two action runners plus writer unwrapping specify the contracts for the selected implementation. |
+
+The device expression selects a state under a reader, reads and
+modifies it, and extracts a log from a writer under another reader. It
+also lifts environment reads and projections through an optional layer.
+The arithmetic reference checks each returned field independently.
 
 ## Matching and rewriting
 
@@ -943,9 +963,9 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Follow the lifted capabilities and run projections to their base
-actions. Verify that extracting the state, value or log consumes the
-same action exactly once, including when the base fails.
+Trace the remaining packages to a concrete implementation or a native
+boundary. In particular, distinguish constructing a suspended IO action
+from running its scheduler or acquiring a host resource.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their

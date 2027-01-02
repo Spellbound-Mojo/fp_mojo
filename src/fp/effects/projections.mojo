@@ -3,9 +3,9 @@ from std.builtin.rebind import downcast
 from fp.algebra.protocols import Monad, _Lifting
 from fp.callables.protocols import BorrowCallContract
 from fp.callables.native import _NativeBorrow, _Borrowing, _RaisingBorrowing
-from fp._internal.errors import _CommonError, _ErrorCompatible, _propagate_error
+from fp._internal.errors import _CommonError, _ErrorCompatible
 from .protocols import Project, _CapabilityLifting
-from ._adapt import _lift_as
+from ._adapt import _lift_constructed
 
 
 struct LiftProject[I: Monad & _Lifting, C: Project](Project):
@@ -47,15 +47,8 @@ struct LiftProject[I: Monad & _Lifting, C: Project](Project):
             The compatible native construction errors of projection and lift.
         """
         comptime assert Self.ProjectCompatible[F], "project: incompatible capability or base family"
-        comptime E = Self.ProjectError[F]
-        comptime assert _ErrorCompatible[E, Self.C.ProjectError[F]]
-        comptime assert _ErrorCompatible[E, Self.I.LiftError[Self.C.Projected[F]]]
-        var base: Self.C.Projected[F]
-        try:
-            base = Self.C.project(function^)
-        except error:
-            _propagate_error[E](error^)
-        return _lift_as[E, Self.I](base^)
+        return _lift_constructed[Self.ProjectError[F], Self.I, F, Self.C.Projected[F],
+                                 Self.C.ProjectError[F], Self.C.project[F]](function^)
 
 
 def asks[F: BorrowCallContract & Movable & Deinitable, //, I: Project](var function: F

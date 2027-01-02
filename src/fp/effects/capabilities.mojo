@@ -5,9 +5,9 @@ from fp.callables._binding import _BindSecond
 from fp.callables._transforms import _Fill
 from fp.callables.protocols import BorrowCallContract, UnaryContract, OnceUnary
 from fp.callables.native import _NativeBorrow, _Borrowing, _RaisingBorrowing, NativeUnary, as_unary, _Unary, _RaisingUnary
-from fp._internal.errors import _CommonError, _ErrorCompatible, _propagate_error
+from fp._internal.errors import _CommonError, _ErrorCompatible
 from .protocols import Ask, Local, Stateful, Tell, Listen, Censor, _Hoisting, _CapabilityLifting
-from ._adapt import _lift_as
+from ._adapt import _lift_constructed
 from ._transport import _CensorOp, _LocalOp
 
 
@@ -41,14 +41,10 @@ struct LiftAsk[I: Monad & _Lifting, C: Ask](Ask):
             The common native construction error of ask and lift.
         """
         comptime assert Self.AskAvailable, "ask: unavailable capability or mismatched base family"
-        comptime E = Self.AskError
-        comptime assert _ErrorCompatible[E, Self.C.AskError] and _ErrorCompatible[E, Self.I.LiftError[Self.C.Asked]]
-        var base: Self.C.Asked
-        try:
-            base = Self.C.ask()
-        except error:
-            _propagate_error[E](error^)
-        return _lift_as[E, Self.I](base^)
+        def read(var unused: NoneType) raises Self.C.AskError -> Self.C.Asked:
+            return Self.C.ask()
+        return _lift_constructed[Self.AskError, Self.I, NoneType, Self.C.Asked,
+                                 Self.C.AskError, read](None)
 
 
 struct LiftLocal[I: Monad & _Lifting, C: Local](Local):
@@ -205,14 +201,10 @@ struct LiftStateful[I: Monad & _Lifting, C: Stateful](Stateful):
             The common native construction error of get and lift.
         """
         comptime assert Self.GetAvailable, "get: unavailable capability or mismatched base family"
-        comptime E = Self.GetError
-        comptime assert _ErrorCompatible[E, Self.C.GetError] and _ErrorCompatible[E, Self.I.LiftError[Self.C.Got]]
-        var base: Self.C.Got
-        try:
-            base = Self.C.get()
-        except error:
-            _propagate_error[E](error^)
-        return _lift_as[E, Self.I](base^)
+        def read(var unused: NoneType) raises Self.C.GetError -> Self.C.Got:
+            return Self.C.get()
+        return _lift_constructed[Self.GetError, Self.I, NoneType, Self.C.Got,
+                                 Self.C.GetError, read](None)
 
     @staticmethod
     def modify[F: UnaryContract & Movable & Deinitable](var f: F) raises Self.ModifyError[F] -> Self.Modified[F]:
@@ -231,14 +223,8 @@ struct LiftStateful[I: Monad & _Lifting, C: Stateful](Stateful):
             The common native construction error of modify and lift.
         """
         comptime assert Self.ModifyCompatible[F], "modify: incompatible state capability or callback"
-        comptime E = Self.ModifyError[F]
-        comptime assert _ErrorCompatible[E, Self.C.ModifyError[F]] and _ErrorCompatible[E, Self.I.LiftError[Self.C.Modified[F]]]
-        var base: Self.C.Modified[F]
-        try:
-            base = Self.C.modify(f^)
-        except error:
-            _propagate_error[E](error^)
-        return _lift_as[E, Self.I](base^)
+        return _lift_constructed[Self.ModifyError[F], Self.I, F, Self.C.Modified[F],
+                                 Self.C.ModifyError[F], Self.C.modify[F]](f^)
 
 
 def get[I: Stateful]() raises I.GetError -> I.Got where I.GetAvailable:
@@ -346,12 +332,8 @@ struct LiftTell[I: Monad & _Lifting, C: Tell](Tell):
             The common native construction error of tell and lift.
         """
         comptime assert Self.TellAvailable, "tell: unavailable capability or mismatched base family"
-        comptime E = Self.TellError
-        comptime assert _ErrorCompatible[E, Self.C.TellError] and _ErrorCompatible[E, Self.I.LiftError[Self.C.Told]]
-        var base: Self.C.Told
-        try: base = Self.C.tell(log^)
-        except error: _propagate_error[E](error^)
-        return _lift_as[E, Self.I](base^)
+        return _lift_constructed[Self.TellError, Self.I, Self.C.Log.Value, Self.C.Told,
+                                 Self.C.TellError, Self.C.tell](log^)
 
 
 trait _LiftListen(Listen):

@@ -19,6 +19,22 @@ def _lift_as[E: Movable & Deinitable, I: _Lifting, V: Movable & Deinitable](var 
         _propagate_error[E](error^)
 
 
+@inline(.always)
+def _lift_constructed[E: Movable & Deinitable, I: _Lifting,
+                      A: Movable & Deinitable, V: Movable & Deinitable,
+                      X: Movable & Deinitable, make: def(var A) raises X thin -> V](
+    var input: A
+) raises E -> I.Lifted[V]:
+    """Build a base action once, then lift only a successful construction."""
+    comptime assert _ErrorCompatible[E, X] and _ErrorCompatible[E, I.LiftError[V]]
+    var base: V
+    try:
+        base = make(input^)
+    except error:
+        _propagate_error[E](error^)
+    return _lift_as[E, I](base^)
+
+
 def _local_as[E: Movable & Deinitable, C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable](var f: F, var value: V
 ) raises E -> C.Localized[V, F] where C.LocalCompatible[V] and F.Payload == C.Environment and F.Result == C.Environment and _ErrorCompatible[E, C.LocalError[V, F]]:
     try:

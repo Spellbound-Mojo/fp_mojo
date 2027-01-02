@@ -7,22 +7,30 @@ from fp.algebra import (
     flat_map, get_or_else_effect, map, map2, pure, traverse,
 )
 from fp.arrays import Dense, Expression, indexed, run as evaluate
-from fp.callables import Unary, Binary, Thunk
+from fp.callables import Unary, Binary, BorrowCallable, Thunk
 from fp.data import Both, Ior, Left, Result, Right
-from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, get, lift, modify, run, writer
+from fp.effects import (
+    LiftAsk, LiftProject, LiftStateful, LiftTell, OptionalT, Reader, ReaderT, ResultT,
+    State, Writer, ask, asks, get, lift, modify, run, run_log, tell, writer,
+)
 from fp.functions import pipeline
 from fp.iteration import traverse_void
 from test_expression_host import Fields
 
 
 @fieldwise_init
-struct Shift(Unary, Copyable):
+struct Shift(Unary, BorrowCallable, Copyable):
     comptime Arg = Int32
     comptime Out = Int32
+    comptime Payload = Int32
+    comptime Result = Int32
     var delta: Int32
 
     def call(self, var x: Int32) -> Int32:
         return x + self.delta
+
+    def invoke(self, ref x: Int32) -> Int32:
+        return self.call(x)
 
 
 @fieldwise_init
@@ -94,17 +102,23 @@ struct Local(Unary, Fields):
     var delta: Int32
 
     def call(self, var x: Int32) -> Self.Out:
-        var value = run[R](map[R](ask[R](), Shift(self.delta)), x)
-        var initial = run[S](get[S](), x)
-        var state = run[S](modify[S](Shift(value)), initial[1])
-        var left = writer[W, Int32]((initial[0] * 2, x * 3))
+        comptime RS = ReaderT[S, Int32]
+        comptime RW = ReaderT[W, Int32]
+        comptime StateOps = LiftStateful[RS, S]
+        var env = run[R](ask[LiftAsk[OptionalT[R], R]](), x)
+        var value = run[R](map[R](ask[R](), Shift(self.delta)), env.unsafe_value()) if env else Int32(-1024)
+        var initial = run[S](run[RS](get[StateOps](), value), x)
+        var state = run[S](run[RS](modify[StateOps](Shift(value)), x), initial[1])
+        var mark = run_log[W](run[RW](tell[LiftTell[RW, W]](initial[0] * 2), x))
+        var left = writer[W, Int32]((mark, x * 3))
         var total = traverse[IdentityFamily, IdentityFamily](value, Shift(x))
         var right = writer[W, Int32]((value, total))
         var logged = run[W](map2[W](Difference(), left^, right^))
 
         var shifted = flat_map[IdentityFamily](pure[IdentityFamily](x), Shift(self.delta))
-        var middle = lift[OptionalT[IdentityFamily]](shifted) if shifted >= 0 else Optional[Int32]()
-        var mapped = pipeline(Optional(x)).map_n((middle, Optional(self.delta)), Weigh()).get_or_else(Missing())
+        var projection = asks[LiftProject[OptionalT[R], R]](Shift(self.delta))
+        var middle = run[R](projection^, x) if shifted >= 0 else Optional[Int32]()
+        var mapped = pipeline(lift[OptionalT[IdentityFamily]](x)).map_n((middle, Optional(self.delta)), Weigh()).get_or_else(Missing())
         var product = pipeline(Optional(x)).product_n((middle, Optional(self.delta))).to_result(Missing()).get()
         var present = (mapped, product._ok().value[1] if product.is_ok() else product._err().value)
 
