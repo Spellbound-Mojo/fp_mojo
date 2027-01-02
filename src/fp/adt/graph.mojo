@@ -241,6 +241,11 @@ struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable, Sized):
         self._memo = _GenMemoTable[Self.V](initial_capacity)
 
     @always_inline
+    def _begin(mut self, keep_memo: Bool):
+        if not keep_memo:
+            self.clear()
+
+    @always_inline
     def clear(mut self):
         """Clear all memo entries in O(1) while retaining allocated capacity."""
         self._memo.clear()
@@ -362,8 +367,7 @@ def _dag_visit_impl[G: GraphView, V: GraphVisitor, E: Value, memoize: Bool](
     keep_memo: Bool,
 ) raises E:
     comptime if memoize:
-        if not keep_memo:
-            scratch.clear()
+        scratch._begin(keep_memo)
     comptime stack_cap = _small_inline_cap[G.Node, _SMALL_STACK_DEFAULT]()
     var pending = _SmallStack[G.Node, stack_cap]()
     pending.push(root.copy())
@@ -596,8 +600,7 @@ def _dag_fold_impl[
     keep_memo: Bool,
 ) raises E -> H.Result:
     comptime if memoize:
-        if not keep_memo:
-            scratch.clear()
+        scratch._begin(keep_memo)
         comptime if E == Never:
             return _dag_fold_loop[G, H, Memo, E, True](
                 graph, root, handler, initial_state, rebind[_WalkScratch[True, Memo]](scratch)

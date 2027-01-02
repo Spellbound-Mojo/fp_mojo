@@ -591,8 +591,7 @@ def borrowed_visit_memoized[S: InductiveUnion, V: BorrowVisitor](
     comptime assert ident_ok, "borrowed_visit_memoized: InductiveUnion.Child must conform to Identifiable"
     comptime if admitted and ident_ok:
         if _is_strict_tree(root):
-            var no_seen = _LocalMemo[UInt8, UInt8, False]()
-            _borrowed_visit_impl[S, V, _LocalMemo[UInt8, UInt8, False], False, True](root, visitor, no_seen)
+            borrowed_visit(root, visitor)
             return
         var seen = _LocalMemo[UInt8, UInt8, True]()
         _borrowed_visit_impl[S, V, _LocalMemo[UInt8, UInt8, True], True, True](root, visitor, seen)
@@ -627,8 +626,7 @@ def borrowed_visit_memoized[S: InductiveUnion, V: BorrowVisitor](
     comptime ident_ok = conforms_to(S.Child, Identifiable)
     comptime assert ident_ok, "borrowed_visit_memoized: InductiveUnion.Child must conform to Identifiable"
     comptime if admitted and ident_ok:
-        if not keep_memo:
-            scratch.clear()
+        scratch._begin(keep_memo)
         var seen = _ScratchMemo[UInt8, UInt8](scratch)
         _borrowed_visit_impl[S, V, _ScratchMemo[UInt8, UInt8], True, False](root, visitor, seen)
 
@@ -1209,8 +1207,7 @@ def _fold_memoized[S: InductiveUnion, H: FoldHandler, caller: String](
     comptime if admitted and ident_ok and copy_ok:
         comptime R = downcast[H, FoldHandler].Result
         if _is_strict_tree(root):
-            var no_memo = _LocalMemo[R, _NoMemo, False]()
-            return _bottom_up_fold_impl[S, H, _LocalMemo[R, _NoMemo, False], False, True](root, handler, no_memo)
+            return _fold_unmemoized[S, H, caller](root, handler)
         comptime Memo = downcast[R, Copyable & Deinitable]
         var memo = _LocalMemo[R, Memo, True]()
         return _bottom_up_fold_impl[S, H, _LocalMemo[R, Memo, True], True, True](root, handler, memo)
@@ -1229,8 +1226,7 @@ def _fold_memoized_scratch[S: InductiveUnion, H: FoldHandler, Memo: Copyable & D
     comptime memo_ok = R == Memo
     comptime assert memo_ok, caller + ": GraphScratch element type must equal FoldHandler.Result"
     comptime if admitted and ident_ok and memo_ok:
-        if not keep_memo:
-            scratch.clear()
+        scratch._begin(keep_memo)
         var memo = _ScratchMemo[R, Memo](scratch)
         return _bottom_up_fold_impl[S, H, _ScratchMemo[R, Memo], True, False](root, handler, memo)
     else:
@@ -1620,10 +1616,7 @@ def _stateful_memoized[S: InductiveUnion, H: StatefulFoldHandler, caller: String
     comptime assert copy_ok, caller + ": StatefulFoldHandler.Result must be Copyable"
     comptime if admitted and ident_ok and copy_ok:
         if _is_strict_tree(root):
-            var no_memo = _LocalGenMemo[R, _NoMemo, False]()
-            return _stateful_fold_impl[S, H, _LocalGenMemo[R, _NoMemo, False], False, True](
-                root, handler, initial_state, no_memo
-            )
+            return _stateful_unmemoized[S, H, caller](root, handler, initial_state)
         comptime Memo = downcast[R, Copyable & Deinitable]
         var memo = _LocalGenMemo[R, Memo, True]()
         return _stateful_fold_impl[S, H, _LocalGenMemo[R, Memo, True], True, True](
@@ -1646,8 +1639,7 @@ def _stateful_memoized_scratch[
     comptime memo_ok = R == Memo
     comptime assert memo_ok, caller + ": GraphScratch element type must equal StatefulFoldHandler.Result"
     comptime if admitted and ident_ok and memo_ok:
-        if not keep_memo:
-            scratch.clear()
+        scratch._begin(keep_memo)
         var memo = _ScratchGenMemo[R, Memo](scratch)
         return _stateful_fold_impl[S, H, _ScratchGenMemo[R, Memo], True, False](
             root, handler, initial_state, memo

@@ -510,6 +510,27 @@ host lock, fire a timer or guarantee release after a host cancellation.
 The callbacks and pure state transitions can still specialize separately
 when their payloads and effects permit it.
 
+## Tree and graph traversal
+
+A strict tree has one path to each occurrence. When a local memo
+would have no hits, the borrowed visit and both bottom-up folds now
+call their ordinary, unmemoized forms. The stateful fold still passes
+the initial state. A caller-supplied workspace can span multiple roots,
+so that shortcut applies only to local storage.
+
+`GraphScratch._begin` applies the same generation policy to explicit
+graphs and inductive values. A new walk clears the generation unless
+the caller retains it. With a retained table, a raw inductive root is
+still visited. Its shared child handles carry the identities. An
+indexed graph can identify even its root. A failed graph fold must
+also retire in-progress markers before returning the error.
+
+Flat constructor dispatch can run inside a kernel. Recursive walks
+use host-owned node handles, spillable stacks or dynamically growing
+memo tables. Each visitor or fold handler supplies the local decision.
+Moving the traversal itself to a device would require a storage and
+capacity contract for those frames and identities.
+
 ## Matching and rewriting
 
 The [matching API](../reference/matching.md) separates the choice of a

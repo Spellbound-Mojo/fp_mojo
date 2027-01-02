@@ -190,6 +190,16 @@ def test_borrowed_visit_memoized_and_pruning() raises:
     assert_equal(vis.visited, 26)
     assert_equal(vis.leaves, 1)
 
+    # The raw root has no incoming handle. Only its children can hit the memo.
+    var scratch = GraphScratch[UInt8]()
+    var forest = GpCountPruneVisitor()
+    borrowed_visit_memoized(cur.deref(), forest, scratch)
+    assert_equal(forest.visited, 26)
+    borrowed_visit_memoized(cur.deref(), forest, scratch, keep_memo=True)
+    assert_equal(forest.visited, 27)
+    borrowed_visit_memoized(cur.deref(), forest, scratch)
+    assert_equal(forest.visited, 53)
+
     # 2. Prune at tag == 10: visits 25..10 (16 nodes), never reaches leaf!
     var pvis = GpCountPruneVisitor(prune_tag=10)
     borrowed_visit_memoized(cur.deref(), pvis)
