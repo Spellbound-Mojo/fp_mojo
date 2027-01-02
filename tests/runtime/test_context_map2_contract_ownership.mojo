@@ -1,6 +1,10 @@
 from context_map2_contract_support import immediate, delayed, Combine, Owner
-from fp.algebra import IdentityFamily, OptionalFamily, ResultFamily, map2_lazy
+from fp.algebra import (
+    IdentityFamily, IntSumMonoid, IorValidationFamily, OptionalFamily, ResultFamily,
+    map2, map2_lazy,
+)
 from fp.callables import OnceThunk
+from fp.data import Both, Ior, Left
 from std.memory import ArcPointer
 from algebra_support.box import BoxMonad
 from std.testing import assert_equal
@@ -39,6 +43,19 @@ def main() raises:
     assert_equal(lazy_optional(False, True), "89r")
     assert_equal(lazy_optional(True, False), "t891r")
     assert_equal(lazy_optional(True, True), "t891e7")
+    # Accumulation forces the right for diagnostics even without a left
+    # payload. Release the skipped combiner before that right payload.
+    comptime C = Ior[Int, Owner]
+    var trace = ArcPointer(String())
+    var combined: C
+    try:
+        combined = map2[IorValidationFamily[IntSumMonoid]](
+            Combine[False](Owner(9, trace)), C(Left(1)), C(Both(2, Owner(4, trace))))
+    except error:
+        comptime assert type_of(error) == Owner
+        raise Error("combiner should have been skipped")
+    assert_equal(combined[Left[Int]].value, 3)
+    assert_equal(trace[], "94")
     assert_equal(immediate[IdentityFamily,0,False,False](), "c92r3z")
     assert_equal(immediate[IdentityFamily,0,False,True](), "c219e7z")
     assert_equal(immediate[OptionalFamily,1,False,False](), "c92r3z")

@@ -15,7 +15,7 @@ and a step for reasoning about longer products by induction.
 |---|---|
 | [Borrowed Result folds](#result-branches) now share one dispatcher. [Completed searches](#the-stopping-contract) retain their answer. | Both previous findings are resolved. Keep the ownership and stopping tests. |
 | [Products](#products-and-observable-call-order) have many native signatures but few execution rules. | Count independent decisions before trying to remove overloads. |
-| [All 28 free algebra functions](#algebra-and-family-selection) delegate to family operations or compose them. | State which family supplies the evaluation rules for each derivation. |
+| [All 104 inventoried algebra operations](#algebra-and-family-selection) have a first decision or protocol boundary recorded. | Follow the selected family to determine evaluation, storage and stopping. |
 | [Sequential layers](#when-a-layer-runs-the-right-effect) derive lazy products from guarded bind. | Leave scheduling to the base family for parallel products. |
 | [Matching and rewriting](#matching-and-rewriting) derive coverage and reachability from the same clause order. | Preserve how each path handles a declined guard and what it does after the last decline. |
 | [Array plans](#indexed-jobs) already reuse ordinary folds, maps and zips. The [latest tensor work](#results-of-passes-506545) shares selected views, range scans and output writers. | Start a new operation with a reference expression over those owners. |
@@ -36,7 +36,7 @@ functions and 924 qualified methods. The **1,183 operation names** have
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,495 entries across 214 operation names** whose
+The table groups the **2,544 entries across 263 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -47,6 +47,7 @@ One entry may specialize to several execution paths.
 | `merge`, `split` | 2 | 242 |
 | [Free functions in `fp.algebra`](#algebra-and-family-selection) | 28 | 101 |
 | [All declared operations on `IdentityFamily` and `ResultFamily`](#which-constructor-does-a-layer-use) | 14 | 14 |
+| [Other family methods, monoids and protocols in `fp.algebra`](#remaining-algebra-operations) | 49 | 49 |
 | [All declared operations on `ListFamily`](#why-the-empty-product-has-one-branch) | 6 | 6 |
 | [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
 | [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
@@ -59,7 +60,7 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The remaining **969 names** have 2,144 entries, including 140 trait
+The remaining **920 names** have 2,095 entries, including 127 trait
 requirements. The three effects namespaces account for 473 of those
 names. A signature count alone overstates coverage of the library's
 behavior, especially for operations with many native callback forms.
@@ -393,6 +394,40 @@ These owning list operations need dynamic allocation, growth and
 destruction as the number of results changes. Keep that storage on the
 host. A fixed-size source can still use the same traversal policies in
 a device lane, as in the [three-element example](#when-an-optional-accumulator-stops).
+
+### Remaining algebra operations
+
+The 28 free operations and 76 qualified methods account for all 104
+names in the algebra inventory. Of the methods, 63 are concrete
+declarations and 13 are on traits. The four families above account for
+27 concrete declarations. The table covers the remaining 49 methods,
+including the trait declarations.
+
+| Owner | Names | Execution or obligation |
+|---|---:|---|
+| `ValidationFamily` | 6 | `bimap`, `fail`, `or_else`, `map` and `pure` use `ResultFamily`. `map2_lazy` uses `_result_map2` with the accumulating error policy. |
+| `Accumulate` | 4 | `collect` infers validation for a list of errors. `map`, `pure` and `map2_lazy` are unavailable on the selector itself. |
+| `NonEmptyListFamily` and `NonEmptyListSemigroup` | 5 | Map, filter, filter-map and traverse the underlying list. Combine through `ListMonoid`. Map, traversal and concatenation restore nonemptiness through `_NonEmptyAfter`. Filtering can return an empty list. |
+| `IorFamily.flat_map` | 1 | `_ior_bind` skips the callback for diagnostics alone. Otherwise it binds the right payload and combines any earlier and later diagnostics in that order. |
+| Integer sum and product, SIMD sum, Boolean all and any | 10 | Each supplies its native scalar or lane operation and identity. |
+| String, list and dictionary monoids | 6 | Start empty. Append strings, extend lists by moving elements, or drive the right dictionary entries and combine duplicate values through the selected semigroup. |
+| Product and optional monoids | 4 | Construct and combine product components left to right. Optional uses absence for its identity and `_Keep[_OptionalCombine]` for present contributions. |
+| Protocols | 13 | The default `Applicative.collect` runs the family loop with `_Append`. The other twelve signatures require the instance to supply map, bimap, filter, filter-map, pure, lazy combination, recovery, failure, bind, traversal, combination or identity. |
+
+The inherited `Ior` operations illustrate a limit of counting declarations.
+Both policies split diagnostics and payload into two optionals.
+`_ior_map` maps the payload through `OptionalFamily`. Diagnostics combine
+through `OptionalMonoid` without requiring an identity for a diagnostic.
+The sequential product skips the right thunk on `Left`. The accumulating
+product still runs it to collect diagnostics.
+
+Once the right side has run, bind the left payload to the binary
+callback and map over the optional right payload. With no left payload,
+the unused combiner must drop before the right payload. Passing both
+through a fresh lazy product would reverse that order.
+`test_context_map2_contract_ownership.mojo` checks the releases.
+The device client uses fixed-size inline alternatives and an integer
+sum. Variable-length diagnostic lists still need host allocation.
 
 ## Matching and rewriting
 
@@ -873,11 +908,11 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Trace the optional payload inside `Ior`. Check whether its map can
-delegate to `OptionalFamily.map` while preserving the order in which
-diagnostics and payloads are released after an error. The fail-fast
-and accumulating products differ in whether they demand the right
-operand when the left contains only diagnostics.
+Trace the concrete effect families from their public methods to the
+remaining primitive decisions. In particular, check where reader and
+state actions construct deferred calls, and where the writer combines
+logs. A shared callback must keep the original borrow origin, callback
+multiplicity, error type and release order.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their

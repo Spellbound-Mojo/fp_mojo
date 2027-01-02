@@ -3,13 +3,14 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.adt.data import _ChoiceType
 from fp.data.ior import Ior, Left, Right, Both, _IorData, _ior_parts, _ior_from_parts
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract
-from fp.callables.invoke import call_once
-from fp.callables._receiver import _unary_once_as, _binary_once_as, _thunk_once_as
+from fp.callables._receiver import _unary_once_as, _thunk_once_as
 from fp.callables._transforms import _ValueThunk
 from fp._internal.errors import _CommonError, _ErrorCompatible
-from .protocols import (Applicative, Monad, Semigroup, _Accumulate, _combine_as,
+from .protocols import (Applicative, Monad, Semigroup, _Accumulate, _combine_as, _map_as, _BindFirst,
                         _AccumulatePair, _map_accumulate, _start_as)
-from ._accumulation import _OptionalCombine
+from ._accumulation import _Combine
+from .instances import OptionalFamily
+from .monoids import OptionalMonoid
 
 
 comptime _IorDiagnostics[V: Movable & Deinitable] = downcast[downcast[V, _ChoiceType].Of, _IorData].Diagnostics
@@ -26,9 +27,7 @@ def _ior_merge[S: Semigroup, X: Movable & Deinitable](
 ) raises X -> Optional[S.Value]:
     """Combine present diagnostics in order; absence never requires an identity."""
     comptime assert _ErrorCompatible[X, S.Error]
-    if not later:
-        return earlier^
-    return _combine_as[X, _OptionalCombine[S]](earlier^, later.unsafe_take())
+    return _combine_as[X, _Combine[OptionalMonoid[S]]](earlier^, later^)
 
 
 def _ior_map[E: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
@@ -37,9 +36,7 @@ def _ior_map[E: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
     var diagnostics = Optional[E]()
     var payload = Optional[F.Arg]()
     _ior_parts(source^).split(diagnostics, payload)
-    var mapped = Optional[F.Out]()
-    if payload:
-        mapped = Optional(call_once(f^, payload.unsafe_take()))
+    var mapped = OptionalFamily.map(f^, payload^)
     return _ior_from_parts(diagnostics^, mapped^)
 
 
@@ -78,9 +75,12 @@ def _ior_map2[S: Semigroup, Accumulate: Bool, F: BinaryContract & Movable & Dein
     var next_issues = Optional[S.Value]()
     var next_payload = Optional[F.Second]()
     _ior_parts(produced^).split(next_issues, next_payload)
+    # An accumulating Left still runs the right effect. Its unused combiner
+    # must drop before that effect's payload, the reverse of an unforced thunk.
     var combined_value = Optional[F.Out]()
-    if payload and next_payload:
-        combined_value = Optional(_binary_once_as[X](f^, payload.unsafe_take(), next_payload.unsafe_take()))
+    if payload:
+        var bound = _BindFirst[F](f^, payload.unsafe_take())
+        combined_value = _map_as[X, OptionalFamily](bound^, next_payload^)
     var combined_issues = _ior_merge[S, X](issues^, next_issues^)
     return _ior_from_parts(combined_issues^, combined_value^)
 
