@@ -203,7 +203,7 @@ at the call site. They do not assume that every family is a monad.
 ### How a product grows
 
 On `Pipeline`, the seven `map2` signatures and the three binary product
-methods call `algebra._derived._map2_as`. The single `ap` and `flatten`
+methods call `algebra.protocols._map2_as`. The single `ap` and `flatten`
 methods delegate to the free functions. The single `sequence` method
 calls the source family's `traverse` with `Identity`.
 
@@ -341,6 +341,30 @@ refactored package. The concrete thunk passed at both levels. Use
 [operation-specific NuMax checks](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules).
 Those checks can raise a host error before launch. They cannot catch a
 linker failure while compiling a caller's kernel.
+
+### When an optional accumulator stops
+
+`OptionalFamily` and `OptionalT` share `_OptionalAcc[K]`. Start by
+injecting `K.start()` into a present value. Each step first checks
+whether the current answer is present and `K.live` still holds.
+
+* If the accumulator has stopped, keep it unchanged and drop the
+  incoming item. Even an absent item must preserve a completed answer.
+* For a live accumulator, use the [binary product](#how-a-product-grows)
+  with `_AccumulatePair[K]`. Absence ends the traversal. Two present
+  payloads call `K.combine` once and retain its native error type.
+
+The ready-operand helper lives beside `_map2_lazy_as` in
+`algebra.protocols` so a family can use it without importing the
+family inference code in `_derived`.
+
+The ownership test exercises all 16 combinations of presence on both
+sides, stopping and a throwing combiner. On device, `traverse_void`
+visits the fixed-size array `[x, x + delta, delta]` through
+`OptionalT[Writer]`. Each visit logs one and a negative number yields
+absence. For `[2, -2, -4]` the log is 2. That checks that traversal
+stops before visiting the last element, even though visiting it would
+give the same final absence.
 
 ## Matching and rewriting
 
@@ -821,10 +845,10 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Check the accumulator used by native `Optional` and `OptionalT`.
-Can a live step combine the accumulator and item through the existing
-binary product? An inactive inner accumulator must remain unchanged,
-even if the next item is absent.
+Check `ListFamily` next. Its map and traversal already collect into a
+target family. Trace the creation of a singleton in a branching traversal
+and check whether it can use the same operation as `pure`. A branch that
+has stopped must survive later steps without multiplying.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their

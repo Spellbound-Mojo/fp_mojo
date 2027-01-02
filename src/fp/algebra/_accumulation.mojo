@@ -22,26 +22,6 @@ struct _Combine[M: Monoid](_Accumulate):
         return _SemigroupBinary[Self.M]().call(acc^, item^)
 
 
-struct _OptionalAcc[K: _Accumulate](_Accumulate):
-    """Accumulate inside Optional: the first absent payload ends accumulation."""
-    comptime Acc = Optional[Self.K.Acc]
-    comptime Item = Optional[Self.K.Item]
-    comptime Error = Self.K.Error
-    @staticmethod
-    def start() raises Self.Error -> Self.Acc:
-        return Optional(Self.K.start())
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return Bool(acc) and Self.K.live(acc.value())
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
-        if not Self.live(acc):
-            return acc^
-        if not item:
-            return Optional[Self.K.Acc]()
-        return Optional(Self.K.combine(acc.unsafe_take(), item.unsafe_take()))
-
-
 def _prefers_right[smallest: Bool, K: Comparable & Movable & Deinitable](
     ref left: K, ref right: K
 ) -> Bool:

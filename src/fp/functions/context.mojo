@@ -11,7 +11,7 @@ from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorComp
 from fp.data._result import _ResultType, _fold_result_owned, _call_transform
 from fp.algebra.protocols import _FamilyCarrier, _MappedFamily, Functor, Filterable, Monad, FunctorFilter, Applicative, ApplicativeError, ErrorRecovery, ErrorMapping, Traversable, Monoid, Semigroup
 from fp.algebra.validation import ValidationFamily, _ListErrors
-from fp.algebra.protocols import Parallel
+from fp.algebra.protocols import Parallel, _map2_as
 from fp.algebra.parallel import _InferredParallel
 from fp.algebra.instances import ListFamily, OptionalFamily, ResultFamily, IdentityFamily, _NativeFamily, _InferredApplicative
 from fp.algebra._contracts import FoldContract, AnyContract, AllContract, FindContract, FindMapContract, FoldMapContract, MapContract, FilterMapContract, BindContract, TraverseContract, TraverseTapContract, FilterContract, CombineContract
@@ -24,7 +24,7 @@ from fp.algebra._outcomes import EnsureContract, AttemptContract, AttemptTapCont
 from fp.algebra.error_mapping import MapBothContract, MapErrContract, _map_both, _map_err
 from ._recovery import OrElseContract, _RecoverySelection, _selected_or_else, _IntrinsicOrElse
 from ._outcomes import RedeemContract, RedeemWithContract, _OutcomeSelection, _selected_redeem
-from fp.algebra._derived import _map2_as, ap as _context_ap, flatten as _context_flatten
+from fp.algebra._derived import ap as _context_ap, flatten as _context_flatten
 from fp.algebra.operations import _ErrorProbe
 from fp.algebra._nary import _ProductRun, _ProductTypes, _MapNTypes, _map_n_as
 from fp.algebra.filtering import _filter_with, compact as _context_compact

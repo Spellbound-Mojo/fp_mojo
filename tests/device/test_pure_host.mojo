@@ -1,5 +1,6 @@
 """Check fixed-size local computations on independently readable array elements."""
 
+from std.collections import Array
 from std.testing import assert_equal
 from fp.algebra import (
     IdentityFamily, ResultFamily, SIMDSumMonoid, flat_map, get_or_else_effect,
@@ -10,6 +11,7 @@ from fp.callables import Unary, Binary, Thunk
 from fp.data import Result
 from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, lift, modify, run, writer
 from fp.functions import pipeline
+from fp.iteration import traverse_void
 from test_expression_host import Fields
 
 
@@ -38,7 +40,7 @@ comptime S = State[Int32]
 comptime W = Writer[SIMDSumMonoid[.int32, 1]]
 comptime Pair = Tuple[Int32, Int32]
 comptime Checked = Result[Int32, Int32]
-comptime fields = 12
+comptime fields = 14
 
 
 @fieldwise_init
@@ -64,10 +66,20 @@ struct Missing(Thunk):
 
 
 @fieldwise_init
+struct Visit(Unary):
+    comptime Arg = Int32
+    comptime Out = W.Pure[Optional[Int32]]
+
+    def call(self, var x: Int32) -> Self.Out:
+        var item = Optional(x) if x >= 0 else Optional[Int32]()
+        return writer[W, Optional[Int32]]((Int32(1), item))
+
+
+@fieldwise_init
 struct Local(Unary, Fields):
     """The only captured field is a scalar. Each lane creates its own values."""
     comptime Arg = Int32
-    comptime Out = Tuple[Pair, Pair, Pair, Pair, Pair, Pair]
+    comptime Out = Tuple[Pair, Pair, Pair, Pair, Pair, Pair, Pair]
     var delta: Int32
 
     def call(self, var x: Int32) -> Self.Out:
@@ -101,11 +113,14 @@ struct Local(Unary, Fields):
             writer[W, Checked]((Int32(1), checked(x, 1))),
             writer[W, Checked]((Int32(2), checked(self.delta, 4))),
         ))
+        var steps: Array[Int32, 3] = [x, value, self.delta]
+        var visits = run[W](traverse_void[OptionalT[W]](steps^, Visit()))
         return ((value, state[1]), logged^, present, (
             first._ok().value if first.is_ok() else -first._err().value,
             all_errors._ok().value if all_errors.is_ok() else -all_errors._err().value,
         ), (maybe[0], get_or_else_effect[IdentityFamily](Missing(), maybe[1])),
-            (outcome[0], outcome[1]._ok().value if outcome[1].is_ok() else -outcome[1]._err().value))
+            (outcome[0], outcome[1]._ok().value if outcome[1].is_ok() else -outcome[1]._err().value),
+            (visits[0], Int32(1) if visits[1] else Int32(0)))
 
 
 comptime n = 131
@@ -120,7 +135,7 @@ def inputs() -> List[Int32]:
 
 def reference(xs: List[Int32], delta: Int32) raises -> List[Local.Out]:
     var zero = (Int32(0), Int32(0))
-    var cpu = List[Local.Out](length=n, fill=(zero, zero, zero, zero, zero, zero))
+    var cpu = List[Local.Out](length=n, fill=(zero, zero, zero, zero, zero, zero, zero))
     evaluate(Expression(indexed(xs)).map(Local(delta)), Dense(), cpu)
     for i in range(n):
         var x = xs[i]
@@ -135,6 +150,8 @@ def reference(xs: List[Int32], delta: Int32) raises -> List[Local.Out]:
             (Int32(3), x) if value >= 0 else (Int32(1), Int32.min),
             (Int32(1) if x < 0 else Int32(3),
              Int32(-1) if x < 0 else Int32(-4) if delta < 0 else x - delta),
+            (Int32(1) if x < 0 else Int32(2) if value < 0 else Int32(3),
+             Int32(1) if x >= 0 and value >= 0 and delta >= 0 else Int32(0)),
         )
         comptime for j in range(fields):
             assert_equal(cpu[i][j//2][j%2], expected[j//2][j%2])

@@ -8,17 +8,15 @@ produced at most once. Over IdentityFamily the aliases are the native Optional
 and Result families.
 """
 
-from fp.algebra._accumulation import _OptionalAcc
 from fp.algebra._branches import _OptionalGuard, _ResultGuard
 from fp.algebra._result_accumulation import _ResultAccumulator, _FirstError
 from fp.algebra._admission import _CarrierBind, _CarrierCombine
 from std.builtin.rebind import rebind_var, rebind, downcast
-from fp.algebra.protocols import (_pure, Monad, Applicative, ApplicativeError, ErrorMapping, Parallel, _LimitedLoop, _CALLBACK_ADMISSION, _RecoveryShape, _MappedFamily, _Lifting, _Accumulate, _Append, _BindFirst, _Lazy, _UnaryView)
+from fp.algebra.protocols import (_pure, _map2_as, Monad, Applicative, ApplicativeError, ErrorMapping, Parallel, _LimitedLoop, _CALLBACK_ADMISSION, _RecoveryShape, _MappedFamily, _Lifting, _Accumulate, _Append, _BindFirst, _Lazy, _UnaryView)
 from fp.algebra._contracts import MapContract, BindContract, CombineContract, Map2Contract
 from fp.algebra.error_mapping import MapBothContract
-from fp.algebra.instances import IdentityFamily, OptionalFamily, ResultFamily
+from fp.algebra.instances import IdentityFamily, OptionalFamily, ResultFamily, _OptionalAcc
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, OnceUnary, OnceBinary, MutableUnary
-from fp.algebra._derived import _map2_as
 from fp.callables.invoke import _OnceBinaryAvailable, _OnceThunkAvailable, RepeatableUnary
 from fp.data._result import Result
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error

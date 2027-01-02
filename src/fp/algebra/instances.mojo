@@ -17,11 +17,11 @@ from fp.iteration._advance import _OwnedElement, _next_optional, _output_list
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._receiver import _unary_repeated_as
 from ._branches import _optional_choose, _OptionalGuard, _ResultGuard, _TraverseBranch
-from ._accumulation import _Combine, _OptionalAcc
+from ._accumulation import _Combine
 from .monoids import ListMonoid
 from ._result_accumulation import _result_map2, _result_loop, _ResultLoopCompatible, _FirstError
 from ._selection import _CollectionFilter, _Keep
-from .protocols import _FamilyCallable, _Step, _BindFirst, _map_as
+from .protocols import _FamilyCallable, _Step, _BindFirst, _map_as, _map2_as
 from fp.callables._views import _UnaryViewable
 from .protocols import (_FamilyCarrier, _NativeFoldCompatible, _LiveAccumulator, _pure, Functor, Applicative, ApplicativeError, ErrorMapping, Monad, Traversable, _Lifting, _Accumulate, _Present, _Item, _iterator,
                         _next_item, _start_as, _AccumulatePair, _map_accumulate, _Append, _LinearLoopCompatible, _LinearProducerCompatible)
@@ -407,6 +407,26 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
             The present value.
         """
         return _pure[Self](value^)
+
+
+struct _OptionalAcc[K: _Accumulate](_Accumulate):
+    """Accumulate inside Optional: the first absent payload ends accumulation."""
+    comptime Acc = Optional[Self.K.Acc]
+    comptime Item = Optional[Self.K.Item]
+    comptime Error = Self.K.Error
+    @staticmethod
+    def start() raises Self.Error -> Self.Acc:
+        return _pure[OptionalFamily](Self.K.start())
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return Bool(acc) and Self.K.live(acc.value())
+    @staticmethod
+    def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
+        if not Self.live(acc):
+            return acc^
+        # A stopped inner fold keeps its answer even when the item is
+        # absent. Only a live accumulator participates in the product.
+        return _map2_as[OptionalFamily, X=Self.Error](_AccumulatePair[Self.K](), acc^, item^)
 
 
 @fieldwise_init

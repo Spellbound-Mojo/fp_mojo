@@ -1,5 +1,6 @@
 # Accumulator product adapters preserve stopping, native errors, and destruction order.
-from fp.algebra import Monoid
+from fp.algebra import ListFamily, Monoid
+from fp.effects import OptionalT
 from fp.algebra.protocols import _Accumulate
 from fp.effects.writer import _WriterAcc
 from fp.effects.state import _FoldState
@@ -55,6 +56,32 @@ struct ScalarAcc[fail:Bool](_Accumulate):
         if Self.fail:raise 97
         return left+right.id
 
+def optional[failure: Bool](stopped: Bool, present: Bool, item: Bool) raises:
+    var trace = ArcPointer(String())
+    comptime K = OptionalT[ListFamily]._Acc[Acc[failure]]
+    var left = Optional(Owner(1, stopped, trace)) if present else Optional[Owner]()
+    var right = Optional(Owner(2, False, trace)) if item else Optional[Owner]()
+    var code = 0
+    var kept = False
+    try:
+        var result = K.combine(left^, right^)
+        kept = Bool(result)
+        _ = result^
+    except error:
+        comptime assert type_of(error) == Int
+        code = error
+    var combined = present and not stopped and item
+    assert_equal(code, 83 if failure and combined else 0)
+    assert_equal(kept, present and (stopped or (item and not failure)))
+    var expected = String("l") if present else String()
+    if item:
+        expected += "2"
+    if combined:
+        expected += "k"
+    if present:
+        expected += "1"
+    assert_equal(trace[], expected)
+
 def writer[log_failure:Bool,acc_failure:Bool](stopped:Bool) raises:
     var trace=ArcPointer(String())
     comptime K=_WriterAcc[Log[log_failure],Acc[acc_failure]]
@@ -104,6 +131,10 @@ def state_mut[failure:Bool]() raises:
 
 def main() raises:
     for stopped in [False,True]:
+        for present in [False, True]:
+            for item in [False, True]:
+                optional[False](stopped, present, item)
+                optional[True](stopped, present, item)
         writer[False,False](stopped)
         writer[True,False](stopped)
         writer[False,True](stopped)

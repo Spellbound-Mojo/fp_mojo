@@ -1,8 +1,7 @@
 """N-ary combination derived once from Applicative map and map2_lazy."""
 from std.builtin.variadics import TypeList
 from std.builtin.rebind import rebind_var, rebind
-from fp.algebra.protocols import Applicative, _map_as
-from fp.algebra._derived import _map2_as
+from fp.algebra.protocols import Applicative, _map_as, _map2_as
 from fp.algebra._contracts import MapContract, Map2Contract
 from fp.callables.protocols import Unary, UnaryContract
 from fp._internal.errors import _CommonError, _ErrorCompatible

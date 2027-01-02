@@ -25,6 +25,7 @@ from fp.callables._identity import Identity
 from fp.data.control import ControlFlow, Break, Continue
 from fp.data._result import _ResultType
 from fp.callables._binding import _BindFirst
+from fp.callables._transforms import _ValueThunk
 
 
 # Shared wording for family admission that includes receiver requirements.
@@ -841,6 +842,16 @@ def _map2_lazy_as[E: Movable & Deinitable, M: Applicative, V: Movable & Deinitab
         return M.map2_lazy(f^, left^, right^)
     except error:
         _propagate_error[E](error^)
+
+
+def _map2_as[V: Movable & Deinitable, W: Movable & Deinitable, F: BinaryContract & Movable & Deinitable,
+             //, I: Applicative, X: Movable & Deinitable](
+    var f: F, var left: V, var right: W
+) raises X -> I.Combined[V, F, _ValueThunk[W]]:
+    # Binary signatures check operation compatibility. Variadic products
+    # admit the operand pack separately and pass the joined error here.
+    comptime assert _ErrorCompatible[X, I.CombineError[V, F, _ValueThunk[W]]]
+    return _map2_lazy_as[X, I](f^, left^, _ValueThunk(right^))
 
 
 def _traverse_as[S: Traversable, G: Applicative, V: Movable & Deinitable,

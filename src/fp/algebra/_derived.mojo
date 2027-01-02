@@ -2,23 +2,12 @@
 from fp.algebra._admission import _BindCompatible
 from fp.callables.protocols import BinaryContract
 from fp.callables._identity import Identity
-from fp.callables._transforms import _ValueThunk as _Value, _Pair, _KeepOperand, _Apply
+from fp.callables._transforms import _Pair, _KeepOperand, _Apply
 from ._contracts import ApContract, ProductContract, ProductLeftContract, ProductRightContract, Map2Contract, _Function
-from .protocols import Applicative, Monad, Traversable, _map2_lazy_as
-from fp._internal.errors import _ErrorCompatible
+from .protocols import Applicative, Monad, Traversable, _map2_as
 from std.builtin.rebind import downcast
 from .collections import _SourceFamily, _UnrecognizedCarrier
 from .instances import _InferredApplicative
-
-
-def _map2_as[V: Movable & Deinitable, W: Movable & Deinitable, F: BinaryContract & Movable & Deinitable,
-             //, I: Applicative, X: Movable & Deinitable](
-    var f: F, var left: V, var right: W
-) raises X -> I.Combined[V, F, _Value[W]]:
-    # Binary signatures check operation compatibility. Variadic products
-    # admit the operand pack separately and pass the joined error here.
-    comptime assert _ErrorCompatible[X, I.CombineError[V, F, _Value[W]]]
-    return _map2_lazy_as[X, I](f^, left^, _Value(right^))
 
 
 comptime _Same[T: Movable & Deinitable] = Identity[T]
