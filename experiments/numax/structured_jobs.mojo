@@ -18,6 +18,7 @@ def emit(var carry: Int32, var item: Int32) -> Tuple[Int32, Optional[Int32]]:
 
 
 def check(ctx: DeviceContext.Unknown) raises:
+    packs(ctx)
     var x = Static[.int32, 4]([-1, 0, 3, 5], ctx)
     var (tag, value) = indexed().map[keep]().run(x)
     assert_equal(tag.to_host(), [Int32(1), 1, 0, 0])
@@ -83,6 +84,35 @@ def folds(ctx: DeviceContext.Unknown) raises:
     var ((_, lo), (_, hi)) = indexed().fold_rows[bounds](axis=0).run(m)
     assert_equal(lo.to_host(), [Int32(-1), 0])
     assert_equal(hi.to_host(), [Int32(3), 5])
+
+
+def packs(ctx: DeviceContext.Unknown) raises:
+    from coordinate_jobs import total
+    from segment_jobs import first_pair
+    var x = Static[.int32, 2, 3, 2]([0, 2, -3, 4, -5, 6, 7, 0, 9, -1, -11, 0], ctx)
+    var query = indexed().filter(Above(Int32(0)))
+    var packed = query^.compact(axis=1).run(x)
+    assert_equal(packed.ends().to_host(), [Int32(0), 3, 5, 5])
+    assert_equal(packed.values().to_host(), [Int32(2), 4, 6, 7, 9])
+    var empty = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    var zero = indexed().filter(Above(Int32(0))).compact(axis=1).run(empty)
+    assert_equal(zero.ends().to_host(), [Int32(0), 0])
+    assert_equal(zero.values().size(), 0)
+    var none = indexed().filter(Above(Int32(0))).compact(axis=0).run(empty)
+    assert_equal(none.ends().size(), 0)
+    var m = Static[.int32, 2, 3]([1, 0, 3, 4, -1, 6], ctx)
+    var columns = indexed().filter(Above(Int32(0))).compact(axis=0).run(m)
+    assert_equal(columns.ends().to_host(), [Int32(2), 2, 4])
+    assert_equal(columns.values().to_host(), [Int32(1), 4, 3, 6])
+    from std.sys.compile import optimization_level
+    if ctx.api() != "metal" or Int(optimization_level) >= 3:
+        assert_equal(packed.fold[total]().to_host(), [Int32(0), 12, 16, 0])
+        assert_equal(packed.fold[first_pair]().to_host(), [Int32(0), 6, 16, 0])
+        var ((has, lo), (_, hi)) = packed.fold[bounds]()
+        assert_equal(has.to_host(), [Int32(0), 1, 1, 0])
+        assert_equal(lo.to_host(), [Int32(0), 2, 7, 0])
+        assert_equal(hi.to_host(), [Int32(0), 6, 9, 0])
+        assert_equal(zero.fold[total]().to_host(), [Int32(0), 0])
 
 
 def main() raises:

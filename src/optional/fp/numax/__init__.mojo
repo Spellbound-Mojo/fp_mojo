@@ -34,7 +34,7 @@ from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach, _Winner, _require_fold
 from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _Reshape, _AxisSlice
-from ._segments import _RunLengths, _Grouping, _Expansion
+from ._segments import _Packed, _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
@@ -858,6 +858,15 @@ __extension Plan:
 
 
 __extension _Query:
+    def compact(deinit self, axis: Int) -> _Packed[Self.N, Self.P, Self.F]:
+        """Pack accepted scalar values per slice, retaining empty segments.
+
+        Use `var packed = query.compact(axis=1).run(x)` and then
+        `packed.fold[total]()`. The packed vector and exclusive ends
+        remain on the input context. Sizing the vector needs a count.
+        """
+        return _Packed(self^, axis)
+
     def first(deinit self, axis: Int) -> _AxisEdge[Self._Items, False, True]:
         """Find the first match per slice with `query.first(axis=1).run(x)`."""
         return _AxisEdge[Self._Items, False, True](self^._items(), axis)

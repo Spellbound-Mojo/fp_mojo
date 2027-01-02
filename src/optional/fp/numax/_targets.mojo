@@ -8,7 +8,7 @@ from fp.iteration._sources import _IndexedView
 from fp.callables.protocols import Unary
 from fp.iteration.consumers import Fold
 from numax.core import TensorLike
-from numax.core.tensor import Dynamic, empty_dyn
+from numax.core.tensor import Dynamic
 from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer, _Resident
@@ -16,7 +16,7 @@ from ._placement import _Context, _destination, _domain, _constant
 from ._matrix import _RowShape
 from ._results import _Buffer, _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
-from ._selection import _matches, _project, _count
+from ._selection import _matches, _project, _count, _gather
 from ._read import _each_read, _dense, _materialize
 from layout import TensorLayout
 from ._binding import _tile
@@ -107,9 +107,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         comptime if Self.compact:
             var matches = _matches[gpu](ctx, view, self.predicate)
-            var result = empty_dyn[_ScalarDType[Self.F.Out], 1](matches.size, ctx=ctx)
-            _project[gpu](ctx, view, matches, self.projection, result)
-            return rebind_var[Self.Out](result^)
+            return rebind_var[Self.Out](_gather[gpu](ctx, view, matches, self.projection))
         else:
             return _count[gpu](ctx, view, self.predicate)
 

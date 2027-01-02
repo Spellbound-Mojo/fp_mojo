@@ -5,7 +5,7 @@ from fp.arrays._terminals import _indicator
 from fp.iteration._selection_views import _CanProve, _known_count
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent, _Stride
-from fp.iteration._properties import _NativeScalar
+from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic, empty_dyn
@@ -103,6 +103,14 @@ def _selected[
     # Only accepted positions can reach a possibly partial projection.
     var selected = _Reindexed(view.copy(), _tile(matches.positions.value()))
     return use(_map_independent(selected^, projection.copy()))
+
+
+def _gather[V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //, gpu: Bool](
+    ctx: _Context, view: V, matches: _Matches[can_prove], projection: F,
+) raises -> Dynamic[_ScalarDType[F.Out], 1]:
+    var values = empty_dyn[_ScalarDType[F.Out], 1](matches.size, ctx=ctx)
+    _project[gpu](ctx, view, matches, projection, values)
+    return values^
 
 
 def _project[
