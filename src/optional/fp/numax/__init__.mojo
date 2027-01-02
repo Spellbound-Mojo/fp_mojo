@@ -25,14 +25,14 @@ from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowSha
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _axis_shape, _extents, _FromColumns, _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
-from ._results import _Storage, _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
+from ._results import _ValueForm, _Storage, _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
 from ._placement import _linear
 from fp.arrays._terminals import _require_slots, _Conditional, _Payload
 from fp.iteration._sources import _IndexedView
-from fp.iteration.consumers import Fold
+from fp.iteration.consumers import Fold, _StructuredFold, _ResultForm
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Winner, _require_fold
-from ._targets import _Found, _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
+from ._targets import _Found, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _edit, _Change, _Shape, _AlongFold, _AlongOrder, _AlongStatistic
 from ._segments import _Segments, _Packed, _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
@@ -835,7 +835,7 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
         # extrema. Its TensorView requires mutable storage. Write the
         # projection directly in one-row order without weakening a borrow.
         from ._read import _materialize
-        from ._results import _Storage
+        from ._results import _ValueForm, _Storage
         from layout import row_major
         from std.utils.coord import Coord
         comptime d = _Inputs[*Xs].Result[Self.N]
@@ -872,8 +872,10 @@ comptime _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType
 # The first match stops the consumer. The last keeps replacing it.
 # The same optional result also describes an empty slice.
 @fieldwise_init
-struct _Edge[d: DType, last: Bool](Fold):
-    comptime Input = Scalar[Self.d]
+struct _Edge[T: Copyable & Deinitable, last: Bool](Fold, _StructuredFold):
+    comptime Input = Self.T
+    comptime Out = Tuple[Int32, Self.Input]
+    comptime _Form[M: _ResultForm] = M.Pair[M.Leaf[Int32], _ValueForm[Self.Input, M]]
     comptime Acc = Optional[Self.Input]
 
     def start(mut self) -> Self.Acc:
@@ -884,7 +886,12 @@ struct _Edge[d: DType, last: Bool](Fold):
         return Self.last or not acc
 
     def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
-        return Optional(item)
+        return Optional(item.copy())
+
+    def finish(deinit self, var acc: Self.Acc) -> Self.Out:
+        if acc:
+            return (Int32(1), acc.take())
+        return (Int32(0), rebind_var[Self.T](_Storage[Self.T].blank()))
 
     @staticmethod
     def make() -> Self:
@@ -892,28 +899,29 @@ struct _Edge[d: DType, last: Bool](Fold):
 
 
 __extension _Segments:
-    def find[p: def(var Scalar[Self.d]) thin -> Bool](self) raises -> _OptionalOutput[Self.d]:
+    def find[p: def(var Self.T) thin -> Bool](self) raises -> _Found[Self.T]:
         """Use `var (present, values) = packed.find[positive]()` to read the first match per segment."""
-        def accept(x: Scalar[Self.d]) -> Bool:
-            return p(x)
+        def accept(x: Self.T) -> Bool:
+            return p(x.copy())
 
-        def make() -> type_of(_Edge[Self.d, False]().filter(accept)):
-            return _Edge[Self.d, False]().filter(accept)
+        def make() -> type_of(_Edge[Self.T, False]().filter(accept)):
+            return _Edge[Self.T, False]().filter(accept)
 
-        return rebind_var[_OptionalOutput[Self.d]](self.fold[make]())
+        return rebind_var[_Found[Self.T]](self.fold[make]())
 
 
 @fieldwise_init
-struct _AxisEdge[N: _Node, last: Bool, guarded: Bool = False]:
+struct _AxisEdge[N: _Node, last: Bool, Payload: Movable & Deinitable = Never]:
     var plan: Plan[Self.N]
     var axis: Int
-    comptime D[T: Movable & Deinitable] = _ScalarDType[_Payload[T] if Self.guarded else T]
+    comptime Item[T: Movable & Deinitable] = T if Self.Payload == Never else Self.Payload
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _OptionalOutput[Self.D[_Inputs[*Xs].Element[Self.N]]]:
-        """Return a presence flag and a value for each slice."""
-        comptime d = Self.D[_Inputs[*Xs].Element[Self.N]]
-        var job = Plan(self.plan._producer().copy()).fold_rows[_Edge[d, Self.last].make](axis=self.axis)
-        return rebind_var[_OptionalOutput[d]](job.run(*inputs))
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Found[Self.Item[_Inputs[*Xs].Element[Self.N]]]:
+        """Return a presence flag and payload columns for each slice."""
+        comptime T = Self.Item[_Inputs[*Xs].Element[Self.N]]
+        comptime E = _Edge[downcast[T, Copyable & Deinitable], Self.last]
+        var job = Plan(self.plan._producer().copy()).fold_rows[E.make](axis=self.axis)
+        return rebind_var[_Found[T]](job.run(*inputs))
 
 
 __extension Plan:
@@ -928,7 +936,7 @@ __extension Plan:
 
 __extension _Query:
     def compact(deinit self, axis: Int) -> _Packed[Self.N, Self.P, Self.F]:
-        """Pack accepted scalar values per slice, retaining empty segments.
+        """Pack accepted values per slice, retaining empty segments.
 
         Use `var packed = query.compact(axis=1).run(x)` and then
         `packed.fold[total]()`. The packed vector and exclusive ends
@@ -936,13 +944,13 @@ __extension _Query:
         """
         return _Packed(self^._resolved(), axis)
 
-    def first(deinit self, axis: Int) -> _AxisEdge[Self._Items, False, True]:
+    def first(deinit self, axis: Int) -> _AxisEdge[Self._Items, False, Self.Item]:
         """Find the first match per slice with `query.first(axis=1).run(x)`."""
-        return _AxisEdge[Self._Items, False, True](self^._items(), axis)
+        return _AxisEdge[Self._Items, False, Self.Item](self^._items(), axis)
 
-    def last(deinit self, axis: Int) -> _AxisEdge[Self._Items, True, True]:
+    def last(deinit self, axis: Int) -> _AxisEdge[Self._Items, True, Self.Item]:
         """Find the last match per slice with `query.last(axis=0).run(x)`."""
-        return _AxisEdge[Self._Items, True, True](self^._items(), axis)
+        return _AxisEdge[Self._Items, True, Self.Item](self^._items(), axis)
 
 
 comptime _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True] = _AlongOrder[

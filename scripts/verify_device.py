@@ -38,6 +38,7 @@ def inventory():
     yield 'tensor', 'experiments/numax/view_jobs.mojo'
     yield 'tensor', 'experiments/numax/composable_jobs.mojo'
     yield 'tensor', 'experiments/numax/column_jobs.mojo'
+    yield 'tensor', 'experiments/numax/range_jobs.mojo'
     yield 'tensor', 'experiments/numax/resident_answers.mojo'
     yield 'tensor', 'experiments/numax/axis_jobs.mojo'
     for path in sorted((ROOT / 'tests/device/rejections').glob('*.mojo')):

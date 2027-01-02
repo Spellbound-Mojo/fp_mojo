@@ -16,7 +16,7 @@ from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
     _RowRequest, _Seeded, _Recurrence, _Result, Scan, _FoldRows, _Indicator, _indicator, _Logical, _LeastPosition, _candidate,
 )
-from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
+from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead, _OnPresent
 from ._expression import ArrayBinding, Expression
 from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Join, _Contribution, _WithIndex
 from fp.data._result import Result as _Outcome
@@ -138,6 +138,10 @@ struct _Counting[J: _Steps](_Runnable):
         return self.job._count[C](Count())
 
 
+def _as_optional[T: Movable & Deinitable](var x: T) -> Optional[T]:
+    return Optional(x^)
+
+
 # Retain the last stage's native result even when Mojo defers which
 # equivalent projection survives identity and filter_map simplification.
 @fieldwise_init
@@ -186,7 +190,14 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable, Item: Movable 
 
     # Membership can end before the final projection. The projection
     # retains the complete optional computation for single-position reads.
-    comptime _Read = _OptionalRead[Self.F].Source if _OptionalRead[Self.F].Present else _Guarded[Self.P, Self.F]
+    # Only native scalar inputs and outputs have a SIMD lane rule.
+    # Other items use the same optional filter and map as filter_map.
+    comptime _Lanes = _NativeScalar[Self.P.Arg] and _NativeScalar[Self.F.Out]
+    comptime _Read = (
+        _OptionalRead[Self.F].Source if _OptionalRead[Self.F].Present else
+        _Guarded[Self.P, Self.F] if Self._Lanes else
+        _After[_After[type_of(_stage[_as_optional[Self.P.Arg]]()), _OnPresent[Self.P, True]], _OnPresent[Self.F, False]]
+    )
     comptime _Items = _Map[Self.N, Self._Read]
 
     @staticmethod
@@ -194,8 +205,11 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable, Item: Movable 
         comptime assert _ValidGuard[Self.P, Self.F]
         comptime if _OptionalRead[Self.F].Present:
             return rebind_var[Self._Read](_OptionalRead[Self.F].read(projection))
-        else:
+        elif Self._Lanes:
             return rebind_var[Self._Read](_guarded(predicate^, projection^))
+        else:
+            var accept = _After(_stage[_as_optional[Self.P.Arg]](), _OnPresent[Self.P, True](predicate^))
+            return rebind_var[Self._Read](_After(accept^, _OnPresent[Self.F, False](projection^)))
 
     def then[J: ArrayJob](deinit self, var job: J) -> _Following[Self.N, Self.P, Self.F, J] where (
         not conforms_to(J, _NeedsSeeds)

@@ -244,11 +244,6 @@ comptime _FoldStorage[C: Fold] = downcast[_FormOf[C, _Vectors], _Columns]
 
 # Known branches and opaque pair-valued callbacks use the same form.
 # Only the tuple itself can name the elements of its native type pack.
-comptime _PairOf[A: Movable & Deinitable, B: Movable & Deinitable] = _Vectors.Pair[
-    _Vectors.Leaf[A], _Vectors.Leaf[B]
-]
-
-
 trait _PairResult:
     @staticmethod
     def _column_dtype[i: Int]() -> DType: ...
@@ -263,9 +258,10 @@ __extension Tuple(_PairResult):
 
 
 comptime _Field[T: AnyType, i: Int] = Scalar[downcast[T, _PairResult]._column_dtype[i]()]
-comptime _Storage[T: Movable & Deinitable] = (
-    _Vectors.Leaf[T] if _NativeScalar[T] or _Conditional[T] else _PairOf[_Field[T, 0], _Field[T, 1]]
+comptime _ValueForm[T: Movable & Deinitable, M: _ResultForm] = (
+    M.Leaf[T] if _NativeScalar[T] or _Conditional[T] else M.Pair[M.Leaf[_Field[T, 0]], M.Leaf[_Field[T, 1]]]
 )
+comptime _Storage[T: Movable & Deinitable] = downcast[_ValueForm[T, _Vectors], _Columns]
 
 
 # Physical columns are ambiguous (Int32, T can be a pair or an Optional).

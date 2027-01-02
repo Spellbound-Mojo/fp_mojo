@@ -4,12 +4,12 @@ from fp.arrays import Indexed
 from fp.arrays._execution import _Invocation, _Slot
 from fp.arrays._terminals import _Result
 from fp.arrays._expression import ArrayBinding, Expression
-from ._results import _Decode
+from ._results import _Decode, _Storage, _Field, _Tagged
 from fp.arrays.indexed import _Pairs
 from fp.iteration._views import _ZipView, _Pointwise, _Reindexed, _Stride
 from fp.arrays._plan import _source, _Input, _Node, _At, _at_positions
 from fp.callables._static import _ScalarFields
-from fp.iteration._properties import _ScalarDType
+from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._sources import _IndexedView
 from ._matrix import _Dims, _shape_of, _RowShape, _sequences, _Coordinates, _dimensions
 from layout import ImmTileTensor, TensorLayout, TileTensor, row_major
@@ -256,6 +256,29 @@ struct _FromColumns[T: Movable & Deinitable, slot: Int](_Node):
         else:
             right = rebind_var[Self.Right[*Bs]](b^)
         return Expression(Indexed(Self.View[type_of(a), type_of(right)](a^, right^)))
+
+
+# Feed completed vector columns back through the normal slot binder.
+# Include the boundary or key tensor in placement and layout checks.
+def _stored[
+    T: Movable & Deinitable, X: TensorLike, R: Movable & Deinitable,
+    K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
+](values: _Storage[T].Out, owner: X, use: K) raises -> R:
+    from numax.core.tensor import Dynamic
+    comptime if _NativeScalar[T]:
+        return _run[False](_Input[0](), use, rebind[Dynamic[_ScalarDType[T], 1]](values), owner)
+    elif _Decode[T].result:
+        comptime A = Dynamic[_ScalarDType[_Tagged[T].X], 1]
+        comptime B = Dynamic[_ScalarDType[_Tagged[T].Y], 1]
+        ref x = rebind[Tuple[Dynamic[.int32, 1], A, B]](values)
+        return _run[False](_FromColumns[T, 0](), use, x[0], x[1], x[2], owner)
+    else:
+        comptime F = _Decode[T].Fields
+        comptime A = Dynamic[_ScalarDType[_Field[F, 0]], 1]
+        comptime B = Dynamic[_ScalarDType[_Field[F, 1]], 1]
+        ref x = rebind[Tuple[A, B]](values)
+        return _run[False](_FromColumns[T, 0](), use, x[0], x[1], owner)
+
 
 # Recover logical extents through the ordinary view constructors. This
 # reads metadata only. A zip must check *both* shapes before any read,

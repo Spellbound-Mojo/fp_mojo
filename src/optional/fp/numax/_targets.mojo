@@ -146,8 +146,8 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
         self, ctx: _Context, view: V, layout: Layout,
     ) raises -> Self.Storage.Output[Layout]:
         comptime assert V.Element == Self.L.Arg == Self.R.Arg
-        comptime assert _NativeScalar[V.Element]
         comptime if _Evaluation[2, Self.expensive].Store:
+            comptime assert _NativeScalar[V.Element]
             var shared = rebind_var[Dynamic[_ScalarDType[V.Element], 1]](_dense[gpu](ctx, view))
             return self._outputs[gpu](ctx, _tile(shared), layout)
         else:
@@ -264,7 +264,6 @@ def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
     return _run[False](job._producer(), consume, *inputs)
 
 
-comptime _OptionalOutput[d: DType] = Tuple[Dynamic[.int32, 1], Dynamic[d, 1]]
 comptime _Found[T: Movable & Deinitable] = Tuple[Dynamic[.int32, 1], _Storage[T].Out]
 
 

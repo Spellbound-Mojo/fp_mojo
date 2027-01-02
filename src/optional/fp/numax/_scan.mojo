@@ -5,7 +5,7 @@ from fp.arrays.terminals import _scan_row
 from fp.callables._scan import _Carry
 from numax.core import TensorLike
 from std.builtin.device_passable import DevicePassable
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import rebind_var, downcast
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed
 from fp.arrays._plan import _Node
@@ -29,48 +29,76 @@ def _seeds[X: TensorLike, *Ss: TensorLike](x: X, rows: Int, *seeds: *Ss) raises:
             raise Error("scan requires one seed per sequence")
 
 
-def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
+comptime _ReadSeed[R: _Seeded] = (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable
+comptime _Start[R: _Seeded, O: Movable & Deinitable] = def[F: _ReadSeed[R]](F) raises -> O
+
+
+# Only Tuple can expose its element types. Borrow its fields here and
+# keep their actual origins through the common range traversal.
+trait _SeedColumns:
+    def _start[R: _Seeded, X: TensorLike, O: Movable & Deinitable, K: _Start[R, O]](
+        self, x: X, rows: Int, use: K,
+    ) raises -> O: ...
+
+
+__extension Tuple(_SeedColumns):
+    def _start[R: _Seeded, X: TensorLike, O: Movable & Deinitable, K: _Start[R, O]](
+        self, x: X, rows: Int, use: K,
+    ) raises -> O:
+        comptime assert Self.Ts.length == 2 or Self.Ts.length == 3, "expected two or three seed columns"
+        comptime A = downcast[Self.Ts[0], TensorLike]
+        comptime B = downcast[Self.Ts[1], TensorLike]
+        ref a = rebind[A](self[0])
+        ref b = rebind[B](self[1])
+        comptime D = _Decode[R.Carry]
+        comptime if Self.Ts.length == 2:
+            comptime assert D.Fields == Tuple[Scalar[A.dtype], Scalar[B.dtype]], "seed dtype must match the carry"
+            _seeds(x, rows, a, b)
+            var left = a.tile()
+            var right = b.tile()
+
+            def read_seed(i: Int) {var left, var right} -> R.Carry:
+                return D.read(left[i], right[i])
+
+            return use(read_seed)
+        else:
+            ref c = rebind[downcast[Self.Ts[2], TensorLike]](self[2])
+            _seeds(x, rows, a, b, c)
+            var flags = a.tile()
+            var values = b.tile()
+            var errors = c.tile()
+
+            def read_result(i: Int) {var flags, var values, var errors} -> R.Carry:
+                return D.read(flags[i], (values[i], errors[i]))
+
+            return use(read_result)
+
+
+def _seeded[
+    R: _Seeded, S: AnyType, X: TensorLike, O: Movable & Deinitable, K: _Start[R, O],
+](seeds: S, x: X, rows: Int, use: K) raises -> O:
+    comptime if conforms_to(S, TensorLike):
+        comptime A = downcast[S, TensorLike]
+        comptime assert R.Carry == Scalar[A.dtype], "seed dtype must match the carry"
+        ref a = rebind[A](seeds)
+        _seeds(x, rows, a)
+        var initial = a.tile()
+
+        def read_seed(i: Int) {var initial} -> R.Carry:
+            return rebind_var[R.Carry](initial[i])
+
+        return use(read_seed)
+    else:
+        return rebind[downcast[S, _SeedColumns]](seeds)._start[R](x, rows, use)
+
+
+def _scan[matrix: Bool, R: _Seeded, N: _Node, S: AnyType, *Xs: TensorLike](
     node: N, shape: _RowShape, seeds: S, *inputs: *Xs,
 ) raises -> _Outputs[R, Xs[0].rank]:
-    comptime assert R.Carry == Scalar[S.dtype], "seed dtype must match the carry"
-    _seeds(inputs[0], shape.rows, seeds)
-    var initial = seeds.tile()
+    def start[F: _ReadSeed[R]](initial: F) raises {imm} -> _Outputs[R, Xs[0].rank]:
+        return _scan_with[matrix, R](node, shape, initial, *inputs)
 
-    def read_seed(i: Int) {var initial} -> R.Carry:
-        return rebind_var[R.Carry](initial[i])
-
-    return _scan_with[matrix, R](node, shape, read_seed, *inputs)
-
-
-# Mojo allows one variadic pack. Keep the seed arity in these adapters
-# and the data inputs in the pack. Both use the ordinary column reader.
-def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, *Xs: TensorLike](
-    node: N, shape: _RowShape, seeds: Tuple[A, B], *inputs: *Xs,
-) raises -> _Outputs[R, Xs[0].rank]:
-    comptime D = _Decode[R.Carry]
-    comptime assert D.Fields == Tuple[Scalar[A.dtype], Scalar[B.dtype]], "seed dtype must match the carry"
-    _seeds(inputs[0], shape.rows, seeds[0], seeds[1])
-    var left = seeds[0].tile()
-    var right = seeds[1].tile()
-
-    def read_seed(i: Int) {var left, var right} -> R.Carry:
-        return D.read(left[i], right[i])
-
-    return _scan_with[matrix, R](node, shape, read_seed, *inputs)
-
-
-def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
-    node: N, shape: _RowShape, seeds: Tuple[A, B, C], *inputs: *Xs,
-) raises -> _Outputs[R, Xs[0].rank]:
-    _seeds(inputs[0], shape.rows, seeds[0], seeds[1], seeds[2])
-    var flags = seeds[0].tile()
-    var values = seeds[1].tile()
-    var errors = seeds[2].tile()
-
-    def read_seed(i: Int) {var flags, var values, var errors} -> R.Carry:
-        return _Decode[R.Carry].read(flags[i], (values[i], errors[i]))
-
-    return _scan_with[matrix, R](node, shape, read_seed, *inputs)
+    return _seeded[R](seeds, inputs[0], shape.rows, start)
 
 
 def _check_scan[gpu: Bool](n: Int) raises:
@@ -80,7 +108,7 @@ def _check_scan[gpu: Bool](n: Int) raises:
             raise Error("nonempty tensor scan on Metal requires -O3")
 
 
-def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable, *Xs: TensorLike](
+def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: _ReadSeed[R], *Xs: TensorLike](
     node: N, shape: _RowShape, read_seed: F, *inputs: *Xs,
 ) raises -> _Outputs[R, Xs[0].rank]:
     var dims = _dimensions(inputs[0])
@@ -110,7 +138,7 @@ def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & De
 # Only the position map knows where an emission belongs in the output.
 def _scan_ranges[
     gpu: Bool, R: _Seeded, rank: Int, V: _IndexedView & Copyable,
-    F: (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable,
+    F: _ReadSeed[R],
     I: (def(Int) -> Tuple[Int, Int]) & DevicePassable & ImplicitlyCopyable & RegisterPassable,
 ](
     ctx: _Context, view: V, rows: Int, order: _RowOrder, layout: _RowLayout[rank],
