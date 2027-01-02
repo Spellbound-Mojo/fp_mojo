@@ -40,7 +40,7 @@ struct Selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](_Gua
     comptime _Base = Self.V
     comptime _Test = Self.P
     comptime _Project = Self.F
-    comptime _With[Q: Unary & Copyable, G: Unary & Copyable] = Selection[Self.V, Q, G]
+    comptime _With[Q: Unary & Copyable, G: Unary & Copyable, Y: Movable & Deinitable] = Selection[Self.V, Q, G]
     var _positions: _Selection[Self.V, Self.R]
 
     def _parts(deinit self) -> Tuple[Self.V, Self.P, Self.F]:
@@ -53,7 +53,7 @@ struct Selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](_Gua
     @staticmethod
     def _build[Q: Unary & Copyable, G: Unary & Copyable](
         var parent: Self.V, var predicate: Q, var projection: G,
-    ) -> Self._With[Q, G]:
+    ) -> Self._With[Q, G, G.Out]:
         comptime assert _SelectionStages[Indexed[Self.V], Q, G], "select requires matching non-raising stages"
         comptime assert Self.V.Element == Scalar[_Guarded[Q, G].Input]
         return Selection[Self.V, Q, G](_select(parent^, _guarded(predicate^, projection^)))

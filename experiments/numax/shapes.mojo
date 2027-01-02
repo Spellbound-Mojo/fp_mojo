@@ -61,9 +61,11 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(short.to_host(), [Int64(0), 0, 0, 0, 0, 0])
     # A 2 by 2 view with one padding element per row.
     var view = TensorView(TileTensor(x.tile().unsafe_ptr(), Layout(Coord(2, 2), Coord(3, 1))), ctx)
+    assert_equal(job.run(view).to_host(), [Int64(2), 3, 5, 6])
+    assert_equal(pair.run(view, view).to_host(), [Int64(1), 1, 1, 1])
     rejected = False
     try:
-        _ = job.run(view)
+        indexed().run_into(view, Static[.int32, 2, 2](ctx))
     except e:
         rejected = "contiguous row-major" in String(e)
     assert_true(rejected)

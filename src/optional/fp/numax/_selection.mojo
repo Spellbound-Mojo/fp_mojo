@@ -2,7 +2,7 @@
 
 from fp.callables.protocols import Unary
 from fp.arrays._terminals import _indicator
-from fp.iteration._selection_views import _CanProve, _known_count
+from fp.iteration._selection_views import _known_count
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent, _Stride
 from numax.core import nonzero
@@ -65,7 +65,7 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool, resid
 
 
 @fieldwise_init
-struct _Matches[can_prove: Bool]:
+struct _Matches:
     var size: Int
     # A uniform decision needs no storage. Otherwise keep the packed
     # indices alive until the gather has completed on the same context.
@@ -80,14 +80,13 @@ struct _Matches[can_prove: Bool]:
 
 def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     ctx: _Context, view: V, predicate: P,
-) raises -> _Matches[_CanProve[V, P]]:
-    comptime Result = _Matches[_CanProve[V, P]]
+) raises -> _Matches:
     _check_size(len(view))
     var known = _known_count(view, predicate)
     if known and (known.value() == 0 or known.value() == len(view)):
-        return Result(known.value(), None)
+        return _Matches(known.value(), None)
     var mask = _mask[gpu](ctx, view, predicate)
-    return Result.from_mask[gpu](mask)
+    return _Matches.from_mask[gpu](mask)
 
 
 # The position buffer must outlive every use of the projected view.
@@ -95,20 +94,20 @@ def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
 # zero-length stride or the original source.
 def _selected[
     R: Movable & Deinitable, K: def[A: _IndexedView & Copyable](var A) raises -> R,
-    V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //,
-](view: V, matches: _Matches[can_prove], projection: F, use: K) raises -> R:
+    V: _IndexedView & Copyable, F: Unary & Copyable, //,
+](view: V, matches: _Matches, projection: F, use: K) raises -> R:
     comptime assert V.Element == F.Arg and F.Error == Never
-    comptime if can_prove:
-        if not matches.positions:
-            var direct = _Reindexed(view.copy(), _Stride(0, matches.size, 1))
-            return use(_map_independent(direct^, projection.copy()))
+    # An empty input has a known count even for an opaque predicate.
+    if not matches.positions:
+        var direct = _Reindexed(view.copy(), _Stride(0, matches.size, 1))
+        return use(_map_independent(direct^, projection.copy()))
     # Only accepted positions can reach a possibly partial projection.
     var selected = _Reindexed(view.copy(), _tile(matches.positions.value()))
     return use(_map_independent(selected^, projection.copy()))
 
 
-def _gather[V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //, gpu: Bool](
-    ctx: _Context, view: V, matches: _Matches[can_prove], projection: F,
+def _gather[V: _IndexedView & Copyable, F: Unary & Copyable, //, gpu: Bool](
+    ctx: _Context, view: V, matches: _Matches, projection: F,
 ) raises -> _Storage[F.Out].Out:
     def collect[A: _IndexedView & Copyable](var selected: A) raises {imm ctx} -> _Storage[F.Out].Out:
         return _dense[gpu, _Storage[F.Out]](ctx, selected)
@@ -117,8 +116,8 @@ def _gather[V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //
 
 
 def _project[
-    V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, can_prove: Bool, //, gpu: Bool,
-](ctx: _Context, view: V, matches: _Matches[can_prove], projection: F, mut out: O) raises:
+    V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, //, gpu: Bool,
+](ctx: _Context, view: V, matches: _Matches, projection: F, mut out: O) raises:
     if not matches.size:
         return
 

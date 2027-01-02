@@ -7,18 +7,18 @@ from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._sources import _IndexedView
 from fp.callables.protocols import Unary
 from fp.iteration.consumers import Fold
-from numax.core import TensorLike
+from numax.core import TensorLike, is_row_major
 from numax.core.tensor import Dynamic
 from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer, _Resident
 from ._placement import _Context, _destination, _domain, _constant
-from ._matrix import _RowShape
+from ._matrix import _RowShape, _RowLayout, _dimensions
 from ._results import _Buffer, _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count, _gather
 from ._read import _each_read, _dense, _materialize
-from layout import TensorLayout
+from layout import TensorLayout, row_major
 from ._binding import _tile
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _map_independent
@@ -62,8 +62,13 @@ struct _Write[T: Movable & Deinitable](_Dense, Defaultable):
 
 
 comptime _Rendering[J: ArrayJob, *Xs: TensorLike] = downcast[J._Default[_Targets[J._Parent, *Xs]], _Dense]
+# A padded input cannot lend its layout to an allocation of size()
+# elements. Keep static dense layouts and compact every other output.
+comptime _OutputLayout[X: TensorLike] = X.LayoutType if is_row_major[X] else _RowLayout[X.rank]
+
+
 comptime _DenseOutput[J: ArrayJob, *Xs: TensorLike] = (
-    _Rendering[J, *Xs].Out if Xs[0].rank == 1 else _Rendering[J, *Xs].Storage.Output[Xs[0].LayoutType]
+    _Rendering[J, *Xs].Out if Xs[0].rank == 1 else _Rendering[J, *Xs].Storage.Output[_OutputLayout[Xs[0]]]
 )
 
 
@@ -78,19 +83,23 @@ def _render[J: ArrayJob, *Xs: TensorLike](job: J, *inputs: *Xs) raises -> _Dense
 
 def _shaped[N: _Node, A: _Dense, *Xs: TensorLike](
     node: N, action: A, *inputs: *Xs,
-) raises -> A.Storage.Output[Xs[0].LayoutType]:
+) raises -> A.Storage.Output[_OutputLayout[Xs[0]]]:
     comptime assert Xs[0].rank > 1
     ref x = inputs[0]
-    _domain[N._across[1]](x, *inputs)
-    var layout = x.tile().layout
-    comptime L = Xs[0].LayoutType
+    _domain[N._across[1], gather=True](x, *inputs)
+    comptime L = _OutputLayout[Xs[0]]
+    var layout: L
+    comptime if is_row_major[Xs[0]]:
+        layout = rebind_var[L](x.tile().layout)
+    else:
+        layout = rebind_var[L](row_major(_dimensions(x)))
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
     ) raises {imm layout, imm action} -> A.Storage.Output[L]:
         return action.render[gpu, V, L](ctx, view, layout)
 
-    return _run[True](node, consume, *inputs)
+    return _run[True, gather=True](node, consume, *inputs)
 
 
 @fieldwise_init

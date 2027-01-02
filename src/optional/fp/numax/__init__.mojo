@@ -31,9 +31,9 @@ from fp.arrays._terminals import _require_slots, _Conditional, _Payload
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
-from ._ordered import _Ordered, _FoldEach, _Winner, _require_fold
+from ._ordered import _Winner, _require_fold
 from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
-from ._shapes import _Reshape, _AxisSlice
+from ._shapes import _shape_plan, _Shape, _Original, _AlongFold, _AlongOrder, _AlongStatistic
 from ._segments import _Segments, _Packed, _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
@@ -304,9 +304,10 @@ __extension Plan:
         """Repeat the retained coordinates along the indicated axis.
 
         Use `indexed[1]().broadcast(axis=1)` for one value per row,
-        or axis zero for one value per column. The vector must have
-        the length of the retained axis, even for an empty matrix.
-        At higher rank the operand can also have the exact retained shape.
+        or axis zero for one value per column. A flat vector has one
+        element or one per retained position. Shaped operands may omit
+        the repeated axis or set its extent to one. Other dimensions
+        must match or have extent one.
         """
         return _Across(self^, axis)
 
@@ -337,9 +338,9 @@ __extension Plan(_Branch):
 
         For example, `indexed().map[widen]().run(x)` uses the scalar type
         returned by `widen`. A map returning a native pair produces
-        two separate tensors. Vectors accept positive strides. Higher ranks
-        require contiguous row-major inputs of equal shape and a plan
-        composed only of inputs, maps and positional zips.
+        two separate tensors. Inputs accept positive strides. Padded
+        matrices may need a resident gather. Ordinary multidimensional
+        zips require matching shapes.
         """
         return _render(self, *others)
 
@@ -774,12 +775,16 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
     ]:
         """Complete a vector or axis reduction on the input context."""
         comptime Out = _Answer[Self.paired, Self.along, _Inputs[*Xs].Result[Self.N]]
-        var shape: _RowShape
         comptime if Self.along:
             comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
-            shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-            comptime if Self.op == "count":
-                _check_size(shape.columns)
+            comptime if Plan[Self.N] != _First or not is_row_major[Xs[0]]:
+                var source = _Original(self.plan._producer().copy())
+                var job = _AlongStatistic[type_of(source), Self.op, Self.paired](source^, self.axis, self.ddof)
+                return rebind_var[Out](job.run(*inputs))
+
+        var shape: _RowShape
+        comptime if Self.along:
+            shape = _matrix[False](self.axis, *inputs)
         else:
             comptime for i in range(Xs.length):
                 _vector(inputs[i])
@@ -789,25 +794,17 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
                 shape = _RowShape(1, _apply[False](self.plan._producer(), _Length(), *inputs))
             else:
                 shape = _RowShape(1, inputs[0].size())
-        var host = _on_host(*inputs)
-        comptime reduction = "sum" if Self.op == "count" else Self.op
 
         def launch[gpu: Bool]() raises {imm} -> Out:
-            _check_statistic[reduction, gpu, Self.paired](shape, self.ddof)
-
-            def finish[X: TensorLike](x: X) raises {imm} -> Out:
-                return rebind_var[Out](_statistic[reduction, Self.along, gpu, Self.paired](x, self.axis, shape, self.ddof))
-
+            _check_statistic[Self.op, gpu, Self.paired](shape, self.ddof)
             comptime if Plan[Self.N] == _First:
-                return finish(inputs[0])
+                return rebind_var[Out](_statistic[Self.op, Self.along, gpu, Self.paired](inputs[0], self.axis, shape, self.ddof))
             else:
-                # The statistics API takes a tensor. Retain the completed
-                # projection on the input context through its last use.
-                comptime Values = _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]
+                comptime Values = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
                 var x = rebind_var[Values](self.plan.run(*inputs))
-                return finish(x)
+                return rebind_var[Out](_statistic[Self.op, False, gpu, Self.paired](x, self.axis, shape, self.ddof))
 
-        return _execute(host, launch)
+        return _execute(_on_host(*inputs), launch)
 
     def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1] where (
         not Self.along
@@ -835,7 +832,7 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
 
 __extension Plan:
     def sum(deinit self, axis: Int) -> _Statistic[Self.N, "sum", True]:
-        """Sum a contiguous tensor along one axis.
+        """Sum a tensor along one axis.
 
         Use `indexed().sum(axis=1).run(x)` to return one value per row.
         The result is a completed vector on the input context. NuMax can
@@ -846,16 +843,9 @@ __extension Plan:
         return _Statistic[Self.N, "sum", True](self^, axis)
 
 
-@fieldwise_init
-struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
-    var node: Self.N
-    var axis: Int
-
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make, Self.parallel].Out:
-        """Return one completed vector per scalar result of the row consumer."""
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-        var action = _FoldEach[Self.C, Self.make, Self.parallel](shape)
-        return _apply[True](self.node, action, *inputs)
+comptime _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType] = _AlongFold[
+    _Original[N], C, make, parallel
+]
 
 
 # The first match stops the consumer. The last keeps replacing it.
@@ -923,7 +913,7 @@ __extension _Query:
         `packed.fold[total]()`. The packed vector and exclusive ends
         remain on the input context. Sizing the vector needs a count.
         """
-        return _Packed(self^, axis)
+        return _Packed(self^._resolved(), axis)
 
     def first(deinit self, axis: Int) -> _AxisEdge[Self._Items, False, True]:
         """Find the first match per slice with `query.first(axis=1).run(x)`."""
@@ -934,17 +924,9 @@ __extension _Query:
         return _AxisEdge[Self._Items, True, True](self^._items(), axis)
 
 
-@fieldwise_init
-struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True]:
-    var node: Self.N
-    var axis: Int
-    comptime Action[T: Movable & Deinitable, rank: Int] = _Ordered[T, Self.P, Self.prefixes, Self.reverse, Self.exclusive, rank]
-
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Element[Self.N], Xs[0].rank].Out:
-        """Return totals along the requested axis and any requested prefixes."""
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-        var action = Self.Action[_Inputs[*Xs].Element[Self.N], Xs[0].rank](shape, True, _dimensions(inputs[0]))
-        return _apply[True](self.node, action, *inputs)
+comptime _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True] = _AlongOrder[
+    _Original[N], P, reverse, exclusive, prefixes
+]
 
 
 @fieldwise_init
@@ -1053,15 +1035,15 @@ struct _Population[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op: Stati
 __extension _Query:
     def minimum(deinit self, axis: Int) -> _Population[Self.N, Self.P, Self.F, "min"]:
         """Use `query.minimum(axis=1).run(x)` for the least accepted float in each row."""
-        return _Population[Self.N, Self.P, Self.F, "min"](self^, axis, 0)
+        return _Population[Self.N, Self.P, Self.F, "min"](self^._resolved(), axis, 0)
 
     def maximum(deinit self, axis: Int) -> _Population[Self.N, Self.P, Self.F, "max"]:
         """Use `query.maximum(axis=0).run(x)` for the greatest accepted float per column."""
-        return _Population[Self.N, Self.P, Self.F, "max"](self^, axis, 0)
+        return _Population[Self.N, Self.P, Self.F, "max"](self^._resolved(), axis, 0)
 
     def mean(deinit self, axis: Int) -> _Population[Self.N, Self.P, Self.F, "mean"]:
         """Use `query.mean(axis=1).run(x)` for a mean over each nonempty selection."""
-        return _Population[Self.N, Self.P, Self.F, "mean"](self^, axis, 0)
+        return _Population[Self.N, Self.P, Self.F, "mean"](self^._resolved(), axis, 0)
 
     def mean_variance(deinit self, axis: Int, ddof: Int = 0) -> _Population[Self.N, Self.P, Self.F, "mean", True]:
         """Use `query.mean_variance(axis=0, ddof=1).run(x)` for sample variances.
@@ -1069,27 +1051,27 @@ __extension _Query:
         Every slice needs more than `ddof` accepted values. The job reads
         one validity flag and uses MAX's Welford state. Metal requires `-O3`.
         """
-        return _Population[Self.N, Self.P, Self.F, "mean", True](self^, axis, ddof)
+        return _Population[Self.N, Self.P, Self.F, "mean", True](self^._resolved(), axis, ddof)
 
     def sum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "sum"] where Self._Sum.dtype.is_floating_point():
         """Sum accepted floating values, returning zero when none match."""
-        return _SelectedStatistic[Self.N, Self.P, Self.F, "sum"](self^)
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "sum"](self^._resolved())
 
     def product(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "prod"]:
         """Multiply accepted floating values, returning one when none match."""
-        return _SelectedStatistic[Self.N, Self.P, Self.F, "prod"](self^)
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "prod"](self^._resolved())
 
     def mean(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "mean"]:
         """Average accepted floating values. An empty selection raises."""
-        return _SelectedStatistic[Self.N, Self.P, Self.F, "mean"](self^)
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "mean"](self^._resolved())
 
     def minimum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "min"]:
         """Return the least accepted floating value. An empty selection raises."""
-        return _SelectedStatistic[Self.N, Self.P, Self.F, "min"](self^)
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "min"](self^._resolved())
 
     def maximum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "max"]:
         """Return the greatest accepted floating value. An empty selection raises."""
-        return _SelectedStatistic[Self.N, Self.P, Self.F, "max"](self^)
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "max"](self^._resolved())
 
     def combine_all[M: ParallelMonoid](deinit self, axis: Int) -> _MatrixOrdered[
         Self._Terms[M], M, False, False, False
@@ -1204,12 +1186,12 @@ __extension Plan:
         With `indexed().combine_all[First](axis=0).run(x)`, the monoid
         sees each column from top to bottom. Empty slices give its identity.
         """
-        return _MatrixOrdered[Self.N, M, False, False, False](self^._take(), axis)
+        return _MatrixOrdered[Self.N, M, False, False, False](_Original(self^._take()), axis)
 
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, *, axis: Int = 1,
     ) -> _MatrixFold[Self.N, C, make_consumer, parallel]:
-        """Fold each row (axis 1) or column (axis 0) of a contiguous matrix.
+        """Fold each row (axis 1) or column (axis 0) of a matrix.
 
         Use `indexed().fold_rows[total]().run(x)` with a pure, non-raising
         factory returning a fresh consumer. Each row stops independently
@@ -1218,7 +1200,7 @@ __extension Plan:
         must be pure and repeatable. Metal requires `-O3`.
         """
         _FoldRows[C, make_consumer, parallel]._check()
-        return _MatrixFold[Self.N, C, make_consumer, parallel](self^._take(), axis)
+        return _MatrixFold[Self.N, C, make_consumer, parallel](_Original(self^._take()), axis)
 
     def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self, *, axis: Int = 1,
@@ -1229,7 +1211,7 @@ __extension Plan:
         Each total belongs to one slice. Values keep the matrix shape even
         with `reverse=True` or `exclusive=True`.
         """
-        return _MatrixOrdered[Self.N, P, reverse, exclusive](self^._take(), axis)
+        return _MatrixOrdered[Self.N, P, reverse, exclusive](_Original(self^._take()), axis)
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
@@ -1354,7 +1336,7 @@ __extension _Following(_TensorTerminal):
         return self._follow[True, downcast[A, _Resident].Stored](*inputs)
 
     def _follow[resident: Bool, Out: Movable & Deinitable, *Xs: TensorLike](self, *inputs: *Xs) raises -> Out:
-        type_of(self.query)._check_membership()
+        type_of(self.query)._check_scalar()
         comptime Target = Self._Target[_Targets[_Input[0], *Xs]]
         var action = self.job._natural[Target]()
         comptime A = downcast[type_of(action), _Action]
@@ -1608,20 +1590,22 @@ __extension _Query:
     # A completed continuation replaces one physical slot. Keep the
     # single-column contract here, separate from the general gather.
     def _vector_result[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_ScalarDType[Self.F.Out], 1]:
-        Self._check_membership()
+        Self._check_scalar()
         return rebind_var[Dynamic[_ScalarDType[Self.F.Out], 1]](self.run(*inputs))
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises -> Int:
         """Write matches in order and return their count. Reserve one slot per input position."""
         return _into(self, output, *inputs)
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Storage[Self.F.Out].Out:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Storage[Self.Item].Out:
         """Project matching positions in order into completed tensor columns.
 
         For `indexed().filter[positive]().map[ratio]().run(x)`, only
-        positive entries reach `ratio`. The result stays on the input context.
+        positive entries reach `ratio`. Pairs, Optionals and Results use
+        the same output columns as a dense map. The inputs stay resident.
         """
-        return _natural(self, *inputs)
+        comptime assert Self.Item == Self.F.Out
+        return rebind_var[_Storage[Self.Item].Out](_natural(self, *inputs))
 
 
 __extension _Counting:
@@ -1675,45 +1659,43 @@ __extension Plan:
         """
         return _Expansion[Self.N, A, Y, size, emit](self^._take())
 
-    def flatten(deinit self) -> _Reshape[Self.N, False]:
+    def flatten(deinit self) -> _Shape[Self.N, flat=True]:
         """Return the scalar results in row-major order as one completed vector.
 
         Use `indexed().map[f]().flatten().run(x)` for a dense tensor.
         Positive-stride views can require a resident gather.
         """
-        return _Reshape[Self.N, False](self^._take(), List[Int]())
+        return _shape_plan(self^._take()).flatten()
 
-    def transpose(deinit self) -> _Reshape[Self.N, True, matrix_only=True]:
+    def transpose(deinit self) -> _Shape[Self.N, multi=True, matrix_only=True]:
         """Transpose a matrix, preserving original input coordinates.
 
         Use `indexed().transpose().run(x)` to obtain an owned matrix.
         """
-        return _Reshape[Self.N, True, matrix_only=True](self^._take(), [1, 0])
+        return _shape_plan(self^._take()).transpose()
 
-    def reverse(deinit self, axis: Int) -> _Reshape[Self.N, True, reverse=True]:
+    def reverse(deinit self, axis: Int) -> _Shape[Self.N]:
         """Reverse one axis with `indexed().reverse(axis=0).run(x)`.
 
-        A prior indexed map sees its original position. The result is an
-        owned, completed tensor on the input context.
+        A prior indexed map sees its original position. Use
+        `indexed().reverse(axis=1).map[f]().sum(axis=0).run(x)` to
+        reduce a transformed matrix on its own context.
         """
-        return _Reshape[Self.N, True, reverse=True](self^._take(), [axis])
+        return _shape_plan(self^._take()).reverse(axis)
 
-    def permute(deinit self, *axes: Int) -> _Reshape[Self.N, True]:
+    def permute(deinit self, *axes: Int) -> _Shape[Self.N, multi=True]:
         """Reorder the axes of a tensor and complete on its context.
 
         For a tensor with shape (2, 3, 4), `indexed().permute(2, 0, 1).run(x)`
         has shape (4, 2, 3). Name each zero-based input axis exactly once.
         A mapped index still refers to its original input position.
         """
-        var order = List[Int](capacity=len(axes))
-        for axis in axes:
-            order.append(axis)
-        return _Reshape[Self.N, True](self^._take(), order^)
+        return _shape_plan(self^._take()).permute(*axes)
 
-    def slice(deinit self, start: Int, stop: Int, *, axis: Int) -> _AxisSlice[Self.N]:
+    def slice(deinit self, start: Int, stop: Int, *, axis: Int) -> _Shape[Self.N, multi=True]:
         """Select an interval of a multidimensional tensor along one axis.
 
         Use `indexed().slice(1, 3, axis=1).run(x)` for columns 1 and 2.
         Bounds are strict. The result keeps its rank and stays resident.
         """
-        return _AxisSlice(self^, start, stop, axis)
+        return _shape_plan(self^._take()).slice(start, stop, axis=axis)

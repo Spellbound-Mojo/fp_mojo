@@ -36,7 +36,13 @@ def advance_result(var c: Result[Int64, Int32], var x: Int32) -> Tuple[Result[In
     return (Ok(Int64(x)), x)
 
 
+def accepts(var x: Int32) -> Bool:
+    return x > 0
+
+
 def columns(ctx: DeviceContext.Unknown) raises:
+    from coordinate_jobs import shift
+
     var x = Static[.int32, 4]([-2, 0, 1, 3], ctx)
     var (a, b) = indexed().map[keep]().run(x)
     var read = indexed().columns[Optional[Int32]]().map[amount]()
@@ -51,16 +57,40 @@ def columns(ctx: DeviceContext.Unknown) raises:
     var (valid, positive) = indexed().filter(Above(Int32(0))).map[guarded]().run(x)
     assert_equal(positive.to_host(), [Int32(12), 4])
     assert_equal(valid.to_host(), [Int32(1), 1])
+    # The columns form one item. Only the independent operand may be shorter.
+    var zipped = indexed().zip_with[shift](pair^)
+    assert_equal(zipped.run(positive, a, b).to_host(), [Int32(13), 3])
     var (none, empty) = indexed().filter(Above(Int32(5))).map[keep]().run(x)
     assert_equal(read.run(none, empty).size(), 0)
+    var (missing, payload) = indexed().filter[accepts]().map[guarded]().run(empty)
+    assert_equal(missing.size() + payload.size(), 0)
+    var tail = indexed().filter[accepts]().then(indexed().take(1))
+    assert_equal(tail.run(empty).size(), 0)
+    if ctx.api() != "metal" or Int(optimization_level) >= 1:
+        assert_equal(indexed().filter[accepts]().map[route]().count().run(x), 2)
+    var out = Static[.int32, 4]([8, 8, 8, 8], ctx)
     var rejected = False
     try:
-        _ = read.run(a, positive)
+        read.run_into(out, a, positive)
     except e:
         rejected = "equal lengths" in String(e)
     assert_true(rejected)
+    assert_equal(out.to_host(), [Int32(8), 8, 8, 8])
+    read.run_into(out, a, b)
+    assert_equal(out.to_host(), [Int32(-2), 0, 42, 42])
+    from layout import TileTensor
+    from layout.layout import Layout
+    from std.utils.coord import Coord
+    from numax.core import TensorView
+    var stride = Layout(Coord(2), Coord(2))
+    var tags = TensorView(TileTensor(a.tile().unsafe_ptr(), stride), ctx)
+    var raw = TensorView(TileTensor(b.tile().unsafe_ptr(), stride), ctx)
+    assert_equal(read.run(tags, raw).to_host(), [Int32(-2), 42])
     var matrix = Static[.int32, 2, 2]([-2, 0, 1, 3], ctx)
     var (ma, mb) = indexed().map[keep]().run(matrix)
+    if ctx.api() != "metal" or Int(optimization_level) >= 1:
+        var sizes = indexed().filter[accepts]().map[route]().count(axis=0)
+        assert_equal(sizes.run(matrix).to_host(), [Int32(1), 1])
     assert_equal(read.run(ma, mb).to_host(), read.run(a, b).to_host())
     rejected = False
     try:
@@ -70,11 +100,17 @@ def columns(ctx: DeviceContext.Unknown) raises:
     assert_true(rejected)
     if ctx.api() == "metal" and Int(optimization_level) < 3:
         return
+    var matrix_seeds = (Static[.int32, 2]([1, 0], ctx), Static[.int32, 2]([4, 9], ctx))
+    var (totals, _) = indexed().scan[advance_opt](axis=1).run(matrix_seeds, matrix)
+    assert_equal(totals[1].to_host(), [Int32(2), 4])
     var (seeds, result) = indexed().scan[advance_opt](4).run((a^, b^), x)
     assert_equal(seeds[1].to_host(), [Int32(-4), 0, 1, 3])
     assert_equal(result.to_host(), [Int32(-4), 0, 1, 3])
     var (_, again) = indexed().scan[advance_opt](4).run(seeds, x)
     assert_equal(again.to_host(), [Int32(-6), 0, 2, 6])
+    var selected = indexed().filter[accepts]().then(indexed().scan[advance_opt](2))
+    var (_, partial) = selected.run(matrix_seeds, x)
+    assert_equal(partial.to_host(), [Int32(5), 3])
     var job = indexed().scan[advance_result](4)
     var (states, _) = job.run((ok^, p^, m^), x)
     assert_equal(states[0].to_host(), [Int32(0), 1, 1, 1])
@@ -96,7 +132,8 @@ def packed_rows(ctx: DeviceContext.Unknown) raises:
     var m = Static[.int32, 3, 3]([1, 0, 3, 0, 0, 0, 4, 5, 6], ctx)
     var job = indexed().filter(Above(Int32(0))).compact(axis=1)
     var a = job.run(m)
-    var mapped = a.map[adjust]()
+    # The temporary owner expires before either field of the map is read.
+    var mapped = job.run(m).map[adjust]()
     assert_equal(mapped.values().to_host(), [Int64(2), 4, 5, 6, 7])
     assert_equal(mapped.ends().to_host(), [Int32(2), 2, 5])
     if ctx.api() == "metal" and Int(optimization_level) < 3:
@@ -158,9 +195,76 @@ def packed_rows(ctx: DeviceContext.Unknown) raises:
         assert_true(rejected)
 
 
+def coordinates(ctx: DeviceContext.Unknown) raises:
+    from composed_jobs import label
+    from coordinate_jobs import adjust, total, shift
+    from ordered import Add
+    from layout import TileTensor
+    from layout.layout import Layout
+    from std.utils.coord import Coord
+    from numax.core import TensorView
+
+    var level = Int(optimization_level) if ctx.api() == "metal" else 3
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx)
+    var v = Static[.int32, 5]([1, 2, 3, 4, 5], ctx)
+    var middle = indexed().slice(1, 4).reverse(axis=0).map[adjust]()
+    assert_equal(middle.run(v).to_host(), [Int64(5), 4, 3])
+    var b = indexed().transpose().reverse(axis=1).slice(1, 3, axis=0)
+    assert_equal(b.run(x).to_host(), [Int32(5), 2, 6, 3])
+    if level >= 3:
+        assert_equal(b^.fold_rows[total]().run(x).to_host(), [Int32(7), 9])
+    if level >= 1:
+        var a = indexed().reverse(axis=1).map[adjust]().sum(axis=0).run(x)
+        assert_equal(a.to_host(), [Int64(11), 9, 7])
+    var c = indexed().transpose().map_with_index[label]().flatten().run(x)
+    assert_equal(c.to_host(), [Int32(1), 14, 22, 35, 43, 56])
+    var numbered = indexed().transpose().map_with_index[label]().transpose()
+    assert_equal(numbered.run(x).to_host(), [Int32(1), 22, 43, 14, 35, 56])
+    var (t, y) = indexed().transpose().prefix[Add]().run(x)
+    assert_equal(t.to_host(), [Int32(5), 7, 9])
+    assert_equal(y.to_host(), [Int32(1), 5, 2, 7, 3, 9])
+    var sums = indexed().slice(1, 3, axis=1).transpose().combine_all[Add](axis=1)
+    assert_equal(sums.run(x).to_host(), [Int32(7), 9])
+    var empty = indexed().transpose().slice(2, 2, axis=0).reverse(axis=1)
+    assert_equal(empty.run(x).dim_at(0), 0)
+    assert_equal(empty^.sum(axis=0).run(x).to_host(), [Int32(0), 0])
+    var rejected = False
+    try:
+        _ = indexed().transpose().slice(0, 3, axis=1).run(x)
+    except e:
+        rejected = "slice" in String(e)
+    assert_true(rejected)
+    var view = TensorView(TileTensor(x.tile().unsafe_ptr(), Layout(Coord(2, 2), Coord(3, 1))), ctx)
+    assert_equal(indexed().map[adjust]().run(view).to_host(), [Int64(2), 3, 5, 6])
+    assert_equal(indexed().reverse(axis=0).slice(1, 2, axis=1).run(view).to_host(), [Int32(5), 2])
+    if level >= 3:
+        assert_equal(indexed().fold_rows[total]().run(view).to_host(), [Int32(3), 9])
+    if level >= 1:
+        assert_equal(indexed().sum(axis=0).run(view).to_host(), [Int32(5), 7])
+    var sub = indexed().zip_with[shift](indexed[1]().broadcast(axis=1))
+    assert_equal(sub.run(x, Static[.int32, 1]([2], ctx)).to_host(), [Int32(-1), 0, 1, 2, 3, 4])
+    var offset = Static[.int32, 2, 1]([1, 4], ctx)
+    assert_equal(sub.run(x, offset).to_host(), [Int32(0), 1, 2, 0, 1, 2])
+    var cube = Static[.int32, 2, 2, 2]([1, 2, 3, 4, 5, 6, 7, 8], ctx)
+    var row = Static[.int32, 1, 2]([1, 2], ctx)
+    var expected: List[Int32] = [0, 0, 2, 2, 4, 4, 6, 6]
+    assert_equal(sub.run(cube, row).to_host(), expected)
+    var high = Static[.int32, 1, 1, 2]([1, 2], ctx)
+    assert_equal(sub.run(cube, high).to_host(), expected)
+    var inverse = indexed().permute(2, 0, 1).reverse(axis=0).reverse(axis=0).permute(1, 2, 0)
+    assert_equal(inverse.run(cube).to_host(), cube.to_host())
+    rejected = False
+    try:
+        _ = sub.run(x, row)
+    except e:
+        rejected = "retained" in String(e)
+    assert_true(rejected)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     columns(ctx)
     packed_rows(ctx)
+    coordinates(ctx)
 
 
 def main() raises:

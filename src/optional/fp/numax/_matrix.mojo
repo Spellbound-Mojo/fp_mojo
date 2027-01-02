@@ -39,11 +39,6 @@ struct _RowOrder(_IndexedView, _ScalarFields, TrivialRegisterPassable, Implicitl
         var outer, trailing = divmod(sequence, max(1, Int(self.inner)))
         return (outer * Int(self.width) + offset) * Int(self.inner) + trailing
 
-    @inline(.always)
-    def retained(self, i: Int) -> Int:
-        var block, trailing = divmod(i, max(1, Int(self.inner)))
-        return (block // max(1, Int(self.width))) * Int(self.inner) + trailing
-
 
 struct _RowShape(ImplicitlyCopyable):
     var rows: Int
@@ -72,10 +67,9 @@ struct _RowShape(ImplicitlyCopyable):
         return width
 
 
-def _sequences(axis: Int, tile: TileTensor) raises -> _RowShape:
+def _shape_of[rank: Int](axis: Int, dims: _Dims[rank]) raises -> _RowShape:
     # Count the dimensions on either side separately. Dividing the
     # element count by the extent would lose the number of empty rows.
-    comptime rank = type_of(tile).LayoutType.rank
     comptime assert rank >= 2, "expected a matrix or higher-rank tensor"
     if axis < 0 or axis >= rank:
         comptime if rank == 2:
@@ -86,7 +80,7 @@ def _sequences(axis: Int, tile: TileTensor) raises -> _RowShape:
     var width = 0
     var inner = 1
     comptime for i in range(rank):
-        var n = Int(tile.dim[i]())
+        var n = Int(dims[i].value())
         if i == axis:
             width = n
         else:
@@ -96,6 +90,14 @@ def _sequences(axis: Int, tile: TileTensor) raises -> _RowShape:
             if i > axis:
                 inner *= n
     return _RowShape(rows, width, inner)
+
+
+def _sequences(axis: Int, tile: TileTensor) raises -> _RowShape:
+    comptime rank = type_of(tile).LayoutType.rank
+    var dims = _Dims[rank]()
+    comptime for i in range(rank):
+        dims[i] = rebind_var[_Dims[rank].Ts[i]](Int64(tile.dim[i]()))
+    return _shape_of[rank](axis, dims)
 
 
 def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> _RowShape:
@@ -123,29 +125,36 @@ def _row_layout[rank: Int](dims: _Dims[rank], n: Int) -> _RowLayout[rank]:
         return row_major(dims)
 
 
-@fieldwise_init
-struct _Coordinates(_IndexedView, _ScalarFields):
-    # The matrix is contiguous. Only the coordinate left after reducing
-    # the specified axis indexes the right vector.
+# Only the final dimensions, base and strides cross the device boundary.
+struct _Coordinates[rank: Int](_IndexedView, _ScalarFields):
     comptime Element = Int
-    var order: _RowOrder
+    var dims: _Dims[Self.rank]
+    var strides: _Dims[Self.rank]
+    var size: Int64
+    var base: Int64
+
+    def __init__(out self, axes: List[Tuple[Int64, Int64]], base: Int64, size: Int64):
+        self.base = base
+        self.size = size
+        self.dims = _Dims[Self.rank]()
+        self.strides = _Dims[Self.rank]()
+        comptime for i in range(Self.rank):
+            comptime T = _Dims[Self.rank].Ts[i]
+            self.dims[i] = rebind_var[T](axes[i][0])
+            self.strides[i] = rebind_var[T](axes[i][1])
 
     def __len__(self) -> Int:
-        return len(self.order)
+        return Int(self.size)
 
     @inline(.always)
-    def _read(self, index: Int) -> Int:
-        return self.order.retained(index)
-
-
-def _coordinates(axis: Int, tile: TileTensor, size: Int) raises -> _Coordinates:
-    var shape = _sequences(axis, tile)
-    if size != shape.rows:
-        comptime if type_of(tile).LayoutType.rank == 2:
-            raise Error("broadcast vector must match the retained matrix axis")
-        else:
-            raise Error("broadcast vector must match the retained axes")
-    return _Coordinates(shape.order(shape.columns))
+    def _read(self, i: Int) -> Int:
+        var index = i
+        var offset = Int(self.base)
+        comptime for i in range(Self.rank - 1, -1, -1):
+            var (prefix, at) = divmod(index, Int(rebind_var[Int64](self.dims[i])))
+            offset += at * Int(rebind_var[Int64](self.strides[i]))
+            index = prefix
+        return offset
 
 
 # The guard owns access to a possibly partial projection. Neutral values

@@ -261,25 +261,26 @@ struct _NextRead[F: Unary & Copyable, G: Unary & Copyable, filtering: Bool]:
 trait _GuardChain(_Fluent):
     comptime _Test: Unary & Copyable
     comptime _Project: Unary & Copyable
+    comptime _Projected: Movable & Deinitable = Self._Project.Out
     comptime _Base: Movable & Deinitable
-    comptime _With[Q: Unary & Copyable, G: Unary & Copyable]: Movable & Deinitable
+    comptime _With[Q: Unary & Copyable, G: Unary & Copyable, Y: Movable & Deinitable]: Movable & Deinitable
 
     def _parts(deinit self) -> Tuple[Self._Base, Self._Test, Self._Project]: ...
 
     @staticmethod
     def _build[Q: Unary & Copyable, G: Unary & Copyable](
         var parent: Self._Base, var predicate: Q, var projection: G,
-    ) -> Self._With[Q, G]: ...
+    ) -> Self._With[Q, G, G.Out]: ...
 
     comptime _Join[G: Unary & Copyable] = _Append[Self._Test.Arg, Self._Project, G]
     comptime _Optional = _OptionalRead[Self._Project].Present
     comptime _Next[G: Unary & Copyable, filtering: Bool] = _NextRead[Self._Project, G, filtering]
     comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable = Self._With[
-        Self._Test, Self._Next[F, False].Project if Self._Optional else Self._Join[F].Result
+        Self._Test, Self._Next[F, False].Project if Self._Optional else Self._Join[F].Result, F.Out
     ]
     comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable = Self._With[
         Self._Next[P, True].Test if Self._Optional else _And[Self._Test, Self._Join[P].Result],
-        Self._Next[P, True].Project if Self._Optional else Self._Project,
+        Self._Next[P, True].Project if Self._Optional else Self._Project, Self._Projected,
     ]
 
     def map[G: Unary & Copyable](deinit self, var stage: G) -> Self._Mapped[G]:

@@ -239,7 +239,7 @@ struct _Packed[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out:
         """Pack matching values in slice order, as in `query.compact(axis=0).run(x)`."""
         from numax.stats.statistics import cumsum
-        type_of(self.query)._check_membership()
+        type_of(self.query)._check_scalar()
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         _check_size(shape.rows)
 
@@ -251,7 +251,7 @@ struct _Packed[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
                 return empty^
             var ordered = _Reindexed(view.copy(), shape.order(shape.columns))
             var mask = _mask[gpu](ctx, ordered, self.query.predicate)
-            var matches = _Matches[False].from_mask[gpu](mask)
+            var matches = _Matches.from_mask[gpu](mask)
             var values = _gather[gpu](ctx, ordered, matches, self.query.projection)
             var prefix = cumsum[axis=0, gpu=gpu](mask)
             var tails = _Stride(shape.columns - 1, shape.rows, shape.columns)

@@ -11,9 +11,9 @@ from fp.arrays._plan import _source, _Input, _Node, _At, _at_positions
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
-from ._matrix import _coordinates, _Coordinates, _dimensions
+from ._matrix import _sequences, _Coordinates, _dimensions
 from layout import ImmTileTensor, TensorLayout, TileTensor, row_major
-from numax.core import TensorLike
+from numax.core import TensorLike, is_row_major
 from numax.core.tensor import reshape_dyn
 from std.builtin.rebind import downcast, rebind_var
 from ._placement import _Context, _execute, _on_host, _layout, _contiguous
@@ -24,7 +24,7 @@ trait _AxisSource(_IndexedView):
 
     def _extent[i: Int](self) -> Int: ...
 
-    def _positions[R: _AxisSource](self, axis: Int, right: R) raises -> _Coordinates: ...
+    def _positions[R: _AxisSource](self, axis: Int, right: R) raises -> _Coordinates[Self.rank]: ...
 
 
 @fieldwise_init
@@ -48,17 +48,37 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_AxisSource, _ScalarFields
     def _extent[i: Int](self) -> Int:
         return Int(self.data.dim[i]())
 
-    def _positions[R: _AxisSource](self, axis: Int, right: R) raises -> _Coordinates:
-        var positions = _coordinates(axis, self.data, len(right))
-        # A flat vector specifies only length. A shaped operand must
-        # name every retained dimension, including zero extents.
-        comptime if R.rank != 1:
-            comptime assert R.rank == Self.rank - 1, "broadcast shape must match the retained axes"
+    def _positions[R: _AxisSource](self, axis: Int, right: R) raises -> _Coordinates[Self.rank]:
+        var shape = _sequences(axis, self.data)
+        # Repeating an extent is a zero logical stride. A flat vector
+        # still follows retained row-major order, including empty axes.
+        var extents = List[Int](capacity=Self.rank)
+        comptime if R.rank == 1:
+            if len(right) != shape.rows and len(right) != 1:
+                raise Error("broadcast vector must match the retained axes")
+            comptime for i in range(Self.rank):
+                extents.append(1 if i == axis or len(right) == 1 else self._extent[i]())
+        else:
+            comptime assert R.rank == Self.rank - 1 or R.rank == Self.rank, "broadcast shape must match the retained axes"
             comptime for i in range(R.rank):
-                var expected = self._extent[i]() if i < axis else self._extent[i + 1]()
-                if right._extent[i]() != expected:
-                    raise Error("broadcast shape must match the retained axes")
-        return positions^
+                comptime if R.rank < Self.rank:
+                    if i == axis:
+                        extents.append(1)
+                extents.append(right._extent[i]())
+            if len(extents) < Self.rank:
+                extents.append(1)
+
+        var axes = List[Tuple[Int64, Int64]](length=Self.rank, fill=(Int64(0), Int64(0)))
+        var stride = Int64(1)
+        comptime for i in range(Self.rank - 1, -1, -1):
+            var n = self._extent[i]()
+            var m = extents[i]
+            if m != 1 and (i == axis or m != n):
+                raise Error("broadcast shape must match the retained axes")
+            axes[i] = (Int64(n), Int64(0) if m == 1 else stride)
+            if len(right):
+                stride *= Int64(m)
+        return _Coordinates[Self.rank](axes, 0, self.size)
 
 
 def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, X.LayoutType, o]:
@@ -72,7 +92,7 @@ struct _Along[R: _Node](_Node):
     comptime Root = Self
     comptime _pointwise = True
     comptime _across[i: Int] = Self.R._slot == i
-    comptime Bound[*Bs: ArrayBinding & Copyable] = _At[Self.R.Bound[*Bs], _Coordinates]
+    comptime Bound[*Bs: ArrayBinding & Copyable] = _At[Self.R.Bound[*Bs], _Coordinates[downcast[Bs[0]._Source, _AxisSource].rank]]
     var operand: Self.R
     var axis: Int
 
@@ -138,7 +158,7 @@ struct _Inputs[*Xs: TensorLike]:
             return operation.invoke(node, action)
         else:
             ref x = args[i]
-            comptime if gather and Self.Xs[i].rank > 1:
+            comptime if gather and Self.Xs[i].rank > 1 and not is_row_major[Self.Xs[i]]:
                 if not _contiguous(x):
                     # NuMax owns the physical read. Restore logical axes on
                     # the compact storage and retain it through completion.

@@ -138,8 +138,10 @@ struct _Counting[J: _Steps](_Runnable):
         return self.job._count[C](Count())
 
 
+# Retain the last stage's native result even when Mojo defers which
+# equivalent projection survives identity and filter_map simplification.
 @fieldwise_init
-struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _GuardChain):
+struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable, Item: Movable & Deinitable = F.Out](_Steps, _GuardChain):
     var parent: Self.N
     var predicate: Self.P
     var projection: Self.F
@@ -154,13 +156,17 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     ) raises -> Self._Written:
         """Write matches in order and return the length of the initialized prefix."""
         var executor = Executor()
-        return executor.run_into(self, output, *inputs)
+        return executor.run_into(rebind[_Query[Self.N, Self.P, Self.F]](self), output, *inputs)
+
+    def _resolved(deinit self) -> _Query[Self.N, Self.P, Self.F]:
+        comptime assert Self.Item == Self.F.Out
+        return _Query(self.parent^, self.predicate^, self.projection^)
 
     def _producer(ref self) -> ref[self] Self.N:
         return self.parent
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
-        comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
+        Self._check_membership()
         return C.keep(self.predicate, self.projection, Compact())
 
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
@@ -172,6 +178,10 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     @staticmethod
     def _check_membership():
         comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
+
+    @staticmethod
+    def _check_scalar():
+        Self._check_membership()
         comptime assert _NativeScalar[Self.F.Out], "selection requires a scalar projection"
 
     # Membership can end before the final projection. The projection
@@ -197,7 +207,7 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         sequence. Other slots keep their input indices. Host inputs use a
         temporary list. Tensors normally store just the matching positions.
         """
-        return _Following(self^, job^)
+        return _Following(self^._resolved(), job^)
 
     def then[J: _Terminal](deinit self, var job: J) -> _Completed[Self.N, Self.P, Self.F, J]:
         """Run a terminal such as `indexed().last()` on the compacted matches.
@@ -205,13 +215,13 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         The completed list or tensor stays alive through the last read.
         Later input slots keep their original numbers.
         """
-        return _Completed(self^, job^)
+        return _Completed(self^._resolved(), job^)
 
     def then[M: _Node, R: _RowRequest & _Seeded](
         deinit self, var job: _Rows[M, R],
     ) -> _SelectedScan[Self.N, Self.P, Self.F, M, R]:
         """Scan only matches with `query.then(indexed().scan[step](1)).run(seeds, x)`."""
-        return _SelectedScan(self^, job^)
+        return _SelectedScan(self^._resolved(), job^)
 
     comptime _Found[Q: Unary & Copyable] = _Match[Self.N, Self._Filtered[Q]._Test, Self._Filtered[Q]._Project]
 
@@ -223,7 +233,7 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
 
     def find[Q: Unary & Copyable](deinit self, var predicate: Q) -> Self._Found[Q]:
         """Search the projected matches without compacting them first."""
-        return _Match(self^.filter(predicate^))
+        return _Match(self^.filter(predicate^)._resolved())
 
     def _items(deinit self) -> Plan[Self._Items]:
         return Plan(self.parent^).map(Self._read(self.predicate^, self.projection^))
@@ -290,8 +300,9 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
 
     comptime _Test = Self.P
     comptime _Project = Self.F
+    comptime _Projected = Self.Item
     comptime _Base = Self.N
-    comptime _With[Q: Unary & Copyable, G: Unary & Copyable] = _Query[Self.N, Q, G]
+    comptime _With[Q: Unary & Copyable, G: Unary & Copyable, Y: Movable & Deinitable] = _Query[Self.N, Q, G, Y]
 
     def _parts(deinit self) -> Tuple[Self.N, Self.P, Self.F]:
         return (self.parent^, self.predicate^, self.projection^)
@@ -299,7 +310,7 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     @staticmethod
     def _build[Q: Unary & Copyable, G: Unary & Copyable](
         var parent: Self.N, var predicate: Q, var projection: G,
-    ) -> Self._With[Q, G]:
+    ) -> Self._With[Q, G, G.Out]:
         return _Query(parent^, predicate^, projection^)
 
     def bind[*Bs: ArrayBinding & Copyable](
