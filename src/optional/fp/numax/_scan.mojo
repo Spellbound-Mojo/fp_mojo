@@ -12,7 +12,7 @@ from fp.arrays._plan import _Node
 from ._binding import _run
 from ._read import _each_read
 from ._matrix import _dimensions, _row_layout, _RowShape, _RowLayout, _RowOrder
-from ._results import _Buffer, _Storage, _allocate_pair, _vector_layout
+from ._results import _Decode, _Buffer, _Storage, _allocate_pair, _vector_layout
 from ._placement import _Context, _MetalBelow, _on_host, _vector
 
 
@@ -21,18 +21,19 @@ comptime _Outputs[R: _Seeded, rank: Int = 1] = Tuple[
 ]
 
 
-def _seed[X: TensorLike, S: TensorLike](x: X, seeds: S, shape: _RowShape) raises:
-    _ = _on_host(seeds, x)
-    _vector(seeds)
-    if seeds.size() != shape.rows:
-        raise Error("scan requires one seed per sequence")
+def _seeds[X: TensorLike, *Ss: TensorLike](x: X, rows: Int, *seeds: *Ss) raises:
+    _ = _on_host(x, *seeds)
+    comptime for i in range(Ss.length):
+        _vector(seeds[i])
+        if seeds[i].size() != rows:
+            raise Error("scan requires one seed per sequence")
 
 
 def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
     node: N, shape: _RowShape, seeds: S, *inputs: *Xs,
 ) raises -> _Outputs[R, Xs[0].rank]:
     comptime assert R.Carry == Scalar[S.dtype], "seed dtype must match the carry"
-    _seed(inputs[0], seeds, shape)
+    _seeds(inputs[0], shape.rows, seeds)
     var initial = seeds.tile()
 
     def read_seed(i: Int) {var initial} -> R.Carry:
@@ -41,17 +42,33 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
     return _scan_with[matrix, R](node, shape, read_seed, *inputs)
 
 
+# Mojo allows one variadic pack. Keep the seed arity in these adapters
+# and the data inputs in the pack. Both use the ordinary column reader.
 def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, *Xs: TensorLike](
     node: N, shape: _RowShape, seeds: Tuple[A, B], *inputs: *Xs,
 ) raises -> _Outputs[R, Xs[0].rank]:
-    comptime assert R.Carry == Tuple[Scalar[A.dtype], Scalar[B.dtype]], "seed dtype must match the carry"
-    _seed(inputs[0], seeds[0], shape)
-    _seed(inputs[0], seeds[1], shape)
+    comptime D = _Decode[R.Carry]
+    comptime assert D.Fields == Tuple[Scalar[A.dtype], Scalar[B.dtype]], "seed dtype must match the carry"
+    _seeds(inputs[0], shape.rows, seeds[0], seeds[1])
     var left = seeds[0].tile()
     var right = seeds[1].tile()
 
     def read_seed(i: Int) {var left, var right} -> R.Carry:
-        return rebind_var[R.Carry]((left[i], right[i]))
+        return D.read(left[i], right[i])
+
+    return _scan_with[matrix, R](node, shape, read_seed, *inputs)
+
+
+def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+    node: N, shape: _RowShape, seeds: Tuple[A, B, C], *inputs: *Xs,
+) raises -> _Outputs[R, Xs[0].rank]:
+    _seeds(inputs[0], shape.rows, seeds[0], seeds[1], seeds[2])
+    var flags = seeds[0].tile()
+    var values = seeds[1].tile()
+    var errors = seeds[2].tile()
+
+    def read_seed(i: Int) {var flags, var values, var errors} -> R.Carry:
+        return _Decode[R.Carry].read(flags[i], (values[i], errors[i]))
 
     return _scan_with[matrix, R](node, shape, read_seed, *inputs)
 

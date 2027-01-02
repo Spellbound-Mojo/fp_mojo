@@ -250,3 +250,18 @@ comptime _Field[T: AnyType, i: Int] = Scalar[downcast[T, _PairResult]._column_dt
 comptime _Storage[T: Movable & Deinitable] = (
     _Vectors.Leaf[T] if _NativeScalar[T] or _Conditional[T] else _PairOf[_Field[T, 0], _Field[T, 1]]
 )
+
+
+# Physical columns are ambiguous (Int32, T can be a pair or an Optional).
+# The requested native type selects the same decoder for slots and seeds.
+struct _Decode[T: Movable & Deinitable]:
+    comptime result = conforms_to(Self.T, _ResultType)
+    comptime Fields = _Tagged[Self.T].Fields.Value if _Conditional[Self.T] else _Storage[Self.T].Value
+
+    @staticmethod
+    def read[A: Movable & Deinitable, B: Movable & Deinitable](var a: A, var b: B) -> Self.T:
+        comptime assert Tuple[A, B] == Self.Fields, "column dtypes must match the logical value"
+        comptime if _Conditional[Self.T]:
+            return _Tagged[Self.T].unpack(rebind_var[_Tagged[Self.T].Fields.Value]((a^, b^)))
+        else:
+            return rebind_var[Self.T]((a^, b^))

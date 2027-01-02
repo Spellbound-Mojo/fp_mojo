@@ -139,7 +139,7 @@ struct _Packed[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
             var prefix = cumsum[axis=0, gpu=gpu](mask)
             var tails = _Stride(shape.columns - 1, shape.rows, shape.columns)
             var ends = _dense[gpu](ctx, _Reindexed(_tile(prefix), tails^))
-            return Self.Out(values^, rebind_var[Dynamic[.int32, 1]](ends^))
+            return Self.Out(rebind_var[Dynamic[Self.d, 1]](values^), rebind_var[Dynamic[.int32, 1]](ends^))
 
         return _run[True](self.query._producer(), pack, *inputs)
 

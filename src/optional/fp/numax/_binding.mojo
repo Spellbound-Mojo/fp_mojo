@@ -4,7 +4,10 @@ from fp.arrays import Indexed
 from fp.arrays._execution import _Invocation, _Slot
 from fp.arrays._terminals import _Result
 from fp.arrays._expression import ArrayBinding, Expression
-from fp.arrays._plan import _Node, _At, _at_positions
+from ._results import _Decode
+from fp.arrays.indexed import _Pairs
+from fp.iteration._views import _ZipView
+from fp.arrays._plan import _source, _Input, _Node, _At, _at_positions
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
@@ -198,3 +201,36 @@ def _run[
         return _execute(host, launch)
 
     return _Inputs[*Xs].apply[0, gather=gather](_Invoke(), node, _Use(consume), *inputs)
+
+
+# Match lengths before binding the ordinary zip. Truncation is correct
+# between independent operands but would corrupt a single logical value.
+@fieldwise_init
+struct _FromColumns[T: Movable & Deinitable, slot: Int](_Node):
+    comptime Root = Self
+    comptime _pointwise = True
+    comptime count = 3 if _Decode[Self.T].result else 2
+    comptime _positional[i: Int] = Self.slot <= i < Self.slot + Self.count
+    comptime Source[i: Int, *Bs: ArrayBinding & Copyable] = downcast[Bs[Self.slot + i]._Source, _IndexedView]
+    comptime Right[*Bs: ArrayBinding & Copyable] = (
+        _Pairs[Self.Source[1, *Bs], Self.Source[2, *Bs]] if _Decode[Self.T].result else Self.Source[1, *Bs]
+    )
+    comptime View[A: _IndexedView, B: _IndexedView] = _ZipView[
+        A, B, Self.T, _Decode[Self.T].read[A.Element, B.Element]
+    ]
+    comptime Bound[*Bs: ArrayBinding & Copyable] = Indexed[Self.View[Self.Source[0, *Bs], Self.Right[*Bs]]]
+
+    def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
+        comptime assert Bs.length >= Self.slot + Self.count, "missing tensor columns"
+        comptime for i in range(1, Self.count):
+            if len(args[Self.slot]) != len(args[Self.slot + i]):
+                raise Error("columns require equal lengths")
+        var a = _source(_Input[Self.slot]()._bind[*Bs](args))
+        var b = _source(_Input[Self.slot + 1]()._bind[*Bs](args))
+        var right: Self.Right[*Bs]
+        comptime if _Decode[Self.T].result:
+            var c = _source(_Input[Self.slot + 2]()._bind[*Bs](args))
+            right = rebind_var[Self.Right[*Bs]](_Pairs[type_of(b), type_of(c)](b^, c^))
+        else:
+            right = rebind_var[Self.Right[*Bs]](b^)
+        return Expression(Indexed(Self.View[type_of(a), type_of(right)](a^, right^)))

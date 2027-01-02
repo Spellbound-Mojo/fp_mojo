@@ -5,7 +5,6 @@ from fp.arrays._terminals import _indicator
 from fp.iteration._selection_views import _CanProve, _known_count
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent, _Stride
-from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic, empty_dyn
@@ -14,7 +13,7 @@ from std.builtin.rebind import rebind_var
 from ._binding import _tile
 from ._placement import _Context, _MetalBelow, _total, _total_into, _constant
 from ._read import _dense, _fill
-from ._results import _Cell
+from ._results import _Cell, _Storage
 
 
 def _check_size(n: Int) raises:
@@ -98,7 +97,6 @@ def _selected[
     R: Movable & Deinitable, K: def[A: _IndexedView & Copyable](var A) raises -> R,
     V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //,
 ](view: V, matches: _Matches[can_prove], projection: F, use: K) raises -> R:
-    comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
     comptime assert V.Element == F.Arg and F.Error == Never
     comptime if can_prove:
         if not matches.positions:
@@ -111,10 +109,11 @@ def _selected[
 
 def _gather[V: _IndexedView & Copyable, F: Unary & Copyable, can_prove: Bool, //, gpu: Bool](
     ctx: _Context, view: V, matches: _Matches[can_prove], projection: F,
-) raises -> Dynamic[_ScalarDType[F.Out], 1]:
-    var values = empty_dyn[_ScalarDType[F.Out], 1](matches.size, ctx=ctx)
-    _project[gpu](ctx, view, matches, projection, values)
-    return values^
+) raises -> _Storage[F.Out].Out:
+    def collect[A: _IndexedView & Copyable](var selected: A) raises {imm ctx} -> _Storage[F.Out].Out:
+        return _dense[gpu, _Storage[F.Out]](ctx, selected)
+
+    return _selected(view, matches, projection, collect)
 
 
 def _project[

@@ -100,7 +100,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
     def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored:
         return _count[gpu, True](ctx, view, self.predicate)
 
-    comptime Out = Dynamic[_ScalarDType[Self.F.Out], 1] if Self.compact else Int
+    comptime Out = _Storage[Self.F.Out].Out if Self.compact else Int
     var predicate: Self.P
     var projection: Self.F
 

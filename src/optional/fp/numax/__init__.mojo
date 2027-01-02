@@ -23,9 +23,9 @@ from std.sys import simd_width_of
 from ._matrix import _factor, _online, _variance, _correct
 from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
-from ._binding import _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
+from ._binding import _FromColumns, _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
-from ._results import _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
+from ._results import _Storage, _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
 from ._placement import _linear
 from fp.arrays._terminals import _require_slots, _Conditional, _Payload
 from fp.iteration._sources import _IndexedView
@@ -289,6 +289,17 @@ struct _Across[N: _Node]:
 
 
 __extension Plan:
+    def columns[T: Movable & Deinitable](deinit self) -> Plan[_FromColumns[T, Self.N._slot]]:
+        """Read adjacent inputs as one pair, Optional or Result.
+
+        Use `indexed().columns[Optional[Int32]]().map[f]().run(flags, xs)`.
+        For a Result pass success flags, values and errors in that order.
+        Columns must have equal shapes. An Int32 flag of zero selects the
+        absent or error branch. Use `indexed[1]()` to start at slot one.
+        """
+        comptime assert Self.N == _Input[Self.N._slot], "bind columns before transforming the input"
+        return Plan(_FromColumns[T, Self.N._slot]())
+
     def broadcast(deinit self, axis: Int) -> _Across[Self.N]:
         """Repeat the retained coordinates along the indicated axis.
 
@@ -939,7 +950,14 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
     def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B], *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
-        """Read a pair of seed vectors and return separate scalar columns for each result."""
+        """Seed each pair or Optional from columns with `job.run(seeds, x)`."""
+        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        return _scan[True, Self.R](self.node, shape, seeds, *inputs)
+
+    def run[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+        self, seeds: Tuple[A, B, C], *inputs: *Xs,
+    ) raises -> _Outputs[Self.R, Xs[0].rank]:
+        """Pass Result seeds as `job.run((ok, values, errors), x)`."""
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
@@ -962,7 +980,7 @@ struct _SelectedStatistic[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op
         False, resident, _ScalarDType[Self.F.Out]
     ]:
         comptime Out = _Answer[False, resident, _ScalarDType[Self.F.Out]]
-        var matches = self.query.run(*inputs)
+        var matches = self.query._vector_result(*inputs)
         comptime if Self.op == "sum":
             comptime assert _ScalarDType[Self.F.Out].is_floating_point()
             var total = indexed().map[_First._apply[...]]().sum()
@@ -1261,7 +1279,16 @@ __extension _Rows:
     ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
         conforms_to(Self.R, _Seeded)
     ):
-        """Read a pair of seed vectors and return separate scalar columns for each result."""
+        """Seed each pair or Optional from columns with `job.run(seeds, x)`."""
+        comptime R = downcast[Self.R, _Seeded]
+        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
+
+    def run[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+        self, seeds: Tuple[A, B, C], *inputs: *Xs,
+    ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
+        conforms_to(Self.R, _Seeded)
+    ):
+        """Pass Result seeds as `job.run((ok, values, errors), x)`."""
         comptime R = downcast[Self.R, _Seeded]
         return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
 
@@ -1372,7 +1399,7 @@ trait _KeepAnswer(_TensorTerminal):
 __extension _Completed(_TensorSequence):
     def run_resident[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> _Kept[Self, *_TensorPack[X, *Ys]]:
         """Retain the downstream answer with `query.then(indexed().last()).run_resident(x)`."""
-        var values = self.query.run(x, *others)
+        var values = self.query._vector_result(x, *others)
         comptime Out = _Kept[Self, *_TensorPack[X, *Ys]]
         comptime if conforms_to(Self.J, _KeepAnswer):
             return rebind_var[Out](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident(values, *others))
@@ -1384,7 +1411,7 @@ __extension _Completed(_TensorSequence):
         O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *_TensorPack[X, *Ys]]],
     ](self, x: X, *others: *Ys) raises -> O:
         """Complete the selection on the input context before invoking the terminal."""
-        var values = self.query.run(x, *others)
+        var values = self.query._vector_result(x, *others)
         comptime if conforms_to(Self.J, _TensorTerminal):
             return rebind[downcast[Self.J, _TensorTerminal]](self.job).run[O=O](values, *others)
         else:
@@ -1396,14 +1423,21 @@ __extension _SelectedScan:
         self, seeds: S, x: X, *others: *Ys,
     ) raises -> _Outputs[Self.R]:
         """Scan the compacted vector, retaining no positions for misses."""
-        var values = self.query.run(x, *others)
+        var values = self.query._vector_result(x, *others)
         return self.job.run(seeds, values, *others)
 
     def run[A: TensorLike, B: TensorLike, X: TensorLike, *Ys: TensorLike](
         self, seeds: Tuple[A, B], x: X, *others: *Ys,
     ) raises -> _Outputs[Self.R]:
         """Use `job.run((left, right), x)` for a scan with paired state on matches."""
-        var values = self.query.run(x, *others)
+        var values = self.query._vector_result(x, *others)
+        return self.job.run(seeds, values, *others)
+
+    def run[A: TensorLike, B: TensorLike, C: TensorLike, X: TensorLike, *Ys: TensorLike](
+        self, seeds: Tuple[A, B, C], x: X, *others: *Ys,
+    ) raises -> _Outputs[Self.R]:
+        """Pass Result seeds as `job.run((ok, values, errors), x)`."""
+        var values = self.query._vector_result(x, *others)
         return self.job.run(seeds, values, *others)
 
 
@@ -1559,12 +1593,18 @@ __extension _Summing:
 
 
 __extension _Query:
+    # A completed continuation replaces one physical slot. Keep the
+    # single-column contract here, separate from the general gather.
+    def _vector_result[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_ScalarDType[Self.F.Out], 1]:
+        Self._check_membership()
+        return rebind_var[Dynamic[_ScalarDType[Self.F.Out], 1]](self.run(*inputs))
+
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises -> Int:
         """Write matches in order and return their count. Reserve one slot per input position."""
         return _into(self, output, *inputs)
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_ScalarDType[Self.F.Out], 1]:
-        """Project matching positions in order into a completed tensor.
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Storage[Self.F.Out].Out:
+        """Project matching positions in order into completed tensor columns.
 
         For `indexed().filter[positive]().map[ratio]().run(x)`, only
         positive entries reach `ratio`. The result stays on the input context.
