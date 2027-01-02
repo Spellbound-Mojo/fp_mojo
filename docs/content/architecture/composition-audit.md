@@ -800,6 +800,26 @@ position is valid and the key is missing. The first hit or the end
 of the domain stops the search. An inverted test subtracts the count
 from the length. Admission and cost selection perform no reads.
 
+### One prefix step across storage layouts
+
+The ordered tensor kernel now uses the same `_prefix_step` as a host
+row and a packed segment. Each group runs `fori_loop` over its valid
+positions. A leaf reads the indexed producer and emits the requested
+inclusive or exclusive prefix. A parent reads scratch and always emits
+an **inclusive** prefix. It must include the current group in the
+offset supplied to the next group. A reduction without outputs uses
+only `_OrderedTerms.join`.
+
+For a reverse scan the input order of the join and the output position
+both matter. `experiments/numax/ordered.mojo` now checks shifted
+exclusive suffixes against a direct scalar sum, including widths 0,
+1, 31, 32, 33 and 1,027. Comparing host and tensor results alone could
+miss a mistake in the shared transition.
+
+The loop that submits levels and the propagation of group offsets
+remain on the native execution path. Each launch depends on the
+previous level. Only the first level needs the user expression.
+
 ### Positions and optional results
 
 `_WithIndex` binds the parent first. An indexed stride from zero to

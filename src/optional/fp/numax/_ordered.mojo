@@ -1,7 +1,8 @@
 """Ordered reductions, prefixes and independent folds over indexed rows."""
 
 from fp.arrays._terminals import _OrderedTerms, _LeastPosition, _known_total, _position, _FoldRows, _RowSink, _require_slots
-from fp.arrays.terminals import _require_reduction
+from fp.arrays.terminals import _prefix_step, _require_reduction
+from fp.control import fori_loop
 from fp._internal.levels import LevelLayout, _MaxPositions
 from fp.algebra.protocols import Monoid
 from fp.algebra._accumulation import _KeyedExtremum
@@ -107,22 +108,35 @@ def _levels[
             var offset = Int(source)
             var row, group = divmod(task, ngroups)
             var base = row * stride
-            var acc = Terms.empty()
             var start = group * _Group
-            for i in range(start, min(count, start + _Group)):
-                comptime if conforms_to(A, _IndexedView):
-                    var at = order._read(row * width + _position[reverse](i, width))
+            comptime leaf_input = conforms_to(A, _IndexedView)
+
+            @inline(.always)
+            def advance(var i: Int, var acc: T) {imm} -> T:
+                var at: Int
+                var item: T
+                comptime if leaf_input:
+                    at = order._read(row * width + _position[reverse](i, width))
                     ref inputs = rebind[downcast[A, _IndexedView]](src)
-                    var next = Terms.join(acc.copy(), rebind_var[T](inputs._read(at)))
-                    comptime if prefixes:
-                        dst.put(at, rebind_var[O.Value](acc.copy() if exclusive else next.copy()))
-                    acc = next^
+                    item = rebind_var[T](inputs._read(at))
                 else:
                     comptime assert A == NoneType
-                    var k = base + offset + i
-                    acc = Terms.join(acc^, rebind_var[T](work.get(k)))
-                    comptime if prefixes:
-                        work.put(k, rebind_var[W.Value](acc.copy()))
+                    at = base + offset + i
+                    item = rebind_var[T](work.get(at))
+
+                comptime if prefixes:
+                    # Only leaves emit user prefixes. Parents must include
+                    # their own group in the offset passed to the next one.
+                    var (total, emitted) = _prefix_step[P, T, reverse, leaf_input and exclusive](acc^, item^)
+                    comptime if leaf_input:
+                        dst.put(at, rebind_var[O.Value](emitted^))
+                    else:
+                        work.put(at, rebind_var[W.Value](emitted^))
+                    return total^
+                else:
+                    return Terms.join(acc^, item^)
+
+            var acc = fori_loop(start, min(count, start + _Group), advance, Terms.empty())
             if groups == 1:
                 sums.put(row, rebind_var[D.Value](acc^))
             else:

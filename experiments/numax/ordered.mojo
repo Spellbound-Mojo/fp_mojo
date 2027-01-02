@@ -67,6 +67,15 @@ def check(ctx: DeviceContext.Unknown) raises:
         var shifted = indexed().map(add(Int32(3))).prefix[Add, True, True](2)
         var (totals, suffixes) = shifted.run(x)
         var (reference, expected) = shifted.run(xs)
+        # Host and tensor jobs share the prefix step. Check it independently,
+        # especially at group boundaries and for the short final group.
+        for row in range(2):
+            var suffix = Int32(0)
+            for j in range(width):
+                var at = (row + 1) * width - j - 1
+                assert_equal(expected[at], suffix)
+                suffix += xs[at] + 3
+            assert_equal(reference[row], suffix)
         assert_equal(totals.to_host(), reference)
         assert_equal(suffixes.to_host(), expected)
         assert_equal(indexed().combine_all[Ordered]().run(x), Int32(2 if width else 0))
