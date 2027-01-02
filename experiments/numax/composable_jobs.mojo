@@ -1,13 +1,17 @@
 """Check interactions between logical tensor views, columns and consumers."""
 
 from fp.numax import indexed
+from layout import TileTensor
+from layout.layout import Layout
+from std.utils.coord import Coord
+from numax.core import TensorView
 from fp.arrays import Above, stage
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
 from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
-from coordinate_jobs import advance, shift, adjust, total
-from view_jobs import accepts, guarded, amount, add_fields
+from coordinate_jobs import advance, shift, adjust
+from view_jobs import accepts
 
 
 def ratio(var x: Int32) -> Int32:
@@ -79,6 +83,10 @@ def views(ctx: DeviceContext.Unknown) raises:
         assert_equal(ends.to_host(), [Int32(14), 8, 9])
         assert_equal(visits.dim_at(0), 3)
         assert_equal(visits.to_host(), [Int32(13), 9, 8, 8, 6, 7])
+        var padded = TensorView(TileTensor(x.tile().unsafe_ptr(), Layout(Coord(2, 2), Coord(3, 1))), ctx)
+        var initial = Static[.int32, 2]([1, 2], ctx)
+        var (sums, _) = indexed().transpose().scan[advance]().run(initial, padded)
+        assert_equal(sums.to_host(), [Int32(6), 2])
         var zero = empty_dyn[.int32, 2](0, 3, ctx=ctx)
         var (same, none) = indexed().transpose().scan[advance]().run(seeds, zero)
         assert_equal(same.to_host(), seeds.to_host())

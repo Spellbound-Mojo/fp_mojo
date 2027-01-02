@@ -21,22 +21,21 @@ Example:
 
 from std.sys import simd_width_of
 from ._matrix import _factor, _online, _variance, _correct
-from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowShape, _Answer
+from ._matrix import _Dims, _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _axis_shape, _extents, _FromColumns, _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
-from ._read import _fill
 from ._results import _ValueForm, _Storage, _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
-from ._placement import _linear
+from ._placement import _linear, _scalar_destination
 from fp.arrays._terminals import _require_slots, _Conditional, _Payload
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold, _StructuredFold, _ResultForm
 from fp.algebra._parallel import ParallelMonoid
-from ._ordered import _Winner, _require_fold
-from ._targets import _Found, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
+from ._ordered import _PrefixWriter, _Winner, _require_fold
+from ._targets import _Found, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _Length, _render, _Dense as _DenseWriter, _DenseOutput
 from ._shapes import _edit, _Change, _Shape, _AlongFold, _AlongOrder, _AlongStatistic
 from ._segments import _Segments, _Packed, _RunLengths, _Grouping, _Expansion
-from ._selection import _check_size, _matches, _selected
-from ._scan import _scan, _Outputs
+from ._selection import _matches, _selected
+from ._scan import _scan, _Outputs, _Allocate, _Supplied, _seeded, _ReadSeed, _uniform
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Whole, _Terminal, _Completed, _SelectedScan, _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Partition, _Cut, _MaybeTotal, _when_present, _Following
 from fp.arrays._terminals import _Indicator, _indicator, _Logical
@@ -44,7 +43,7 @@ from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
 from fp.arrays import Above, Plan, indexed
-from fp.arrays._plan import _Input, _Node, _Zip, _Map
+from fp.arrays._plan import ArrayJob, _Input, _Node, _Zip, _Map
 from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
@@ -276,28 +275,63 @@ def _check_output[N: _Node, O: TensorLike, *Xs: TensorLike](node: N, target: O, 
                 _layout[False](inputs[i])
 
 
-def _pair_capacity[N: _Node, A: TensorLike, B: TensorLike, *Xs: TensorLike](
-    node: N, a: A, b: B, *inputs: *Xs,
+comptime _OutputAction[J: ArrayJob, *Xs: TensorLike] = downcast[J._Default[_Targets[J._Parent, *Xs]], _Writer]
+
+
+def _validate[J: ArrayJob, O: TensorLike, *Xs: TensorLike](job: J, target: O, *inputs: *Xs) raises:
+    _check_output(job._producer(), target, *inputs)
+    comptime if _OutputAction[J, *Xs].exact:
+        _scalar_destination(target)
+
+
+def _write_to[J: ArrayJob, D: _Buffer, *Xs: TensorLike](
+    job: J, dst: D, capacity: Int, *inputs: *Xs,
 ) raises -> Int:
-    _check_output(node, a, *inputs)
-    _check_output(node, b, *inputs)
+    comptime A = _OutputAction[J, *Xs]
+    var action = rebind_var[A](job._natural[_Targets[J._Parent, *Xs]]())
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> Int:
+        comptime if _Conditional[A.Value]:
+            comptime Result = _Arms[A.Value, D]
+            return action.write[gpu, V, Result](ctx, view, capacity, Result(dst))
+        else:
+            return action.write[gpu, V, D](ctx, view, capacity, dst)
+
+    return _run[conforms_to(A, _DenseWriter)](job._producer(), consume, *inputs)
+
+
+# The arity belongs to the native signature. All writers consume the
+# same borrowed buffer after validation of the last sibling finishes.
+def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](job: J, mut out: O, *inputs: *Xs) raises -> Int:
+    _validate(job, out, *inputs)
+    return _write_to(job, _Cell(_linear(out)), out.size(), *inputs)
+
+
+def _pair_capacity[J: ArrayJob, A: TensorLike, B: TensorLike, *Xs: TensorLike](
+    job: J, a: A, b: B, *inputs: *Xs,
+) raises -> Int:
+    _validate(job, a, *inputs)
+    _validate(job, b, *inputs)
     _disjoint(a, b)
     return min(a.size(), b.size())
 
 
-def _write_plan[N: _Node, D: _Buffer, *Xs: TensorLike](
-    node: N, dst: D, capacity: Int, *inputs: *Xs,
-) raises:
-    def consume[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: _Context, view: V,
-    ) raises {imm}:
-        _require_slots(len(view), capacity)
-        comptime if _Conditional[V.Element]:
-            _fill[gpu](ctx, view, _Arms[V.Element, D](dst))
-        else:
-            _fill[gpu](ctx, view, dst)
+def _into[J: ArrayJob, A: TensorLike, B: TensorLike, *Xs: TensorLike](
+    job: J, mut out: Tuple[A, B], *inputs: *Xs,
+) raises -> Int:
+    var n = _pair_capacity(job, out[0], out[1], *inputs)
+    return _write_to(job, _Fields(_Cell(_linear(out[0])), _Cell(_linear(out[1]))), n, *inputs)
 
-    _run[True](node, consume, *inputs)
+
+def _into[J: ArrayJob, A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+    job: J, mut out: Tuple[A, B, C], *inputs: *Xs,
+) raises -> Int:
+    var n = _pair_capacity(job, out[1], out[2], *inputs)
+    _validate(job, out[0], *inputs)
+    _disjoint(out[0], out[1], out[2])
+    var arms = _Fields(_Cell(_linear(out[1])), _Cell(_linear(out[2])))
+    var dst = _Fields(_Cell(_linear(out[0])), arms)
+    return _write_to(job, dst, min(n, out[0].size()), *inputs)
 
 
 @fieldwise_init
@@ -373,8 +407,7 @@ __extension Plan(_Branch):
         before returning. A contiguous vector can have an unused suffix.
         Higher ranks require an exact shape match.
         """
-        _check_output(self._producer(), output, *inputs)
-        _write_plan(self._producer(), _Cell(_linear(output)), output.size(), *inputs)
+        _ = _into(self, output, *inputs)
 
     def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, mut output: Tuple[A, B], *inputs: *Xs,
@@ -386,9 +419,7 @@ __extension Plan(_Branch):
         Each column must match its scalar result. Both columns must have
         enough room and be disjoint from each other and all inputs.
         """
-        var n = _pair_capacity(self._producer(), output[0], output[1], *inputs)
-        var dst = _Fields(_Cell(_linear(output[0])), _Cell(_linear(output[1])))
-        _write_plan(self._producer(), dst, n, *inputs)
+        _ = _into(self, output, *inputs)
 
     def run_into[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
         self, mut output: Tuple[A, B, C], *inputs: *Xs,
@@ -398,12 +429,7 @@ __extension Plan(_Branch):
         Use `indexed().map[route]().run_into(columns, x)` with an Int32
         flag column. Only the indicated payload is meaningful.
         """
-        var n = _pair_capacity(self._producer(), output[1], output[2], *inputs)
-        _check_output(self._producer(), output[0], *inputs)
-        _disjoint(output[0], output[1], output[2])
-        var arms = _Fields(_Cell(_linear(output[1])), _Cell(_linear(output[2])))
-        var dst = _Fields(_Cell(_linear(output[0])), arms)
-        _write_plan(self._producer(), dst, min(n, output[0].size()), *inputs)
+        _ = _into(self, output, *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():
@@ -963,26 +989,33 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
     var node: Self.N
     var axis: Int
 
+    def run_into[A: TensorLike, B: TensorLike, S: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B], seeds: S, *inputs: *Xs,
+    ) raises:
+        """Use `job.run_into(outputs, seeds, x)` with a final-state vector and a matching emission tensor."""
+        var shape = _axis_shape(self.node, self.axis, *inputs)
+        _scan_into[True, Self.R](self.node, shape, output, seeds, *inputs)
+
     def run[S: TensorLike, *Xs: TensorLike](
         self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Scan each matrix row with its own seed and preserve emission coordinates."""
         var shape = _axis_shape(self.node, self.axis, *inputs)
-        return _scan[True, Self.R](self.node, shape, seeds, *inputs)
+        return _scan[True, Self.R](self.node, shape, seeds, _Allocate(), *inputs)
 
     def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B], *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Seed each pair or Optional from columns with `job.run(seeds, x)`."""
         var shape = _axis_shape(self.node, self.axis, *inputs)
-        return _scan[True, Self.R](self.node, shape, seeds, *inputs)
+        return _scan[True, Self.R](self.node, shape, seeds, _Allocate(), *inputs)
 
     def run[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B, C], *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Pass Result seeds as `job.run((ok, values, errors), x)`."""
         var shape = _axis_shape(self.node, self.axis, *inputs)
-        return _scan[True, Self.R](self.node, shape, seeds, *inputs)
+        return _scan[True, Self.R](self.node, shape, seeds, _Allocate(), *inputs)
 
 
 # Stable selection defines the population, including the denominator.
@@ -1255,6 +1288,46 @@ __extension Plan:
         return _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]](self^._take(), axis)
 
 
+# Totals and emissions have independent capacities. Both must be
+# disjoint from all inputs and from each other, including for scans.
+def _check_ranges[N: _Node, A: TensorLike, B: TensorLike, *Xs: TensorLike](
+    node: N, totals: A, values: B, *inputs: *Xs,
+) raises:
+    _vector(totals)
+    _ = _on_host(totals, *inputs)
+    _disjoint(totals, values, *inputs)
+    _check_output(node, values, *inputs)
+
+
+def _scan_into[
+    matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, S: TensorLike, *Xs: TensorLike,
+](node: N, shape: _RowShape, mut out: Tuple[A, B], seeds: S, *inputs: *Xs) raises:
+    _check_ranges(node, out[0], out[1], *inputs)
+    _disjoint(out[0], seeds)
+    _disjoint(out[1], seeds)
+    _require_slots(shape.rows, out[0].size())
+    var n = out[1].size()
+    var storage = _Supplied(_Cell(_linear(out[0])), _Cell(_linear(out[1])), n)
+    _ = _scan[matrix, R](node, shape, seeds, storage, *inputs)
+
+
+def _prefix_into[J: ArrayJob, A: TensorLike, B: TensorLike, *Xs: TensorLike](
+    job: J, mut output: Tuple[A, B], *inputs: *Xs,
+) raises:
+    _check_ranges(job._producer(), output[0], output[1], *inputs)
+    var action = job._natural[_Targets[J._Parent, *Xs]]()
+    comptime P = downcast[type_of(action), _PrefixWriter]
+
+    def fill[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm action, mut output}:
+        var rows = output[0].size()
+        var n = output[1].size()
+        var totals = _Cell(_linear(output[0]))
+        var dst = _Cell(_linear(output[1]))
+        rebind[P](action).write_both[gpu, V, type_of(totals), type_of(dst)](ctx, view, totals, dst, rows, n)
+
+    _run[False](job._producer(), fill, *inputs)
+
+
 __extension _Rows:
     def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Retained[Self, *Xs].Stored where (
         conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Resident)
@@ -1266,6 +1339,26 @@ __extension _Rows:
         conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Writer)
     ):
         """Write a reduction or row fold into a disjoint vector and complete."""
+        _ = _into(self, output, *inputs)
+
+    def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B], *inputs: *Xs,
+    ) raises where (
+        conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Writer)
+        or conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _PrefixWriter)
+    ):
+        """Use `job.run_into(columns, x)` for a pair of results or scalar totals and prefixes."""
+        comptime if conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _PrefixWriter):
+            _prefix_into(self, output, *inputs)
+        else:
+            _ = _into(self, output, *inputs)
+
+    def run_into[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B, C], *inputs: *Xs,
+    ) raises where (
+        conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Writer)
+    ):
+        """Use `job.run_into(columns, x)` with disjoint vectors. Write one result per row. A reduction requires one slot in each column."""
         _ = _into(self, output, *inputs)
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.R._Consumer[
@@ -1281,6 +1374,13 @@ __extension _Rows:
         """
         return rebind_var[Self.R._Consumer[_Targets[Self.N, *Xs]].Out](_natural(self, *inputs))
 
+    def run_into[A: TensorLike, B: TensorLike, S: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B], seeds: S, *inputs: *Xs,
+    ) raises where conforms_to(Self.R, _Seeded):
+        """Use `job.run_into(outputs, seeds, x)` to fill disjoint final-state and emission vectors."""
+        comptime R = downcast[Self.R, _Seeded]
+        _scan_into[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), output, seeds, *inputs)
+
     def run[S: TensorLike, *Xs: TensorLike](
         self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
@@ -1295,7 +1395,7 @@ __extension _Rows:
         Nonempty scans on Metal require `-O3`.
         """
         comptime R = downcast[Self.R, _Seeded]
-        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
+        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, _Allocate(), *inputs))
 
     def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B], *inputs: *Xs,
@@ -1304,7 +1404,7 @@ __extension _Rows:
     ):
         """Seed each pair or Optional from columns with `job.run(seeds, x)`."""
         comptime R = downcast[Self.R, _Seeded]
-        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
+        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, _Allocate(), *inputs))
 
     def run[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B, C], *inputs: *Xs,
@@ -1313,7 +1413,7 @@ __extension _Rows:
     ):
         """Pass Result seeds as `job.run((ok, values, errors), x)`."""
         comptime R = downcast[Self.R, _Seeded]
-        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
+        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, _Allocate(), *inputs))
 
 
 # An explicit result parameter keeps Mojo 1.3's variadic witness
@@ -1365,28 +1465,38 @@ __extension _Following(_TensorTerminal):
         return self._follow[True, downcast[A, _Resident].Stored](*inputs)
 
     def _follow[resident: Bool, Out: Movable & Deinitable, *Xs: TensorLike](self, *inputs: *Xs) raises -> Out:
-        type_of(self.query)._check_membership()
         comptime Target = Self._Target[_Targets[_Input[0], *Xs]]
         var action = self.job._natural[Target]()
         comptime A = downcast[type_of(action), _Action]
 
-        def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: _Context, view: V,
-        ) raises {imm} -> Out:
-            var matches = _matches[gpu](ctx, view, self.query.predicate)
+        def invoke[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm action} -> Out:
+            comptime if resident:
+                return rebind_var[Out](rebind[downcast[A, _Resident]](action).resident[gpu, V](ctx, view))
+            else:
+                return rebind_var[Out](rebind[A](action).run[gpu, V](ctx, view))
 
-            def follow[B: _IndexedView & Copyable](var selected: B) raises {imm} -> Out:
-                def finish[W: _IndexedView & Copyable](var bound: W) raises {imm} -> Out:
-                    comptime if resident:
-                        return rebind_var[Out](rebind[downcast[A, _Resident]](action).resident[gpu, W](ctx, bound))
-                    else:
-                        return rebind_var[Out](rebind[A](action).run[gpu, W](ctx, bound))
+        return _after_matches(self.query, self.job._producer(), invoke, *inputs)
 
-                return _resume(self.job._producer(), selected^, finish, *inputs)
 
-            return _selected(view, matches, self.query.projection, follow)
+def _after_matches[
+    N: _Node, P: Unary & Copyable, F: Unary & Copyable, M: _Node,
+    Out: Movable & Deinitable, K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> Out,
+    *Xs: TensorLike,
+](query: _Query[N, P, F], downstream: M, invoke: K, *inputs: *Xs) raises -> Out:
+    type_of(query)._check_membership()
 
-        return _run[False](self.query._producer(), consume, *inputs)
+    def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> Out:
+        var matches = _matches[gpu](ctx, view, query.predicate)
+
+        def follow[B: _IndexedView & Copyable](var selected: B) raises {imm} -> Out:
+            def finish[W: _IndexedView & Copyable](var bound: W) raises {imm} -> Out:
+                return invoke[gpu, W](ctx, bound)
+
+            return _resume(downstream, selected^, finish, *inputs)
+
+        return _selected(view, matches, query.projection, follow)
+
+    return _run[False](query._producer(), consume, *inputs)
 
 
 # Like host continuations, a nested terminal needs a distinct first
@@ -1397,7 +1507,7 @@ comptime _TensorPack[X: TensorLike, *Ys: TensorLike] = TypeList._Concat[
 
 
 trait _TensorSequence(_Terminal):
-    def run_resident[X: TensorLike, *Ys: TensorLike, O: Movable & Deinitable = _Kept[Self, *_TensorPack[X, *Ys]]](self, x: X, *others: *Ys) raises -> O: ...
+    def run_resident[X: TensorLike, *Ys: TensorLike, O: Movable & Deinitable](self, x: X, *others: *Ys) raises -> O: ...
 
     def run[
         X: TensorLike, *Ys: TensorLike,
@@ -1406,9 +1516,12 @@ trait _TensorSequence(_Terminal):
 
 
 # A completed selection may replace slot zero with a different dtype.
-# Derive the resident columns from the downstream answer after binding.
+# This recursive terminal has a scalar payload contract. Applying the
+# general storage tree to an abstract recursive answer makes even an
+# unrelated import of the precompiled package prohibitively expensive.
+# Concrete searches resolve their columns from the known item instead.
 comptime _AnswerColumns[T: Movable & Deinitable] = (
-    Dynamic[.int32, 1] if T == Bool else _Found[_Payload[T]]
+    Dynamic[.int32, 1] if T == Bool else Tuple[Dynamic[.int32, 1], Dynamic[_ScalarDType[_Payload[T]], 1]]
 )
 
 
@@ -1416,18 +1529,17 @@ comptime _Kept[J: _Terminal, *Xs: TensorLike] = _AnswerColumns[J._Answer[_Target
 
 
 trait _KeepAnswer(_TensorTerminal):
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O: ...
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable](self, *inputs: *Xs) raises -> O: ...
 
 
 __extension _Completed(_TensorSequence):
     def run_resident[X: TensorLike, *Ys: TensorLike, O: Movable & Deinitable = _Kept[Self, *_TensorPack[X, *Ys]]](self, x: X, *others: *Ys) raises -> O:
         """Retain the downstream answer with `query.then(indexed().last()).run_resident(x)`."""
         var values = self.query._vector_result(x, *others)
-        comptime Out = O
         comptime if conforms_to(Self.J, _KeepAnswer):
-            return rebind_var[Out](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident[O=O](values, *others))
+            return rebind_var[O](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident[O=O](values, *others))
         else:
-            return rebind_var[Out](rebind[downcast[Self.J, _TensorSequence]](self.job).run_resident[O=O](values, *others))
+            return rebind_var[O](rebind[downcast[Self.J, _TensorSequence]](self.job).run_resident[O=O](values, *others))
 
     def run[
         X: TensorLike, *Ys: TensorLike,
@@ -1442,30 +1554,38 @@ __extension _Completed(_TensorSequence):
 
 
 __extension _SelectedScan:
+    def _scan_matches[S: AnyType, *Xs: TensorLike](self, seeds: S, *inputs: *Xs) raises -> _Outputs[Self.R]:
+        var shape = _RowShape(self.job.request._rows())
+
+        def start[F: _ReadSeed[Self.R]](initial: F) raises {imm} -> _Outputs[Self.R]:
+            def scan[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> _Outputs[Self.R]:
+                return _uniform[gpu, Self.R, 1](ctx, view, shape, _Dims[1](), initial, _Allocate())
+
+            return _after_matches(self.query, self.job._producer(), scan, *inputs)
+
+        return _seeded[Self.R](seeds, inputs[0], shape.rows, start)
+
     def run[S: TensorLike, X: TensorLike, *Ys: TensorLike](
         self, seeds: S, x: X, *others: *Ys,
     ) raises -> _Outputs[Self.R]:
         """Scan the compacted vector, retaining no positions for misses."""
-        var values = self.query._vector_result(x, *others)
-        return self.job.run(seeds, values, *others)
+        return self._scan_matches(seeds, x, *others)
 
     def run[A: TensorLike, B: TensorLike, X: TensorLike, *Ys: TensorLike](
         self, seeds: Tuple[A, B], x: X, *others: *Ys,
     ) raises -> _Outputs[Self.R]:
         """Use `job.run((left, right), x)` for a scan with paired state on matches."""
-        var values = self.query._vector_result(x, *others)
-        return self.job.run(seeds, values, *others)
+        return self._scan_matches(seeds, x, *others)
 
     def run[A: TensorLike, B: TensorLike, C: TensorLike, X: TensorLike, *Ys: TensorLike](
         self, seeds: Tuple[A, B, C], x: X, *others: *Ys,
     ) raises -> _Outputs[Self.R]:
         """Pass Result seeds as `job.run((ok, values, errors), x)`."""
-        var values = self.query._vector_result(x, *others)
-        return self.job.run(seeds, values, *others)
+        return self._scan_matches(seeds, x, *others)
 
 
 __extension _MaybeTotal(_KeepAnswer):
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Found[Self.P.Algebra.Value]](self, *inputs: *Xs) raises -> O:
         """Keep presence and total separate with `plan.reduce_optional[M]().run_resident(x)`."""
         var present = _presence[False](self.total.parent, *inputs)
         var total = Plan(self.total.parent.copy()).combine_all[Self.P]().run_resident(*inputs)
@@ -1516,7 +1636,7 @@ __extension _Extreme(_KeepAnswer):
         else:
             return rebind_var[Int64](rebind_var[P.Value](best.run(*inputs))[0])
 
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Found[Self.F.Arg]](self, *inputs: *Xs) raises -> O:
         """Use `plan.min_by(key).run_resident(x)` to keep the first winner on the device."""
         var pos = self._best[True](*inputs)
         return rebind_var[O](_winner(self.parent, pos, *inputs))
@@ -1530,7 +1650,7 @@ __extension _Extreme(_KeepAnswer):
 
 
 __extension _Empty(_KeepAnswer):
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = Dynamic[.int32, 1]](self, *inputs: *Xs) raises -> O:
         """Keep the empty flag on the input context with `plan.is_empty().run_resident(x)`."""
         return rebind_var[O](_presence[True](self.length._producer(), *inputs))
 
@@ -1541,7 +1661,7 @@ __extension _Empty(_KeepAnswer):
 
 
 __extension _Endpoint(_KeepAnswer):
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Found[_Inputs[*Xs].Element[Self.N]]](self, *inputs: *Xs) raises -> O:
         """Use `var (present, value) = plan.first().run_resident(x)` for a resident endpoint."""
         def position(n: Int) {} -> Int64:
             return Int64(n - 1 if Self.last else 0)
@@ -1555,7 +1675,7 @@ __extension _Endpoint(_KeepAnswer):
 
 
 __extension _Match(_KeepAnswer):
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Found[Self.F.Out]](self, *inputs: *Xs) raises -> O:
         """Use `plan.find(predicate).run_resident(x)` to project only a winning position."""
         var pos = rebind_var[Dynamic[.int64, 1]](self._index().run_resident(*inputs))
         var pick = self._at(0)
@@ -1577,7 +1697,7 @@ __extension _Cut(_TensorTerminal):
 
 
 __extension _Truth(_KeepAnswer):
-    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = _Kept[Self, *Xs]](self, *inputs: *Xs) raises -> O:
+    def run_resident[*Xs: TensorLike, O: Movable & Deinitable = Dynamic[.int32, 1]](self, *inputs: *Xs) raises -> O:
         """Keep the Boolean answer as an Int32 flag with `query.run_resident(x)`."""
         return rebind_var[O](_resident(self.job, *inputs))
 
@@ -1589,6 +1709,12 @@ __extension _Truth(_KeepAnswer):
 
 
 __extension _Forked:
+    def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B], *inputs: *Xs,
+    ) raises:
+        """Write both branches with `indexed().fork(f, g).run_into(columns, x)`."""
+        _ = _into(self, output, *inputs)
+
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _DenseOutput[Self, *Xs]:
         """Return two completed tensors, each with its own scalar type.
 
@@ -1625,6 +1751,18 @@ __extension _Query:
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises -> Int:
         """Write matches in order and return their count. Reserve one slot per input position."""
+        return _into(self, output, *inputs)
+
+    def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B], *inputs: *Xs,
+    ) raises -> Int:
+        """Use `job.run_into(columns, x)` with disjoint vectors. Reserve one slot per input in each column. Return the number of matches."""
+        return _into(self, output, *inputs)
+
+    def run_into[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B, C], *inputs: *Xs,
+    ) raises -> Int:
+        """Use `job.run_into(columns, x)` with disjoint vectors. Reserve one slot per input in each column. Return the number of matches."""
         return _into(self, output, *inputs)
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Storage[Self.Item].Out:

@@ -4,8 +4,6 @@ from fp.algebra._parallel import ParallelMonoid
 from fp.arrays._plan import _Node, _source, _At
 from fp.arrays._jobs import Plan
 from fp.arrays.indexed import Indexed
-from fp.arrays._terminals import _FoldRows
-from fp.callables.protocols import Unary
 from fp.iteration._sources import _check_slice, _IndexedView
 from fp.iteration._views import _Reindexed
 from fp.iteration._properties import _ScalarDType
@@ -16,9 +14,9 @@ from std.builtin.rebind import rebind_var, downcast
 from fp.arrays._expression import ArrayBinding, Expression
 from layout import row_major
 from ._binding import _AxisSource, _Inputs, _visit, _extents
-from ._placement import _Context, _domain
+from ._placement import _Context
 from ._selection import _check_size
-from ._matrix import _Answer, _Coordinates, _Dims, _dimensions, _RowLayout, _shape_of, _check_statistic, _statistic
+from ._matrix import _Answer, _Coordinates, _Dims, _shape_of, _check_statistic, _statistic
 from ._results import _Storage, _FoldStorage
 from ._ordered import _FoldEach, _Ordered
 from ._read import _materialize

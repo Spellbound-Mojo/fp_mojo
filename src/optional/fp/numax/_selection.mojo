@@ -8,12 +8,11 @@ from fp.iteration._views import _Reindexed, _map_independent, _Stride
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic, empty_dyn
-from numax.core import TensorLike
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
 from ._placement import _Context, _MetalBelow, _total, _total_into, _constant
 from ._read import _dense, _fill
-from ._results import _Cell, _Storage
+from ._results import _Buffer, _Storage
 
 
 def _check_size(n: Int) raises:
@@ -116,12 +115,12 @@ def _gather[V: _IndexedView & Copyable, F: Unary & Copyable, //, gpu: Bool](
 
 
 def _project[
-    V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, //, gpu: Bool,
-](ctx: _Context, view: V, matches: _Matches, projection: F, mut out: O) raises:
+    V: _IndexedView & Copyable, F: Unary & Copyable, D: _Buffer, //, gpu: Bool,
+](ctx: _Context, view: V, matches: _Matches, projection: F, dst: D) raises:
     if not matches.size:
         return
 
-    def write[A: _IndexedView & Copyable](var selected: A) raises {imm ctx, mut out}:
-        _fill[gpu](ctx, selected, _Cell(out.tile()))
+    def write[A: _IndexedView & Copyable](var selected: A) raises {imm ctx, imm dst}:
+        _fill[gpu](ctx, selected, dst)
 
     _selected(view, matches, projection, write)

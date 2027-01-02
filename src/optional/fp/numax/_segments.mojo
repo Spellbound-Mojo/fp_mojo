@@ -16,7 +16,7 @@ from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var, downcast
 from ._binding import _Tile, _tile, _Inputs, _run, _visit, _stored
 from ._matrix import _shape_of, _Dims, _RowOrder
-from ._scan import _check_scan, _scan_ranges, _Outputs, _seeded, _ReadSeed
+from ._scan import _check_scan, _scan_ranges, _Outputs, _seeded, _ReadSeed, _Allocate
 from ._ordered import _fold_error
 from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
 from ._read import _dense
@@ -182,7 +182,7 @@ struct _Segments[T: Copyable & Deinitable](Movable):
 
             return _scan_ranges[gpu, R, 1](
                 self._ends.context(), values, self._ends.size(),
-                _RowOrder(1, n, 1), _vector_layout(Int(n)), initial, interval,
+                _RowOrder(1, n, 1), _vector_layout(Int(n)), initial, interval, _Allocate(),
             )
 
         return _stored[Self.T](self._values, self._ends, launch)

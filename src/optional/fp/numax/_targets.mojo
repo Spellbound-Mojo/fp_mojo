@@ -13,12 +13,12 @@ from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
 from fp.arrays._expression import ArrayBinding
 from ._binding import _Template, _run, _visit, _Inputs, _Action, _Writer, _Resident
-from ._placement import _Context, _destination, _domain, _constant
-from ._matrix import _RowShape, _Dims, _RowLayout, _dimensions
+from ._placement import _Context, _constant
+from ._matrix import _RowShape, _Dims, _RowLayout
 from ._results import _Column, _Buffer, _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count, _gather
-from ._read import _each_read, _dense, _materialize
+from ._read import _each_read, _dense, _fill
 from layout import TensorLayout, row_major
 from ._binding import _tile
 from fp.iteration._evaluation import _Evaluation
@@ -39,13 +39,18 @@ struct _Length(_Resident, Defaultable):
         return len(view)
 
 
-trait _Dense(_Action):
+trait _Dense(_Writer):
     comptime Storage: _Columns
+    comptime Value = Self.Storage.Value
     comptime Out = Self.Storage.Out
 
     def render[gpu: Bool, V: _IndexedView & Copyable, Layout: TensorLayout](
         self, ctx: _Context, view: V, layout: Layout,
-    ) raises -> Self.Storage.Output[Layout]: ...
+    ) raises -> Self.Storage.Output[Layout]:
+        def render_into[D: _Buffer](var dst: D) raises {imm}:
+            _ = self.write[gpu, V, D](ctx, view, len(view), dst)
+
+        return Self.Storage.allocate(ctx, layout, render_into)
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var layout = _vector_layout(len(view))
@@ -56,10 +61,12 @@ trait _Dense(_Action):
 struct _Write[T: Movable & Deinitable](_Dense, Defaultable):
     comptime Storage = _Storage[Self.T]
 
-    def render[gpu: Bool, V: _IndexedView & Copyable, Layout: TensorLayout](
-        self, ctx: _Context, view: V, layout: Layout,
-    ) raises -> Self.Storage.Output[Layout]:
-        return _materialize[gpu, Self.Storage](ctx, view, layout)
+    def write[gpu: Bool, V: _IndexedView & Copyable, D: _Buffer](
+        self, ctx: _Context, view: V, capacity: Int, dst: D,
+    ) raises -> Int:
+        _require_slots(len(view), capacity)
+        _fill[gpu](ctx, view, dst)
+        return len(view)
 
 
 comptime _Rendering[J: ArrayJob, *Xs: TensorLike] = downcast[J._Default[_Targets[J._Parent, *Xs]], _Dense]
@@ -113,6 +120,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
     def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored:
         return _count[gpu, True](ctx, view, self.predicate)
 
+    comptime Value = Self.F.Out
     comptime Out = _Storage[Self.F.Out].Out if Self.compact else Int
     var predicate: Self.P
     var projection: Self.F
@@ -124,14 +132,14 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
         else:
             return _count[gpu](ctx, view, self.predicate)
 
-    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
-        self, ctx: _Context, view: V, mut out: O,
+    def write[gpu: Bool, V: _IndexedView & Copyable, D: _Buffer](
+        self, ctx: _Context, view: V, capacity: Int, dst: D,
     ) raises -> Int:
         comptime assert Self.compact
         # As for a host span, reserve the worst case before testing any item.
-        _require_slots(len(view), out.size())
+        _require_slots(len(view), capacity)
         var matches = _matches[gpu](ctx, view, self.predicate)
-        _project[gpu](ctx, view, matches, self.projection, out)
+        _project[gpu](ctx, view, matches, self.projection, dst)
         return matches.size
 
 
@@ -142,20 +150,22 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
     var left: Self.L
     var right: Self.R
 
-    def render[gpu: Bool, V: _IndexedView & Copyable, Layout: TensorLayout](
-        self, ctx: _Context, view: V, layout: Layout,
-    ) raises -> Self.Storage.Output[Layout]:
+    def write[gpu: Bool, V: _IndexedView & Copyable, D: _Buffer](
+        self, ctx: _Context, view: V, capacity: Int, dst: D,
+    ) raises -> Int:
+        _require_slots(len(view), capacity)
         comptime assert V.Element == Self.L.Arg == Self.R.Arg
         comptime if _Evaluation[2, Self.expensive].Store:
             comptime assert _NativeScalar[V.Element]
             var shared = rebind_var[Dynamic[_ScalarDType[V.Element], 1]](_dense[gpu](ctx, view))
-            return self._outputs[gpu](ctx, _tile(shared), layout)
+            self._outputs[gpu](ctx, _tile(shared), dst)
         else:
-            return self._outputs[gpu](ctx, view, layout)
+            self._outputs[gpu](ctx, view, dst)
+        return len(view)
 
-    def _outputs[V: _IndexedView & Copyable, Layout: TensorLayout, //, gpu: Bool](
-        self, ctx: _Context, view: V, layout: Layout,
-    ) raises -> Self.Storage.Output[Layout]:
+    def _outputs[V: _IndexedView & Copyable, D: _Buffer, //, gpu: Bool](
+        self, ctx: _Context, view: V, dst: D,
+    ) raises:
         # Only a local pair is needed. Each branch has its own native
         # dtype and its own allocation on the input context.
         comptime assert Self.L.Arg == Self.R.Arg and conforms_to(Self.L.Arg, Copyable)
@@ -164,7 +174,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
         comptime assert V.Element == type_of(pair).Arg and type_of(pair).Error == Never
         var both = _map_independent(view.copy(), pair^)
 
-        return _materialize[gpu, Self.Storage](ctx, both, layout)
+        _fill[gpu](ctx, both, dst)
 
 
 # Resolve the next job against the logical projection. Only the real
@@ -247,21 +257,6 @@ def _apply[dense: Bool, N: _Node, A: _Action, *Xs: TensorLike](
         return action.run[gpu, V](ctx, view)
 
     return _run[dense](node, consume, *inputs)
-
-
-def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
-    job: J, mut out: O, *inputs: *Xs,
-) raises -> Int:
-    _destination[False](out, *inputs)
-    var action = job._natural[_Targets[J._Parent, *Xs]]()
-    comptime A = downcast[type_of(action), _Writer]
-
-    def consume[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: _Context, view: V,
-    ) raises {imm action, mut out} -> Int:
-        return rebind[A](action).write[gpu, V, O](ctx, view, out)
-
-    return _run[False](job._producer(), consume, *inputs)
 
 
 comptime _Found[T: Movable & Deinitable] = Tuple[Dynamic[.int32, 1], _Storage[T].Out]

@@ -5,7 +5,7 @@ from fp.arrays import Above, stage
 from fp.data import Result
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal
 from std.sys.compile import optimization_level
 from selection import expect_values
 from view_jobs import accepts, guarded, amount, add_fields

@@ -1,7 +1,7 @@
 """Describe a computation once and run it against the supplied inputs."""
 
 from std.builtin.rebind import downcast, rebind_var
-from fp.iteration._properties import _NativeScalar, _ScalarDType
+from fp.iteration._properties import _NativeScalar
 from fp.iteration.consumers import Fold
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView

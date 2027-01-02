@@ -13,23 +13,21 @@ from fp.iteration._views import _Reindexed, _map_independent
 from fp.iteration.consumers import Fold, _Component, _StatesOf
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.arrays._stages import stage as _stage
-from fp.callables._static import _ScalarFields
 from ._matrix import _Dims, _row_layout, _RowOrder, _RowShape, _RowLayout
-from ._placement import _Context, _each, _scalar_destination, _MetalBelow
+from ._placement import _Context, _each, _MetalBelow
 from ._read import _each_read
-from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _FoldStorage, _Columns, _Vectors
+from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _FoldStorage, _Columns, _Vectors
 from ._binding import _Action, _Writer, _Resident
-from numax.core import TensorLike
 
 
 comptime _Group = 32
 
 
 def _ordered[
-    V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool, P: ParallelMonoid,
-    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, rank: Int = 1,
+    V: _IndexedView & Copyable, D: _Destination, O: AnyType, //, gpu: Bool, P: ParallelMonoid,
+    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False,
     Storage: _Columns = _Storage[P.Algebra.Value],
-](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D, dims: _Dims[rank] = _Dims[rank]()) raises -> Storage.Output[_RowLayout[rank]]:
+](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D, output: O) raises:
     _check_parallel[P]()
     var rows = shape.rows
     comptime T = downcast[P.Algebra.Value, Copyable & Deinitable]
@@ -59,17 +57,20 @@ def _ordered[
             _each[gpu](ctx, rows, identity)
     var plan = LevelLayout[_Group, _MaxPositions](width)
 
-    def run[O: _Buffer, W: _Buffer](var dst: O, var work: W) raises {imm}:
-        _levels[gpu, T, P, prefixes, reverse, exclusive](
-            ctx, view, rows, width, sums, plan, shape.order(width), dst, work
-        )
+    def run[W: _Buffer](var work: W) raises {imm}:
+        # Totals never touch the emission buffer. In that specialization
+        # the existing scratch supplies its type without a dummy allocation.
+        comptime if prefixes:
+            ref dst = rebind[downcast[O, _Buffer]](output)
+            _levels[gpu, T, P, True, reverse, exclusive](
+                ctx, view, rows, width, sums, plan, shape.order(width), dst, work
+            )
+        else:
+            _levels[gpu, T, P, False, reverse, exclusive](
+                ctx, view, rows, width, sums, plan, shape.order(width), work, work
+            )
 
-    var (output, scratch) = _allocate_pair[Storage, Storage](
-        ctx, _row_layout[rank](dims, rows * width if prefixes else 0),
-        _vector_layout(max(1, plan.rows * rows)), run,
-    )
-    _ = scratch^
-    return rebind_var[Storage.Output[_RowLayout[rank]]](output^)
+    _ = Storage.allocate(ctx, _vector_layout(max(1, plan.rows * rows)), run)
 
 
 def _levels[
@@ -166,10 +167,19 @@ def _levels[
     ctx.synchronize()
 
 
+trait _PrefixWriter(_Action):
+    def write_both[gpu: Bool, V: _IndexedView & Copyable, A: _Buffer, B: _Buffer](
+        self, ctx: _Context, view: V, totals: A, dst: B, rows: Int, capacity: Int,
+    ) raises: ...
+
+
 @fieldwise_init
 struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, rank: Int = 1](
-    _Action, _Resident where not prefixes and rank == 1, _Writer where not prefixes and rank == 1 and _NativeScalar[T],
+    _Action, _Resident where not prefixes and rank == 1, _Writer where not prefixes and rank == 1,
+    _PrefixWriter where prefixes,
 ):
+    comptime Value = Self.T
+    comptime exact = True
     comptime Storage = _Storage[Self.T]
     comptime Prefix = Self.Storage.Output[_RowLayout[Self.rank]]
     comptime Stored = Tuple[Self.Storage.Out, Self.Prefix] if Self.prefixes else Self.Storage.Out
@@ -198,27 +208,40 @@ struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reve
 
     def resident[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Stored:
         var width = self._prepare(len(view))
-        var output = Optional[Self.Prefix]()
-
-        def reduce[D: _Buffer](var dst: D) raises {imm self, imm ctx, imm view, imm width, ref output}:
-            output = Optional(rebind_var[Self.Prefix](_ordered[gpu, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.rank](
-                ctx, view, self.shape, width, dst, self.dims
-            )))
-
-        var totals = Self.Storage.allocate(ctx, _vector_layout(self.shape.rows), reduce)
+        var rows = _vector_layout(self.shape.rows)
         comptime if Self.prefixes:
-            return rebind_var[Self.Stored]((totals^, output.take()))
-        else:
-            return rebind_var[Self.Stored](totals^)
+            def fill[A: _Buffer, B: _Buffer](var totals: A, var dst: B) raises {imm}:
+                self._prefix[gpu](ctx, view, width, totals, dst)
 
-    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
-        self, ctx: _Context, view: V, mut out: O,
+            var layout = _row_layout[Self.rank](self.dims, len(view))
+            return rebind_var[Self.Stored](_allocate_pair[Self.Storage, Self.Storage](ctx, rows, layout, fill))
+        else:
+            def reduce[D: _Buffer](var dst: D) raises {imm}:
+                _ordered[gpu, Self.P, False](ctx, view, self.shape, width, dst, None)
+
+            return rebind_var[Self.Stored](Self.Storage.allocate(ctx, rows, reduce))
+
+    def _prefix[V: _IndexedView & Copyable, A: _Buffer, B: _Buffer, //, gpu: Bool](
+        self, ctx: _Context, view: V, width: Int, totals: A, dst: B,
+    ) raises:
+        comptime assert A.Value == B.Value == Self.T, "destination must match the prefix"
+        _ordered[gpu, Self.P, True, Self.reverse, Self.exclusive](ctx, view, self.shape, width, totals, dst)
+
+    def write_both[gpu: Bool, V: _IndexedView & Copyable, A: _Buffer, B: _Buffer](
+        self, ctx: _Context, view: V, totals: A, dst: B, rows: Int, capacity: Int,
+    ) raises:
+        var width = self._prepare(len(view))
+        _require_slots(self.shape.rows, rows)
+        _require_slots(len(view), capacity)
+        self._prefix[gpu](ctx, view, width, totals, dst)
+
+    def write[gpu: Bool, V: _IndexedView & Copyable, D: _Buffer](
+        self, ctx: _Context, view: V, capacity: Int, dst: D,
     ) raises -> Int:
         comptime assert not Self.prefixes
         var width = self._prepare(len(view))
-        comptime assert Scalar[O.dtype] == Self.T, "destination must match the reduction"
-        _scalar_destination(out)
-        _ = _ordered[gpu, Self.P, False](ctx, view, self.shape, width, _Cell(out.tile()))
+        comptime assert D.Value == Self.T, "destination must match the reduction"
+        _ordered[gpu, Self.P, False](ctx, view, self.shape, width, dst, None)
         return 1
 
 
@@ -246,8 +269,9 @@ def _require_fold[gpu: Bool]() raises:
 
 @fieldwise_init
 struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
-    _Action, _RowSink, _Writer where _NativeScalar[C.Out],
+    _Action, _RowSink, _Writer,
 ):
+    comptime Value = Self.C.Out
     comptime Storage = _FoldStorage[Self.C]
     comptime Out = Self.Storage.Out
     var shape: _RowShape
@@ -272,12 +296,12 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
 
         return rebind_var[Self.Out](Self.Storage.allocate(ctx, _vector_layout(self.shape.rows), output))
 
-    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
-        self, ctx: _Context, view: V, mut out: O,
+    def write[gpu: Bool, V: _IndexedView & Copyable, D: _Buffer](
+        self, ctx: _Context, view: V, capacity: Int, dst: D,
     ) raises -> Int:
         var width = self._prepare[gpu](len(view))
-        _require_slots(self.shape.rows, out.size())
-        self._fill[gpu](ctx, view, width, _Cell(out.tile()))
+        _require_slots(self.shape.rows, capacity)
+        self._fill[gpu](ctx, view, width, dst)
         return self.shape.rows
 
     # A singleton summary reuses the consumer's own transformations.
@@ -308,7 +332,7 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
             comptime Scratch = downcast[_StatesOf[Self.C, _Vectors], _Columns]
             var terms = _map_independent(view.copy(), _stage[Self._term[V.Element]]())
             var result = _Finish[Self.C, Self.make, D](dst)
-            _ = _ordered[gpu, P, False, Storage=Scratch](ctx, terms, self.shape, Int(width), result)
+            _ordered[gpu, P, False, Storage=Scratch](ctx, terms, self.shape, Int(width), result, None)
         else:
             def reduce_row[A: _IndexedView](row: Int, src: A) {var dst, var width}:
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))

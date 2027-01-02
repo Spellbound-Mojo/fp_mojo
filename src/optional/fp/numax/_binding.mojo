@@ -4,7 +4,7 @@ from fp.arrays import Indexed
 from fp.arrays._execution import _Invocation, _Slot
 from fp.arrays._terminals import _Result
 from fp.arrays._expression import ArrayBinding, Expression
-from ._results import _Decode, _Storage, _Field, _Tagged
+from ._results import _Buffer, _Decode, _Storage, _Field, _Tagged
 from fp.arrays.indexed import _Pairs
 from fp.iteration._views import _ZipView, _Pointwise, _Reindexed, _Stride
 from fp.arrays._plan import _source, _Input, _Node, _At, _at_positions
@@ -151,7 +151,7 @@ struct _Inputs[*Xs: TensorLike]:
     comptime Result[N: _Node] = _ScalarDType[Self.Element[N]]
 
     @staticmethod
-    def apply[i: Int, I: _Invocation, N: _Node, A: _Result, gather: Bool = False](
+    def apply[i: Int, I: _Invocation, N: _Node, A: _Result, gather: Bool = False, metadata: Bool = False](
         var operation: I, node: N, action: A, *args: *Self.Xs,
     ) raises -> I.Out[A]:
         comptime if i == Self.Xs.length:
@@ -159,7 +159,7 @@ struct _Inputs[*Xs: TensorLike]:
         else:
             ref x = args[i]
             comptime if gather and Self.Xs[i].rank > 1 and not is_row_major[Self.Xs[i]]:
-                if not _contiguous(x):
+                if not _contiguous(x) and not metadata:
                     # NuMax owns the physical read. Restore logical axes on
                     # the compact storage and retain it through completion.
                     var held = reshape_dyn[rank=1](x, x.size())
@@ -169,7 +169,7 @@ struct _Inputs[*Xs: TensorLike]:
             else:
                 _layout[False](x)
             var item = Indexed(_tile(x))
-            return Self.apply[i+1, gather=gather](_Slot(operation^, Pointer(to=item)), node, action, *args)
+            return Self.apply[i+1, gather=gather, metadata=metadata](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
 
 # Bind a selected view directly into slot zero. Keep its true origins
@@ -193,9 +193,12 @@ trait _Resident(_Action):
 
 
 trait _Writer(_Action):
+    comptime Value: Movable & Deinitable
+    comptime exact: Bool = False
+
     # Return the initialized prefix length. Only compact exposes it.
-    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
-        self, ctx: _Context, view: V, mut out: O,
+    def write[gpu: Bool, V: _IndexedView & Copyable, D: _Buffer](
+        self, ctx: _Context, view: V, capacity: Int, dst: D,
     ) raises -> Int: ...
 
 
@@ -350,9 +353,13 @@ def _axis_shape[N: _Node, *Xs: TensorLike](node: N, axis: Int, *inputs: *Xs) rai
     comptime assert not N._flat, "finish axis operations before flattening"
     comptime rank = Xs[0].rank
 
-    def inspect[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: _Context, view: V, dims: _Dims[rank],
-    ) raises {imm axis} -> _RowShape:
-        return _shape_of[rank](axis, dims)
+    comptime if not N._changed:
+        _domain[N._across[1], gather=True](inputs[0], *inputs)
+        return _shape_of[rank](axis, _dimensions(inputs[0]))
+    else:
+        # Only this descriptor query may see a padded tile without its
+        # gather. The execution binder still validates and packs it.
+        def inspect[V: _IndexedView & Copyable](var view: V) raises {imm axis} -> _RowShape:
+            return _shape_of[rank](axis, _extents[rank](view))
 
-    return _visit[rank](node, inspect, *inputs)
+        return _Inputs[*Xs].apply[0, gather=True, metadata=True](_Invoke(), node, _Use(inspect), *inputs)
