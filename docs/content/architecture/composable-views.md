@@ -93,6 +93,9 @@ failed probes with the results.
 
 ## Results
 
+This section records passes 476–505. The [follow-up work](composing-producers.md#results)
+extends structured values, coordinate consumers and caller storage.
+
 The implementation through `518d249` shares the traversal, storage and
 coordinate code described in the [composition audit](composition-audit.md#results-of-passes-476505).
 The [tensor reference](../reference/numax.md) gives the public calls
@@ -125,8 +128,8 @@ The reader now checks the actual selection. Both a structured projection
 and a downstream `then` have regression cases with empty input.
 
 The direct column reader takes scalar fields. More complex products can
-be assembled inside the job. A caller-buffer selection, packed value
-vector or completed input to `then` still supplies a single column.
+be assembled inside the job. At pass 505, caller-buffer selection,
+packed values and `then` still required a single column.
 Vector and axis scans can reuse the completed scalar, pair, Optional or
 Result state as seeds. No raw storage or record ABI is exposed.
 
@@ -140,8 +143,8 @@ use the same carry, reverse traversal and output writer.
 Packed `map` and `zip_with` return independent scalar vectors with
 their own copy of the ends. A search filters the first-item consumer.
 A prefix supplies the host monoid transition to the segmented scan.
-Uniform parallel prefixes keep their existing tree. Packed scans accept
-one scalar seed per segment and can emit structured results. Empty
+Uniform parallel prefixes keep their existing tree. At pass 505, packed
+scans accepted one scalar seed per segment and could emit structured results. Empty
 segments retain their own final state.
 
 The offsets may have an alias outside the packed owner. A prefix or
@@ -166,8 +169,9 @@ old full projection before an axis slice is gone. A padded input can
 still need a resident gather. Explicit axis broadcasts use zero
 strides for singleton dimensions. Ordinary zips keep their shape rules.
 
-Finish axis changes before flattening. Use a completed dense tensor
-for a subsequent axis scan or compaction. Keep caller destinations
+Finish axis changes before flattening. At this revision a subsequent
+axis scan or compaction required a completed tensor. Those consumers
+now [accept a view directly](composing-producers.md#results). Keep caller destinations
 contiguous and disjoint. NuMax 0.5 does not support a strided device
 gather at Float64. No operation moves its inputs to another context to
 work around a restriction.

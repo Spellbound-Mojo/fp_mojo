@@ -11,7 +11,9 @@ from std.sys.compile import optimization_level
 from column_jobs import fields
 from segment_jobs import route
 from view_jobs import accepts, guarded
-from range_jobs import Both
+from range_jobs import Both, large, parity
+from fp.iteration import minimum
+from structured_jobs import routed
 from coordinate_jobs import total, advance
 
 
@@ -27,6 +29,12 @@ def check(ctx: DeviceContext.Unknown) raises:
     var x = Static[.int32, 4]([0, 2, -1, 3], ctx)
     var fill = Static[.int32, 4]([7, 7, 7, 7], ctx)
     var pair = (fill.copy(), fill.copy())
+    var selected = indexed().filter[accepts]().map[fields]()
+    var remaining = indexed().filter[large]().map[parity]()
+    assert_equal(selected^.then(remaining^).run(x).to_host(), [Int32(1)])
+    if ctx.api() != "metal" or Int(optimization_level) >= 1:
+        var counted = indexed().filter[accepts]().map[fields]()
+        assert_equal(counted^.then(indexed().filter[large]().count()).run(x), 1)
     var accepted = indexed().filter[accepts]().map[guarded]()
     assert_equal(accepted.run_into(pair, x), 2)
     assert_equal(pair[0].to_host(), [Int32(1), 1, 7, 7])
@@ -75,6 +83,12 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(pref[1].to_host(), [Int32(2), 0, 3, 0])
     if ctx.api() == "metal" and Int(optimization_level) < 3:
         return
+    indexed().fold_rows[routed](2).run_into(triple, x)
+    assert_equal(triple[0].to_host(), [Int32(1), 1, 7, 7])
+    assert_equal(triple[1].to_host(), [Int64(2), 2, 7, 7])
+    indexed().fold_rows[minimum[Int32]](2).run_into(pair, x)
+    assert_equal(pair[0].to_host(), [Int32(1), 1, 7, 7])
+    assert_equal(pair[1].to_host(), [Int32(0), -1, 7, 7])
     var seeds = Static[.int32, 2]([10, 20], ctx)
     var scan = indexed().scan[advance, True](2)
     scan.run_into(pref, seeds, x)

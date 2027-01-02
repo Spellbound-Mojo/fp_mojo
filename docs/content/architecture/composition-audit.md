@@ -6,10 +6,12 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** The [latest composition work](#results-of-passes-476505)
-lets a tensor job read the columns another job wrote. Packed and
-uniform scans share the transition used by host jobs. A chain of
-coordinate changes can feed a row consumer directly. The
+**Current result.** The [latest composition work](#results-of-passes-506545)
+makes a coordinate change an ordinary producer. One selected view
+feeds both seeded and unseeded jobs. Packed ranges read [the same
+columns](#results-of-passes-476505) as independent inputs. Caller
+storage and fresh allocations share the computations that write them.
+Packed and uniform scans share the transition used by host jobs. The
 [range fold](#results-of-passes-448475) serves whole vectors, slices,
 groups and packed segments. A scalar alternative follows the same
 column writer as a product. The [earlier work](#results-of-passes-422447) shares the
@@ -39,7 +41,7 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 505, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 545, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 924 qualified methods. The **1,183 operation names** have
 4,639 signature entries at 4,605 distinct source locations. Re-exports of
@@ -411,7 +413,7 @@ can justify a per-row shortcut.
 | Ordered folds | `_FoldRows._range` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
 | Seeded scans | `arrays.terminals._scan_row` drives a transition via `_internal.loops._indexed` on host and tensor inputs. | The caller owns the carry and destination. Reverse traversal preserves emission coordinates. |
 | Ordered totals and prefixes | Host and packed prefixes supply the same monoid step to the scan. The uniform tensor tree combines adjacent summaries. One axis order maps reads and emissions to their original positions. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
-| Pair outputs | Maps and forks share `_render`, `_materialize` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each scalar field has its own tensor with the chosen layout. A fork marked expensive still stores its shared input once. |
+| Pair outputs | Maps and forks share `_render`, `_Dense` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each scalar field has its own tensor with the chosen layout. A fork marked expensive still stores its shared input once. |
 | Joint statistics | `mean_variance` requests both outputs of NuMax's Welford reduction or uses its state in a guarded fold. The averages can feed an ordinary broadcast zip. | Check the divisor and empty slices. A projected reduction can still need a resident intermediate. |
 
 The [runnable tensor example](../tutorial/numax.md#ordered-reductions-per-row-prefixes-scans-and-guarded-selection)
@@ -525,7 +527,7 @@ the direct field borrow that preserves captured values on Metal.
 ### 4. Derive result storage from product structure once
 
 `_Vectors` supplies scalar columns and pairs of columns for consumers,
-forks and mapped results. A fork gives `_materialize` its known storage directly.
+forks and mapped results. A fork gives `_Dense` its known storage directly.
 The expensive form stores the shared producer once before evaluating
 the branches. Each column retains its own mutable origin.
 
@@ -927,7 +929,7 @@ over data through existing operations.
 | User operation | Shared implementation | Cost or restriction |
 |---|---|---|
 | `columns[T]()` and structured scan seeds | A positional zip calls the same field decoder as the seed reader. Conditional values reuse the writer's unpacking rule. | Each logical value consumes two or three physical slots. Require equal lengths within an item. |
-| Structured selection | The same selected view supplies both the dense allocator and caller storage. Counting checks the predicate independently of the final output form. | The allocating call writes one column per field. The caller-buffer and continuation interfaces still have one value slot. |
+| Structured selection | The same selected view supplies both the dense allocator and caller storage. Counting checks the predicate independently of the final output form. | The allocating call writes one column per field. At this revision caller storage and continuations had one value slot. See the [later generalization](#results-of-passes-506545). |
 | Packed map and zip | Ordinary indexed map or zip over the flat vector. | Copy the ends on the same device. Zipping compares all boundaries through the existing count. |
 | Packed search | Filter the stopping endpoint consumer, then fold each range. | A hit can stop the current segment independently. |
 | Packed scan and prefix | Fixed widths and exclusive ends both provide a start and length to `_scan_ranges`. The host and packed prefix use `_prefix_step`. | Check the ends before parallel writes. The carry is sequential within one segment. |
@@ -938,3 +940,27 @@ The previous axis slice rendered its full producer before slicing. The
 new one changes the read coordinates. A partial operation still needs
 a guard wherever its argument could be invalid. Neither a coordinate
 change nor an optimization promises a particular callback count.
+
+## Results of passes 506–545
+
+See the [plan and verification record](composing-producers.md#results).
+Relative to `3e934a8`, the changes under `src` add 928 lines and remove
+607, a net increase of 321. The new clients and rejection fixtures add
+450 lines separately. The extra declarations cover shapes, ownership,
+column forms and validation. The number of GPU kernels and loops over
+input elements in FP did not increase.
+
+| Previously separate decision | Shared owner now | Remaining boundary |
+|---|---|---|
+| Which consumers can follow a coordinate change | `_Axes` binds a reindexed source on `Plan`. `_extents` follows the logical shape through a map or zip. | Shape checks apply even at zero size. Numerical reductions can require a dense operand. |
+| How to read a selected value | `_after_matches` gives `_resume` the selected view and unchanged later slots. Seeded scans use the same binding as maps and folds. | A nested terminal requiring an owned vector still replaces one scalar slot. |
+| How to represent a guarded read | Native lane rules serve scalar projections. For a structured item the existing Optional filter and map stages protect a partial projection. | A count can discard a final projection. A subsequent test on that projection cannot. |
+| How a search distinguishes absence | A direct lookup, axis endpoint and packed search store a presence flag and the ordinary value columns. | Presence and a payload's own tag express different decisions. |
+| How to read a range of products | `_stored` reuses `_FromColumns` for groups and packed ranges. `_seeded` binds the initial state. `_scan_ranges` executes the shared transition. | Numeric keys determine groups. Boundaries must agree for a zip and be valid before a parallel write. |
+| Who writes a final result | `_Writer` consumes typed buffers. `_Dense` allocates them or a caller supplies them. Prefixes and scans have two independently sized results. | Check every destination before submission. Ordered levels still need scratch. Totals no longer allocate an empty prefix tensor. |
+
+A product returned by an opaque map still has a different type
+boundary from a product of two known consumers. A further change here
+should first demonstrate a packaged client that imports promptly and
+retains the native field types. The [reference](../reference/numax.md#produce-two-tensors)
+gives the supported forms for each call.

@@ -111,3 +111,80 @@ heap-owning value, an effectful producer or a demand-driven iterator
 with an unknown length still needs the host. A supported pure job may
 need a resident temporary or a scalar read for exact allocation. The
 results below distinguish those cases from a missing operation.
+
+## Results
+
+The implementation through `7a49dc6` keeps the existing job spellings.
+The [tensor reference](../reference/numax.md) gives the public contracts.
+These four clients exercise the interactions that motivated the plan.
+
+| Passes | Executable client | Result |
+|---|---|---|
+| 506–515 | `experiments/numax/composable_jobs.mojo` | A nonsquare transpose changes the dimensions seen by zips, guard chains, forks, axis queries, statistics, compaction and scans. A padded matrix needs a gather when it is read. Inspecting the dimensions does not gather it. |
+| 516–523 | `experiments/numax/column_jobs.mojo` | A selected pair, Optional or Result stays a native item through a direct continuation. A search stores its own presence bit independently of the payload's tag. |
+| 524–532 | `experiments/numax/range_jobs.mojo` | Packing retains empty slices. Grouping, zip, stopping search and scans use the same item types. Reverse visits preserve positions, and completed seed columns can be reused. A seeded continuation reads selected positions directly. |
+| 533–539 | `experiments/numax/write_jobs.mojo` | Caller buffers serve selections, forks, folds, product totals, scalar vector prefixes and scalar vector or axis scans. Tests cover late capacity errors, overlap, unchanged suffixes and empty sequences. |
+
+### Decisions and limits
+
+- A positional zip matches the **logical** dimensions. A `2 × 3` matrix
+  transposed before a zip needs a `3 × 2` partner. Numbering observes
+  the order at its position in the plan. Axis changes precede flattening.
+  The existing explicit axis broadcast still binds to ordinary inputs.
+- Packing stores one end vector shared by the value columns. A packed
+  map or zip copies those ends. The result owns its boundaries even if
+  the input is a temporary. A zip validates the full partition. A scan
+  validates the ends again because another tensor view could have
+  changed them. A size or validation count can reach the host.
+- Numeric grouping keys keep the existing stable order, including
+  first-seen order between groups. A key function and a group fold
+  can consume a pair. Run lengths still require a scalar equality
+  column. Expansion keeps the explicit size and local emitter. There
+  is no new host iterator, dynamic record layout or hidden transfer.
+- Direct maps and searches can use two native scalar fields or a
+  supported tagged value. Known fork branches and consumer products
+  retain their own trees. A probe using an associated storage type on
+  a native Tuple extension failed to provide that associated type on
+  Mojo 1.3. For deeper products, keep the branches visible with a
+  fork or pair the consumers. An expensive fork requires a scalar
+  shared input and retains its single evaluation guarantee.
+- The input to a completed nested terminal is still one scalar vector.
+  Its resident answer is a flag or an optional scalar. Applying general
+  storage inference to the recursive answer made even a minimal
+  precompiled import exceed 125 seconds on Linux. Two Apple builds
+  were stopped after more than twelve minutes. With answer types
+  resolved at concrete searches the Linux probe completed in 31
+  seconds, and both Apple clients passed on retry. The timings describe
+  this particular diagnostic run.
+- For a structured selection, supply every leaf with worst-case
+  capacity. Ordered scalar and pair reductions require exactly one
+  slot per leaf. A prefix or scan writes two different lengths.
+  Caller-supplied scan storage currently takes a scalar state and
+  emission, with a separate scalar seed vector. Use allocating calls
+  for structured scans, nested trees, packed ranges and matrix prefixes.
+  Ordered reductions still need scratch. Totals no longer allocate a
+  dummy prefix output.
+
+The [composition audit](composition-audit.md#results-of-passes-506545)
+maps these calls to the underlying implementations and separates
+library size from tests.
+
+### Qualification for passes 540–545
+
+The checks used Mojo 1.3.0. The four focused clients above cover both
+allocated results and caller storage. For example, the writer client
+checks an Optional minimum with a present zero and checks that a
+second filter can inspect a selected pair before a count.
+
+| Check | Result |
+|---|---|
+| Linux core package | Precompilation and the native client passed. All 1,189 runtime tests and 127 tooling tests passed. All 2,988 rejection fixtures failed as declared, with no audit failures. The API inventory was current. |
+| Linux tensor package | All 15 optimized clients and the four focused clients at `-O0` ran with only the native executable and libraries available. |
+| Apple M2 Max with Xcode 27.3 | The ARM host client and optimized Metal device client passed. The four focused clients passed at `-O3` and ran the supported subset at `-O0`. Separate tests in `view_jobs` and `structured_jobs` check that packed prefixes and folds refuse `-O0`. |
+| CUDA | All 15 optimized clients cross-compiled for `sm_75` on Linux. This run did not execute them on an NVIDIA GPU. |
+| Device diagnostics | All 34 rejection fixtures produced the expected diagnostics from source and package at `-O0` and `-O3`, for 136 checks. |
+| Documentation | The strict site build, link checks and style checks passed. The inventory covers 66 pages, 593 exports and 162 examples. |
+
+The NuMax docstring check passed. Across the whole source tree the
+docstring checker reported the same 54 argument-name findings as at
+`3e934a8`. Those existing findings remain open.
