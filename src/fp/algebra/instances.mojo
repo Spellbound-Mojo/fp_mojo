@@ -11,6 +11,8 @@ from fp.callables._identity import Identity
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, Unary, MutableUnary, BorrowCallable
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable, call_once, call_repeated
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _binary_repeated_as, _thunk_once_as
+from fp.control.loops import _any_index
+from fp._internal.loops import _each_index
 from fp.data.control import ControlFlow, Break, Continue
 from fp.data._result import Result, _keep_ok, _keep_err, _ResultType, _transform_result_owned
 from fp.iteration._advance import _OwnedElement, _next_optional, _output_list
@@ -752,10 +754,13 @@ def _expand[E: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](
     comptime assert conforms_to(F.First, Copyable) and conforms_to(F.Second, Copyable)
     comptime L = downcast[F.First, Copyable & Deinitable]
     comptime R = downcast[F.Second, Copyable & Deinitable]
-    for i in range(len(choices)):
+
+    def pair(i: Int) raises E {imm left, imm choices, mut combine, mut output}:
         var a = rebind_var[F.First](rebind[L](left).copy())
         var b = rebind_var[F.Second](rebind[R](choices[i]).copy())
         output.append(_binary_repeated_as[E](combine, a^, b^))
+
+    _each_index[E](len(choices), pair)
 
 
 struct ListFamily(Monad, Traversable, _CollectionFilter):
@@ -891,8 +896,11 @@ struct ListFamily(Monad, Traversable, _CollectionFilter):
         if len(firsts) == 0:
             return result^
         var seconds = rebind_var[List[F.Second]](_thunk_once_as[E](right^))
-        for i in range(len(firsts)):
+
+        def row(i: Int) raises E {imm firsts, imm seconds, mut f, mut result}:
             _expand[E, F](firsts[i], seconds, f, result)
+
+        _each_index[E](len(firsts), row)
         return result^
 
     @staticmethod
@@ -958,10 +966,10 @@ struct ListFamily(Monad, Traversable, _CollectionFilter):
 
     @staticmethod
     def _any_live[K: _LiveAccumulator](ref branches: List[K.Acc]) -> Bool:
-        for index in range(len(branches)):
-            if K.live(branches[index]):
-                return True
-        return False
+        def live(index: Int) {imm branches} -> Bool:
+            return K.live(branches[index])
+
+        return _any_index(len(branches), live)
 
     @staticmethod
     def _probe_fold[K: _LiveAccumulator, FoldError: Movable & Deinitable](

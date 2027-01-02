@@ -1,6 +1,6 @@
 """Indexed count execution shared by host queries and device clients."""
 
-from fp.control.loops import while_loop
+from fp.control.loops import _any_index, while_loop
 from ._count_plan import _CountChoices, _CountMethod
 from ._count_policy import _preferred_count_method
 from ._sources import _IndexedView
@@ -52,17 +52,10 @@ def _ordered_count[V: _IndexedView](
 
 
 def _unique_count[V: _IndexedView](view: V, key: Int) -> Int:
-    # A unique hit settles the answer. Keep the search on the indexed
-    # domain so it needs neither an owned cursor nor the pull driver.
-    var n = len(view)
+    def matches(i: Int) {imm view, imm key} -> Bool:
+        return _int_at(view, i) == key
 
-    def missing(i: Int) {imm view, imm key, imm n} -> Bool:
-        return i < n and _int_at(view, i) != key
-
-    def advance(var i: Int) -> Int:
-        return i + 1
-
-    return Int(while_loop(missing, advance, 0) < n)
+    return Int(_any_index(len(view), matches))
 
 
 @inline(.always)

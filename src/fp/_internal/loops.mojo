@@ -23,11 +23,11 @@ def _indexed[A: Movable & Deinitable, C: AnyType, E: Movable & Deinitable,
 
 
 @inline(.always)
-def _each_index[F: def(Int)](count: Int, visit: F):
+def _each_index[E: Movable & Deinitable, F: def(Int) raises E](count: Int, visit: F) raises E:
     """A counted traversal whose only result is written to captured storage."""
     @inline(.always)
-    def emit(var unit: NoneType, index: Int, action: F) -> NoneType:
+    def emit(var unit: NoneType, index: Int, action: F) raises E -> NoneType:
         action(index)
         return unit
 
-    _ = _indexed[NoneType, F, Never, emit, 1](0, count, visit, None)
+    _ = _indexed[NoneType, F, E, emit, 1](0, count, visit, None)

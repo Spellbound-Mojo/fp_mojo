@@ -276,7 +276,7 @@ struct _FoldEach[C: Fold, make: def() thin -> C](_Action, _RowSink):
         def fold_one(row: Int) {mut result, imm job, imm width}:
             result.append(_FoldRows[Self.C, Self.make]._at(job._binding._view, row, width))
 
-        _each_index(self.rows, fold_one)
+        _each_index[Never](self.rows, fold_one)
         return result^
 
 

@@ -81,7 +81,7 @@ def _dense[V: _IndexedView, o: MutOrigin](
         def write(i: Int) {imm output, imm job}:
             output[i] = job._binding._view._read(i)
 
-        _each_index(len(job), write)
+        _each_index[Never](len(job), write)
 
 
 def run[V: _IndexedView, P: ParallelMonoid](
@@ -170,7 +170,7 @@ def _scan_rows[
         _scan_row[reverse, X, Y, step, emit](source, row * width, width, carry, Span(output))
         final[row] = carry.take()
 
-    _each_index(rows, scan_one)
+    _each_index[Never](rows, scan_one)
 
 
 def _prefix_step[P: ParallelMonoid, T: Movable & Deinitable, reverse: Bool, exclusive: Bool](

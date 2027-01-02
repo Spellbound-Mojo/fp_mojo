@@ -1,5 +1,5 @@
 from fp.algebra import map, pure, flat_map, map2_lazy, map2, ap, flatten, sequence, empty, combine, StringMonoid, ListMonoid, IdentityFamily, OptionalFamily, ResultFamily, ListFamily
-from fp.callables import OnceThunk, as_unary
+from fp.callables import MutableBinary, OnceThunk, as_unary
 from fp.data import Result, Ok, Err
 from std.builtin.rebind import rebind_var
 from std.testing import assert_equal, assert_true
@@ -44,6 +44,22 @@ struct CountedFactory[T: Movable & Deinitable, origin: MutOrigin](OnceThunk):
         return self.value^
 
 
+@fieldwise_init
+struct TracePairs[o: MutOrigin](MutableBinary):
+    comptime First = Int
+    comptime Second = Int
+    comptime Out = Int
+    comptime Error = Int
+    var trace: Pointer[List[Int], origin=Self.o]
+
+    def call_mut(mut self, var first: Int, var second: Int) raises Int -> Int:
+        var code = first * 10 + second
+        self.trace[].append(code)
+        if code == 23:
+            raise code
+        return code
+
+
 def check_lazy_factory() raises:
     var calls = 0
     var absent = map2_lazy[OptionalFamily](
@@ -60,6 +76,15 @@ def check_lazy_factory() raises:
         L(1, 2), CountedFactory(L(3, 4), Pointer(to=calls)), Add()
     )
     assert_equal(pairs, L(4, 5, 5, 6))
+    # The first error in row two must stop both counted traversals.
+    var trace = List[Int]()
+    var failure = 0
+    try:
+        _ = map2_lazy[ListFamily](L(1, 2, 3), Next(L(3, 4)), TracePairs(Pointer(to=trace)))
+    except error:
+        failure = error
+    assert_equal(failure, 23)
+    assert_equal(trace, L(13, 14, 23))
     assert_equal(calls, 1)
     var failed = map2_lazy[ResultFamily[Int]](
         Result[Int, Int](Err(9)), CountedFactory(Result[Int, Int](Ok(2)), Pointer(to=calls)),

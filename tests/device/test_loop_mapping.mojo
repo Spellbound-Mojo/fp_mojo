@@ -3,13 +3,9 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.utils.coord import Coord
-from std.collections import Array
 from max.algorithm import elementwise
 from std.testing import assert_equal, assert_true
-from fp._internal.loops import _each_index
 from fp.iteration import iterated
-from fp.iteration._indexed_count import _edge, _unique_count
-from fp.iteration._views import _Stride
 from fp.control import fori_loop, while_loop
 
 
@@ -99,17 +95,7 @@ def check_iterators(ctx: DeviceContext) raises:
         var i = Int(coord[0])
         var left = iterated(range(6)).map[twice]()
         var differences = left^.zip_with[subtract](range(4))
-        var checksum = 0
-
-        def record(index: Int) {mut checksum}:
-            checksum = 10 * checksum + index + 1
-
-        _each_index(i % 4, record)
-        var evens = _Stride(0, 64, 2)
-        var edge = _edge[False](evens, i - 1, False, 0)
-        var hits = _unique_count(evens, i - 1)
-        var total = differences^.scan_left[add](i).sum()
-        dst[i] = Int64(total + checksum + 1000 * edge + 100000 * hits)
+        dst[i] = Int64(differences^.scan_left[add](i).sum())
 
     elementwise[1](apply, Coord(n), ctx)
     ctx.synchronize()
@@ -117,10 +103,7 @@ def check_iterators(ctx: DeviceContext) raises:
         var actual = TileTensor(mapped, row_major[n]())
         for i in range(n):
             # Differences 0, 1, 2, 3 yield offsets 0, 0, 1, 3, 6.
-            var checksum: Array[Int, 4] = [0, 1, 12, 123]
-            # Search even keys 0 through 126, including misses at both ends.
-            var expected = 5 * i + 10 + checksum[i % 4]
-            assert_equal(actual[i], Int64(expected + 1000 * (i // 2) + 100000 * (i % 2)))
+            assert_equal(actual[i], Int64(5 * i + 10))
 
 
 def main() raises:

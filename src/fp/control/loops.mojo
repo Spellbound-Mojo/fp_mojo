@@ -811,3 +811,15 @@ def while_loop[A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable,
         origins, or one must be Never. Retained receiver updates survive failure.
     """
     return while_loop_mut[E=E](cond_fun, body_fun, init_val^)
+
+
+@inline(.always)
+def _any_index[P: def(Int) -> Bool](count: Int, matches: P) -> Bool:
+    """Search a borrowed domain without building a cursor or pulling past a hit."""
+    def missing(i: Int) {imm count, imm matches} -> Bool:
+        return i < count and not matches(i)
+
+    def advance(var i: Int) -> Int:
+        return i + 1
+
+    return while_loop(missing, advance, 0) < count
