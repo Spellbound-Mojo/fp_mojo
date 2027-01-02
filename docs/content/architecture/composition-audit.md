@@ -793,11 +793,12 @@ discards at least one position. Direction and inclusion decide which
 side survives. This preserves both extreme integer keys. It never
 needs to increment the key or negate it.
 
-A unique key has at most one hit. Its count is the integer value of
-`any` over the position range, with the indexed read inside the
-predicate. The ordinary short-circuit rule determines the last read.
-An inverted test subtracts this count from the length. Admission and
-cost selection happen before either search and perform no reads.
+A unique key has at most one hit. Its count equals the integer value
+of `any` over the positions. To keep indexed queries independent of
+iterator storage, the implementation runs `while_loop` while the
+position is valid and the key is missing. The first hit or the end
+of the domain stops the search. An inverted test subtracts the count
+from the length. Admission and cost selection perform no reads.
 
 ### Positions and optional results
 
