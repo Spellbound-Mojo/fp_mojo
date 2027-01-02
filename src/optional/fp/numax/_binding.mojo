@@ -15,12 +15,17 @@ from std.builtin.rebind import downcast, rebind_var
 from ._placement import _Context, _execute, _on_host, _layout
 
 
-trait _MatrixSource(_IndexedView):
-    def _positions(self, axis: Int, n: Int) raises -> _Coordinates: ...
+trait _AxisSource(_IndexedView):
+    comptime rank: Int
+
+    def _extent[i: Int](self) -> Int: ...
+
+    def _positions[R: _AxisSource](self, axis: Int, right: R) raises -> _Coordinates: ...
 
 
 @fieldwise_init
-struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarFields, _MatrixSource where L.rank >= 2):
+struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_AxisSource, _ScalarFields):
+    comptime rank = Self.L.rank
     comptime Element = Scalar[Self.d]
     var data: ImmTileTensor[Self.d, Self.L, Self.o]
     var size: Int64
@@ -36,8 +41,20 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarField
             # Only checked row-major coordinates can be read linearly.
             return self.data.unsafe_ptr()[unsafe_offset=index]
 
-    def _positions(self, axis: Int, n: Int) raises -> _Coordinates:
-        return _coordinates(axis, self.data, n)
+    def _extent[i: Int](self) -> Int:
+        return Int(self.data.dim[i]())
+
+    def _positions[R: _AxisSource](self, axis: Int, right: R) raises -> _Coordinates:
+        var positions = _coordinates(axis, self.data, len(right))
+        # A flat vector specifies only length. A shaped operand must
+        # name every retained dimension, including zero extents.
+        comptime if R.rank != 1:
+            comptime assert R.rank == Self.rank - 1, "broadcast shape must match the retained axes"
+            comptime for i in range(R.rank):
+                var expected = self._extent[i]() if i < axis else self._extent[i + 1]()
+                if right._extent[i]() != expected:
+                    raise Error("broadcast shape must match the retained axes")
+        return positions^
 
 
 def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, X.LayoutType, o]:
@@ -58,11 +75,13 @@ struct _Along[R: _Node](_Node):
     def _bind[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs],
     ) raises -> Expression[Self.Bound[*Bs]]:
-        comptime V = downcast[Bs[0]._Source, _MatrixSource]
-        comptime assert Bs[0] == Indexed[V], "axis broadcast requires a matrix or higher-rank tensor"
+        comptime V = downcast[Bs[0]._Source, _AxisSource]
+        comptime Right = downcast[Bs[1]._Source, _AxisSource]
+        comptime assert V.rank >= 2, "axis broadcast requires a matrix or higher-rank tensor"
         var matrix = rebind_var[Indexed[V]](args[0].copy())._into_view()
+        var source = rebind_var[Indexed[Right]](args[1].copy())._into_view()
+        var positions = matrix._positions(self.axis, source)
         var right = self.operand._bind[*Bs](args)
-        var positions = matrix._positions(self.axis, len(right))
         return _at_positions(right^, positions^)
 
 
@@ -156,7 +175,6 @@ def _run[
     comptime for i in range(Xs.length):
         comptime if N._across[i]:
             comptime assert not N._positional[i], "an axis vector cannot also supply matrix positions"
-            comptime assert Xs[i].rank == 1, "axis broadcast requires a vector"
         comptime if Xs[i].rank != 1:
             comptime assert dense, "expected a vector"
             comptime assert N._pointwise, "multidimensional jobs must preserve positions"

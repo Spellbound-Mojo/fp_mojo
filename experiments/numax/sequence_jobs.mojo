@@ -54,6 +54,8 @@ def selected(ctx: DeviceContext.Unknown) raises:
     from numax.core import TensorView
     var tile = x.tile()
     var stride = TensorView(TileTensor(tile.unsafe_ptr(), Layout(Coord(3), Coord(2))), ctx)
+    var reversed = indexed().drop(1).reverse(axis=0).run(stride)
+    assert_equal(reversed.to_host(), [Int32(6), -1])
     assert_equal(indexed().last().run(stride).value(), 6)
     assert_equal(indexed().filter(Above(Int32(-2))).then(indexed().drop(1)).run(stride).to_host(), [Int32(-1), 6])
     assert_equal(indexed().filter(Above(Int32(0))).then(indexed().sum()).run(x), 14)

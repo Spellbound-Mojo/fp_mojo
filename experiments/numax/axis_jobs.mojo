@@ -18,6 +18,17 @@ def large(var x: Float32) -> Bool:
 
 def check(ctx: DeviceContext.Unknown) raises:
     var x = Static[.int32, 2, 3, 2]([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], ctx)
+    var flipped = indexed().reverse(axis=1).run(x)
+    assert_equal(flipped.to_host(), [Int32(5), 6, 3, 4, 1, 2, 11, 12, 9, 10, 7, 8])
+    assert_equal(indexed().reverse(axis=1).run(flipped).to_host(), x.to_host())
+    var original = indexed().map_with_index[label]().reverse(axis=2).run(x)
+    assert_equal(original.to_host(), [Int32(12), 1, 34, 23, 56, 45, 78, 67, 100, 89, 122, 111])
+    var refused_axis = False
+    try:
+        _ = indexed().reverse(axis=-1).run(x)
+    except:
+        refused_axis = True
+    assert_true(refused_axis)
     var sums = indexed().combine_all[Add](axis=1).run(x)
     var rotated = indexed().permute(2, 0, 1).run(x)
     assert_equal(rotated.to_host(), [Int32(1), 3, 5, 7, 9, 11, 2, 4, 6, 8, 10, 12])
@@ -87,6 +98,15 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(sums.to_host(), [Int32(9), 12, 27, 30])
     var sub = indexed().zip_with[shift](indexed[1]().broadcast(axis=1))
     var diff = sub.run(x, sums)
+    var shaped = Static[.int32, 2, 2]([9, 12, 27, 30], ctx)
+    assert_equal(sub.run(x, shaped).to_host(), diff.to_host())
+    var swapped = Static[.int32, 1, 4](ctx)
+    var wrong_shape = False
+    try:
+        _ = sub.run(x, swapped)
+    except e:
+        wrong_shape = "retained" in String(e)
+    assert_true(wrong_shape)
     assert_equal(diff.to_host(), [Int32(-8), -10, -6, -8, -4, -6, -20, -22, -18, -20, -16, -18])
     var (t, y) = indexed().prefix[Add](axis=1).run(x)
     assert_equal(t.to_host(), sums.to_host())
@@ -95,6 +115,7 @@ def check(ctx: DeviceContext.Unknown) raises:
     var (_, z) = indexed().prefix[Add, True, True](axis=0).run(x)
     assert_equal(z.to_host(), [Int32(7), 8, 9, 10, 11, 12, 0, 0, 0, 0, 0, 0])
     var e = empty_dyn[.int32, 3](2, 0, 3, ctx=ctx)
+    assert_equal(indexed().reverse(axis=1).run(e).size(), 0)
     var empty_order = indexed().permute(2, 0, 1).run(e)
     assert_equal(empty_order.dim_at(0), 3)
     assert_equal(empty_order.dim_at(2), 0)

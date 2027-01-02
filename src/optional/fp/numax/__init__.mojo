@@ -295,6 +295,7 @@ __extension Plan:
         Use `indexed[1]().broadcast(axis=1)` for one value per row,
         or axis zero for one value per column. The vector must have
         the length of the retained axis, even for an empty matrix.
+        At higher rank the operand can also have the exact retained shape.
         """
         return _Across(self^, axis)
 
@@ -1629,6 +1630,14 @@ __extension Plan:
         Use `indexed().transpose().run(x)` to obtain an owned matrix.
         """
         return _Reshape[Self.N, True, matrix_only=True](self^._take(), [1, 0])
+
+    def reverse(deinit self, axis: Int) -> _Reshape[Self.N, True, reverse=True]:
+        """Reverse one axis with `indexed().reverse(axis=0).run(x)`.
+
+        A prior indexed map sees its original position. The result is an
+        owned, completed tensor on the input context.
+        """
+        return _Reshape[Self.N, True, reverse=True](self^._take(), [axis])
 
     def permute(deinit self, *axes: Int) -> _Reshape[Self.N, True]:
         """Reorder the axes of a contiguous tensor and complete on its context.
