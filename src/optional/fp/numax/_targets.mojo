@@ -254,7 +254,7 @@ def _lookup[
 ](node: N, position: F, *inputs: *Xs) raises -> _OptionalOutput[_Inputs[*Xs].Result[N]]:
     comptime d = _Inputs[*Xs].Result[N]
     comptime Out = _OptionalOutput[d]
-    comptime Storage = _Storage[Tuple[Int32, Scalar[d]]]
+    comptime Storage = _Storage[Optional[Scalar[d]]]
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
@@ -263,10 +263,10 @@ def _lookup[
             def choose[A: _IndexedView](i: Int, src: A) {var dst, var position}:
                 var at = position(len(src))
                 var present = at >= 0 and at < Int64(len(src))
-                var value = Scalar[d](0)
+                var value = Optional[Scalar[d]]()
                 if present:
-                    value = rebind_var[Scalar[d]](src._read(Int(at)))
-                dst.put(i, rebind_var[D.Value]((_flag(present), value)))
+                    value = Optional(rebind_var[Scalar[d]](src._read(Int(at))))
+                dst.put(i, rebind_var[D.Value](value^))
 
             _each_read[gpu](ctx, 1, view, choose)
             ctx.synchronize()

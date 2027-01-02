@@ -25,9 +25,9 @@ from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowSha
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
-from ._results import _Buffer, _Cell, _Fields
+from ._results import _Buffer, _Cell, _Fields, _Arms
 from ._placement import _linear
-from fp.arrays._terminals import _require_slots
+from fp.arrays._terminals import _require_slots, _Conditional
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
@@ -255,6 +255,15 @@ comptime _Output[d: DType, X: TensorLike] = (
 )
 
 
+def _pair_capacity[broadcast: Bool, A: TensorLike, B: TensorLike, *Xs: TensorLike](
+    a: A, b: B, *inputs: *Xs,
+) raises -> Int:
+    _destination[broadcast](a, *inputs)
+    _destination[broadcast](b, *inputs)
+    _disjoint(a, b)
+    return min(a.size(), b.size())
+
+
 def _write_plan[N: _Node, D: _Buffer, *Xs: TensorLike](
     node: N, dst: D, capacity: Int, *inputs: *Xs,
 ) raises:
@@ -262,7 +271,10 @@ def _write_plan[N: _Node, D: _Buffer, *Xs: TensorLike](
         ctx: _Context, view: V,
     ) raises {imm}:
         _require_slots(len(view), capacity)
-        _fill[gpu](ctx, view, dst)
+        comptime if _Conditional[V.Element]:
+            _fill[gpu](ctx, view, _Arms[V.Element, D](dst))
+        else:
+            _fill[gpu](ctx, view, dst)
 
     _run[True](node, consume, *inputs)
 
@@ -339,12 +351,24 @@ __extension Plan(_Branch):
         Each column must match its scalar result. Both columns must have
         enough room and be disjoint from each other and all inputs.
         """
-        _destination[Self.N._across[1]](output[0], *inputs)
-        _destination[Self.N._across[1]](output[1], *inputs)
-        _disjoint(output[0], output[1])
-        var n = min(output[0].size(), output[1].size())
+        var n = _pair_capacity[Self.N._across[1]](output[0], output[1], *inputs)
         var dst = _Fields(_Cell(_linear(output[0])), _Cell(_linear(output[1])))
         _write_plan(self._producer(), dst, n, *inputs)
+
+    def run_into[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B, C], *inputs: *Xs,
+    ) raises:
+        """Write a Result into disjoint success flags, values and errors.
+
+        Use `indexed().map[route]().run_into(columns, x)` with an Int32
+        flag column. Only the indicated payload is meaningful.
+        """
+        var n = _pair_capacity[Self.N._across[1]](output[1], output[2], *inputs)
+        _destination[Self.N._across[1]](output[0], *inputs)
+        _disjoint(output[0], output[1], output[2])
+        var arms = _Fields(_Cell(_linear(output[1])), _Cell(_linear(output[2])))
+        var dst = _Fields(_Cell(_linear(output[0])), arms)
+        _write_plan(self._producer(), dst, min(n, output[0].size()), *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():

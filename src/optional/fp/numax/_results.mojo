@@ -1,5 +1,7 @@
 """Store local scalar products as separate resident vectors."""
 
+from fp.arrays._terminals import _Conditional, _Payload, _flag
+from fp.data._result import _ResultType, Result, Ok, Err
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration.consumers import Fold, _FormOf, _ResultForm
@@ -130,8 +132,92 @@ struct _Product[A: _Columns, B: _Columns](_Columns):
         return _allocate_pair[Self.A, Self.B](ctx, layout, layout, fields)
 
 
+# The representation is chosen at the storage boundary. Keep the
+# native sum type between callbacks and never inspect an inactive arm.
+@fieldwise_init
+struct _Arms[T: Movable & Deinitable, D: _Buffer](_Buffer):
+    comptime Value = Self.T
+    var columns: Self.D
+
+    def put(self, i: Int, var value: Self.Value):
+        comptime S = _Encoding[Self.T]
+        comptime assert Self.D.Value == S.Fields.Value, "destination must match the projection"
+        self.columns.put(i, rebind_var[Self.D.Value](S.pack(value^)))
+
+    def get(self, i: Int) -> Self.Value:
+        comptime S = _Encoding[Self.T]
+        return S.unpack(rebind_var[S.Fields.Value](self.columns.get(i)))
+
+
+struct _Encoding[T: Movable & Deinitable]:
+    comptime Value = Self.T
+    comptime result = conforms_to(Self.T, _ResultType)
+    comptime A = _Payload[Self.T]
+    comptime B = downcast[Self.T, _ResultType].Error if Self.result else Self.A
+    comptime X = Scalar[_ScalarDType[Self.A]]
+    comptime Y = Scalar[_ScalarDType[Self.B]]
+    comptime Fields = _Product[_Column[Int32], _Product[_Column[Self.X], _Column[Self.Y]] if Self.result else _Column[Self.X]]
+    @staticmethod
+    def pack(var value: Self.T) -> Self.Fields.Value:
+        var a = Self.X(0)
+        comptime if Self.result:
+            var b = Self.Y(0)
+            var r = rebind_var[Result[Self.X, Self.Y]](value^)
+            var ok = r.is_ok()
+            if ok:
+                a = r^._take_ok()
+            else:
+                b = r^._take_err()
+            return rebind_var[Self.Fields.Value]((_flag(ok), (a, b)))
+        else:
+            var v = rebind_var[Optional[Self.X]](value^)
+            var present = Bool(v)
+            if present:
+                a = v.take()
+            return rebind_var[Self.Fields.Value]((_flag(present), a))
+
+    @staticmethod
+    def unpack(var fields: Self.Fields.Value) -> Self.T:
+        comptime if Self.result:
+            var (ok, (a, b)) = rebind_var[Tuple[Int32, Tuple[Self.X, Self.Y]]](fields^)
+            var r: Result[Self.X, Self.Y] = Ok(a) if ok != 0 else Err(b)
+            return rebind_var[Self.T](r^)
+        else:
+            var (present, value) = rebind_var[Tuple[Int32, Self.X]](fields^)
+            return rebind_var[Self.T](Optional(value) if present != 0 else Optional[Self.X]())
+
+
+struct _Tagged[T: Movable & Deinitable](_Columns):
+    comptime Value = Self.T
+    comptime S = _Encoding[Self.T]
+    comptime Output[L: TensorLayout] = (
+        Tuple[Tensor[.int32, L], _Column[Self.S.X].Output[L], _Column[Self.S.Y].Output[L]]
+        if Self.S.result else Tuple[Tensor[.int32, L], Tensor[_ScalarDType[Self.S.A], L]]
+    )
+
+    @staticmethod
+    def first(x: Self.Output[type_of(_vector_layout(0))]) raises -> Self.Value:
+        comptime if Self.S.result:
+            return Self.S.unpack(rebind_var[Self.S.Fields.Value]((x[0][0], (x[1][0], x[2][0]))))
+        else:
+            return Self.S.unpack(rebind_var[Self.S.Fields.Value]((x[0][0], x[1][0])))
+
+    @staticmethod
+    def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
+        def columns[D: _Buffer](var dst: D) raises {imm use}:
+            use(_Arms[Self.T, D](dst))
+
+        var fields = Self.S.Fields.allocate(ctx, layout, columns)
+        comptime if Self.S.result:
+            comptime R = Tuple[Tensor[.int32, L], Tuple[_Column[Self.S.X].Output[L], _Column[Self.S.Y].Output[L]]]
+            var (ok, (a, b)) = rebind_var[R](fields^)
+            return rebind_var[Self.Output[L]]((ok^, a^, b^))
+        else:
+            return rebind_var[Self.Output[L]](fields^)
+
+
 struct _Vectors(_ResultForm):
-    comptime Leaf[T: Movable & Deinitable] = _Column[T]
+    comptime Leaf[T: Movable & Deinitable] = _Tagged[T] if _Conditional[T] else _Column[T]
     comptime Pair[A: AnyType, B: AnyType] = _Product[downcast[A, _Columns], downcast[B, _Columns]]
 
 
@@ -161,5 +247,5 @@ __extension Tuple(_PairResult):
 
 comptime _Field[T: AnyType, i: Int] = Scalar[downcast[T, _PairResult]._column_dtype[i]()]
 comptime _Storage[T: Movable & Deinitable] = (
-    _Vectors.Leaf[T] if _NativeScalar[T] else _PairOf[_Field[T, 0], _Field[T, 1]]
+    _Vectors.Leaf[T] if _NativeScalar[T] or _Conditional[T] else _PairOf[_Field[T, 0], _Field[T, 1]]
 )

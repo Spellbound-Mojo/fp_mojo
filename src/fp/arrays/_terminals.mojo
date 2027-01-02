@@ -8,6 +8,8 @@ from fp.algebra.protocols import Monoid, _start_as, _combine_as
 from fp.algebra._accumulation import _Combine
 from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid, ProductMonoid
 from fp.iteration._properties import _NativeScalar
+from fp.algebra.instances import _OptionalElement
+from fp.data._result import _ResultType
 from fp.iteration._selection_views import _known_count
 from ._stages import stage as _stage, _After
 from fp._internal.errors import _propagate_error
@@ -184,8 +186,16 @@ trait _RowRequest(Copyable, Deinitable):
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]: ...
 
 
+comptime _Payload[T: Movable & Deinitable]: Movable & Deinitable = (
+    downcast[T, _ResultType].Value if conforms_to(T, _ResultType) else _OptionalElement[T]
+)
+comptime _Conditional[T: Movable & Deinitable] = _NativeScalar[_Payload[T]] and (
+    _NativeScalar[downcast[T, _ResultType].Error] if conforms_to(T, _ResultType) else T == Optional[_Payload[T]]
+)
+
+
 struct _RowResults(_ResultForm):
-    comptime Leaf[T: Movable & Deinitable] = T if _NativeScalar[T] else Never
+    comptime Leaf[T: Movable & Deinitable] = T if _NativeScalar[T] or _Conditional[T] else Never
     comptime Pair[A: AnyType, B: AnyType] = Tuple[
         downcast[A, Movable & Deinitable], downcast[B, Movable & Deinitable]
     ]
