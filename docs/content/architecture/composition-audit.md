@@ -775,6 +775,20 @@ the tail. The loop mapping kernel checks an order-sensitive sequence
 of writes to thread-local state. Owning output lists and choosing a
 backend stay with the host.
 
+### Indexed membership and early exit
+
+When facts justify an ordered search, `_edge` runs `while_loop` over
+a half-open interval. The step compares the midpoint with the key and
+discards at least one position. Direction and inclusion decide which
+side survives. This preserves both extreme integer keys. It never
+needs to increment the key or negate it.
+
+A unique key has at most one hit. Its count is the integer value of
+`any` over the position range, with the indexed read inside the
+predicate. The ordinary short-circuit rule determines the last read.
+An inverted test subtracts this count from the length. Admission and
+cost selection happen before either search and perform no reads.
+
 ### Positions and optional results
 
 `_WithIndex` binds the parent first. An indexed stride from zero to

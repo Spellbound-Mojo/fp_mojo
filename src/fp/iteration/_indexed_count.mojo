@@ -1,5 +1,7 @@
 """Indexed count execution shared by host queries and device clients."""
 
+from fp.control.loops import while_loop
+from .adapters import any as _any
 from ._count_plan import _CountChoices, _CountMethod
 from ._count_policy import _preferred_count_method
 from ._sources import _IndexedView
@@ -9,20 +11,25 @@ from ._view_facts import _int_at
 
 
 def _edge[after: Bool, V: _IndexedView](
-    view: V, key: Int, descending: Bool, var low: Int
+    view: V, key: Int, descending: Bool, low: Int
 ) -> Int:
     # Find either edge of a contiguous matching range. Do not negate keys or
     # form key + 1, which would lose one of the native Int endpoints.
-    var high = len(view)
-    while low < high:
-        var mid = low + (high - low) // 2
+    comptime Bounds = Tuple[Int, Int]
+
+    def open_interval(bounds: Bounds) -> Bool:
+        return bounds[0] < bounds[1]
+
+    def narrow(var bounds: Bounds) {imm view, imm key, imm descending} -> Bounds:
+        var (first, last) = bounds^
+        var mid = first + (last - first) // 2
         var x = _int_at(view, mid)
         var before = x > key if descending else x < key
         if before or (after and x == key):
-            low = mid + 1
-        else:
-            high = mid
-    return low
+            return (mid + 1, last)
+        return (first, mid)
+
+    return while_loop(open_interval, narrow, (low, len(view)))[0]
 
 
 def _ordered_count[V: _IndexedView](
@@ -46,10 +53,10 @@ def _ordered_count[V: _IndexedView](
 
 
 def _unique_count[V: _IndexedView](view: V, key: Int) -> Int:
-    for i in range(len(view)):
-        if _int_at(view, i) == key:
-            return 1
-    return 0
+    def matches(i: Int) {imm view, imm key} -> Bool:
+        return _int_at(view, i) == key
+
+    return Int(_any(range(len(view)), matches))
 
 
 @inline(.always)
