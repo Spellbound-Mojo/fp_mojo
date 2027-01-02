@@ -34,7 +34,7 @@ from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach, _Winner, _require_fold
 from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _Reshape, _AxisSlice
-from ._segments import _Packed, _RunLengths, _Grouping, _Expansion
+from ._segments import _Segments, _Packed, _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
@@ -878,6 +878,18 @@ struct _Edge[d: DType, last: Bool](Fold):
     @staticmethod
     def make() -> Self:
         return Self()
+
+
+__extension _Segments:
+    def find[p: def(var Scalar[Self.d]) thin -> Bool](self) raises -> _OptionalOutput[Self.d]:
+        """Use `var (present, values) = packed.find[positive]()` to read the first match per segment."""
+        def accept(x: Scalar[Self.d]) -> Bool:
+            return p(x)
+
+        def make() -> type_of(_Edge[Self.d, False]().filter(accept)):
+            return _Edge[Self.d, False]().filter(accept)
+
+        return rebind_var[_OptionalOutput[Self.d]](self.fold[make]())
 
 
 @fieldwise_init

@@ -1,10 +1,13 @@
 """Use native stable positions and the existing row consumer for variable ranges."""
 
-from fp.arrays._jobs import Plan, _Terminal, _Query
+from fp.arrays._jobs import indexed, Plan, _Terminal, _Query
 from fp.arrays._plan import _Natural, _Node, _Input
 from fp.arrays._stages import _Pass
 from fp.callables.protocols import Unary
-from fp.arrays._terminals import _flag, _FoldRows
+from fp.arrays._terminals import _flag, _FoldRows, _OrderedTerms, _Recurrence, _Seeded
+from fp.arrays.terminals import _prefix_step
+from fp.algebra._parallel import ParallelMonoid, _check_parallel
+from std.builtin.device_passable import DevicePassable
 from fp.callables._static import _ScalarFields
 from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType
@@ -12,12 +15,13 @@ from fp.iteration.consumers import Fold
 from numax.core import TensorLike, nonzero, argsort
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var, downcast
-from ._binding import _tile, _Inputs, _run
-from ._matrix import _matrix
+from ._binding import _Tile, _tile, _Inputs, _run
+from ._matrix import _matrix, _RowOrder
+from ._scan import _check_scan, _scan_ranges, _Outputs, _seeds
 from ._ordered import _fold_error
 from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
 from ._read import _dense
-from ._selection import _check_size, _mask, _gather, _Matches
+from ._selection import _count, _check_size, _mask, _gather, _Matches
 from ._targets import _natural
 from ._results import _Storage, _vector_layout, _Buffer, _Column, _Product, _FoldStorage
 from fp.iteration._views import _Reindexed, _Stride
@@ -80,6 +84,27 @@ struct _Slices[I: _IndexedView & _ScalarFields, V: _IndexedView & _ScalarFields,
         return _FoldRows[Self.C, Self.make]._range(self.values, first, size)
 
 
+# A borrowed tensor can have another mutable view. Never rely on the
+# original compaction to prove disjoint writes through today's offsets.
+@fieldwise_init
+struct _InvalidEnds[A: _IndexedView & _ScalarFields, B: _IndexedView & _ScalarFields](_IndexedView, _ScalarFields):
+    comptime Element = Bool
+    var left: Self.A
+    var right: Self.B
+    var extent: Int64
+
+    def __len__(self) -> Int:
+        return len(self.left)
+
+    def _read(self, i: Int) -> Bool:
+        var end = rebind_var[Int32](self.left._read(i))
+        var start = rebind_var[Int32](self.left._read(i - 1)) if i else Int32(0)
+        return (
+            start > end or end != rebind_var[Int32](self.right._read(i))
+            or (i + 1 == len(self) and Int64(end) != self.extent)
+        )
+
+
 @fieldwise_init
 struct _Segments[d: DType](Movable):
     var _values: Dynamic[Self.d, 1]
@@ -92,6 +117,98 @@ struct _Segments[d: DType](Movable):
     def ends(ref self) -> ref[self] Dynamic[.int32, 1]:
         """Borrow exclusive ends with `ref limits = packed.ends()`. Equal ends retain empty slices."""
         return self._ends
+
+    def _check[e: DType](self, other: _Segments[e]) raises:
+        var host = _on_host(self._values, self._ends, other._values, other._ends)
+        if self._values.size() != other._values.size() or self._ends.size() != other._ends.size():
+            raise Error("segments require matching boundaries")
+
+        def invalid[gpu: Bool]() raises {imm} -> Int:
+            var checks = _InvalidEnds(_tile(self._ends), _tile(other._ends), Int64(self._values.size()))
+            return _count[gpu](self._values.context(), checks, _Pass[Bool]())
+
+        if _execute(host, invalid):
+            raise Error("invalid or unequal segment boundaries")
+
+    def _retain[e: DType](self, var values: Dynamic[e, 1]) raises -> _Segments[e]:
+        var limits = self._ends.copy()
+        self._ends.context().synchronize()
+        return _Segments[e](values^, limits^)
+
+    def map[Y: Movable & Deinitable, //, f: def(var Scalar[Self.d]) thin -> Y](
+        self,
+    ) raises -> _Segments[_ScalarDType[Y]]:
+        """Apply a scalar projection with `packed.map[widen]()`. Copy the ends on the same context."""
+        var values = _natural(indexed().map[f](), self._values)
+        return self._retain(rebind_var[Dynamic[_ScalarDType[Y], 1]](values^))
+
+    def zip_with[e: DType, Y: Movable & Deinitable, //, f: def(var Scalar[Self.d], var Scalar[e]) thin -> Y](
+        self, other: _Segments[e],
+    ) raises -> _Segments[_ScalarDType[Y]]:
+        """Combine corresponding values with `packed.zip_with[add](other)`.
+
+        Every boundary must match. Checking this reads a scalar count.
+        """
+        self._check(other)
+        var job = indexed().zip_with[f](indexed[1]())
+        var values = _natural(job, self._values, other._values)
+        return self._retain(rebind_var[Dynamic[_ScalarDType[Y], 1]](values^))
+
+    def _scan[R: _Seeded, F: (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable](
+        self, initial: F,
+    ) raises -> _Outputs[R]:
+        var host = _on_host(self._values, self._ends)
+
+        def launch[gpu: Bool]() raises {imm} -> _Outputs[R]:
+            _check_scan[gpu](self._values.size())
+            self._check(self)
+            var ends = self._ends.tile()
+            var n = Int64(self._values.size())
+
+            def interval(row: Int) {var ends, var n} -> Tuple[Int, Int]:
+                var v = _Tile(ends, Int64(ends.dim[0]()))
+                return _Boundaries[type_of(v), True](v^, n).interval(row)
+
+            return _scan_ranges[gpu, R, 1](
+                self._values.context(), _tile(self._values), self._ends.size(),
+                _RowOrder(1, n, 1), _vector_layout(Int(n)), initial, interval,
+            )
+
+        return _execute(host, launch)
+
+    def scan[
+        S: TensorLike, C: Copyable & Deinitable, Y: Copyable & Deinitable,
+        //, step: def(var C, var Scalar[Self.d]) thin -> Tuple[C, Y], reverse: Bool = False,
+    ](self, seeds: S) raises -> _Outputs[_Recurrence[C, Scalar[Self.d], Y, step, reverse]]:
+        """Use `var (states, values) = packed.scan[step](seeds)` with one scalar seed per segment.
+
+        Emissions use packed positions. Each empty segment returns its seed.
+        """
+        comptime assert C == Scalar[S.dtype], "seed dtype must match the carry"
+        _seeds(self._values, self._ends.size(), seeds)
+        var data = seeds.tile()
+
+        def initial(i: Int) {var data} -> C:
+            return rebind_var[C](data[i])
+
+        return self._scan[_Recurrence[C, Scalar[Self.d], Y, step, reverse]](initial)
+
+    def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
+        self,
+    ) raises -> Tuple[Dynamic[Self.d, 1], Dynamic[Self.d, 1]]:
+        """Use `var (totals, values) = packed.prefix[Add]()` for independent ordered prefixes.
+
+        Empty segments contribute the identity. Emissions retain packed positions.
+        """
+        comptime T = Scalar[Self.d]
+        _check_parallel[P]()
+        comptime assert T == P.Algebra.Value, "prefix monoid must match packed values"
+
+        def initial(i: Int) {} -> T:
+            return _OrderedTerms[P, T, reverse].empty()
+
+        comptime R = _Recurrence[T, T, T, _prefix_step[P, T, reverse, exclusive], reverse]
+        return rebind_var[Tuple[Dynamic[Self.d, 1], Dynamic[Self.d, 1]]](self._scan[R](initial))
 
     def fold[C: Fold, //, make: def() thin -> C](self) raises -> _FoldStorage[C].Out:
         """Reuse each range in order with `packed.fold[total]()`."""

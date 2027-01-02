@@ -73,6 +73,13 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, C: T
     return _scan_with[matrix, R](node, shape, read_seed, *inputs)
 
 
+def _check_scan[gpu: Bool](n: Int) raises:
+    # Mojo 1.3 on Metal can return unchanged seeds and unwritten emissions.
+    comptime if _MetalBelow[gpu, 3]:
+        if n:
+            raise Error("nonempty tensor scan on Metal requires -O3")
+
+
 def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable, *Xs: TensorLike](
     node: N, shape: _RowShape, read_seed: F, *inputs: *Xs,
 ) raises -> _Outputs[R, Xs[0].rank]:
@@ -81,41 +88,55 @@ def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & De
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
     ) raises {imm read_seed, imm shape, imm dims} -> _Outputs[R, Xs[0].rank]:
-        comptime assert R.Input == V.Element, "input dtype must match the transition"
-        var rows = shape.rows
         var width = shape.width(len(view))
-        # With Mojo 1.3 on Metal the transition can be skipped at O0–O2,
-        # returning unchanged seeds and leaving the emissions unwritten.
-        comptime if _MetalBelow[gpu, 3]:
-            if rows and width:
-                raise Error("nonempty tensor scan on Metal requires -O3")
+        _check_scan[gpu](len(view))
         var extent = Int64(width)
-        var order = shape.order(width)
 
-        def output[C: _Buffer, D: _Buffer](var sums: C, var dst: D) raises {imm}:
-            comptime assert C.Value == R.Carry and D.Value == R.Emission
+        def interval(row: Int) {var extent} -> Tuple[Int, Int]:
+            return (row * Int(extent), Int(extent))
 
-            def emit(target: Tuple[D, _RowOrder], i: Int, var value: R.Emission):
-                target[0].put(target[1]._read(i), rebind_var[D.Value](value^))
-
-            def scan_row[A: _IndexedView](row: Int, src: A) {var}:
-                var carry = _Carry(read_seed(row))
-                _scan_row[R.Reverse, R.Input, R.Emission, R._advance, emit](
-                    src, row, Int(extent), carry, (dst, order)
-                )
-                sums.put(row, rebind_var[C.Value](carry.take()))
-
-            if order.inner != 1:
-                var column = _Reindexed(view.copy(), order)
-                _each_read[gpu](ctx, rows, column, scan_row)
-            else:
-                _each_read[gpu](ctx, rows, view, scan_row)
-            ctx.synchronize()
-
-        return rebind_var[_Outputs[R, Xs[0].rank]](
-            _allocate_pair[_Storage[R.Carry], _Storage[R.Emission]](
-                ctx, _vector_layout(rows), _row_layout[Xs[0].rank](dims, rows * width), output
-            )
+        return _scan_ranges[gpu, R, Xs[0].rank](
+            ctx, view, shape.rows, shape.order(width), _row_layout[Xs[0].rank](dims, len(view)),
+            read_seed, interval,
         )
 
     return _run[matrix](node, consume, *inputs)
+
+
+# The same transition visits a fixed row or a checked packed interval.
+# Only the position map knows where an emission belongs in the output.
+def _scan_ranges[
+    gpu: Bool, R: _Seeded, rank: Int, V: _IndexedView & Copyable,
+    F: (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable,
+    I: (def(Int) -> Tuple[Int, Int]) & DevicePassable & ImplicitlyCopyable & RegisterPassable,
+](
+    ctx: _Context, view: V, rows: Int, order: _RowOrder, layout: _RowLayout[rank],
+    read_seed: F, interval: I,
+) raises -> _Outputs[R, rank]:
+    comptime assert R.Input == V.Element, "input dtype must match the transition"
+    def output[C: _Buffer, D: _Buffer](var sums: C, var dst: D) raises {imm}:
+        comptime assert C.Value == R.Carry and D.Value == R.Emission
+
+        def emit(target: Tuple[D, _RowOrder], i: Int, var value: R.Emission):
+            target[0].put(target[1]._read(i), rebind_var[D.Value](value^))
+
+        def scan_row[A: _IndexedView](row: Int, src: A) {var}:
+            var (first, width) = interval(row)
+            var carry = _Carry(read_seed(row))
+            _scan_row[R.Reverse, R.Input, R.Emission, R._advance, emit](
+                src, first, width, carry, (dst, order)
+            )
+            sums.put(row, rebind_var[C.Value](carry.take()))
+
+        if order.inner != 1:
+            var column = _Reindexed(view.copy(), order)
+            _each_read[gpu](ctx, rows, column, scan_row)
+        else:
+            _each_read[gpu](ctx, rows, view, scan_row)
+        ctx.synchronize()
+
+    return rebind_var[_Outputs[R, rank]](
+        _allocate_pair[_Storage[R.Carry], _Storage[R.Emission]](
+            ctx, _vector_layout(rows), layout, output
+        )
+    )

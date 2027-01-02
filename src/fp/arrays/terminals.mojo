@@ -127,7 +127,7 @@ def _scan_row[
     //, reverse: Bool, X: Movable & Deinitable, Y: Movable & Deinitable,
     step: def(var C, var X) thin -> Tuple[C, Y], emit: def(D, Int, var Y) thin,
 ](
-    source: V, row: Int, width: Int, mut carry: _Carry[C], var dst: D,
+    source: V, first: Int, width: Int, mut carry: _Carry[C], var dst: D,
 ):
     # Only the pointer travels through the loop. The owner and the
     # destination's native origin stay live in the caller's frame.
@@ -145,7 +145,7 @@ def _scan_row[
 
     var slot = Pointer(to=carry)
     _ = _indexed[type_of(slot), Context, Never, advance[origin_of(carry)], 1](
-        0, width, (Pointer(to=source), dst^, row * width, width), slot
+        0, width, (Pointer(to=source), dst^, first, width), slot
     )
 
 
@@ -164,8 +164,19 @@ def _scan_rows[
 
     for row in range(rows):
         var carry = initial(row)
-        _scan_row[reverse, X, Y, step, emit](source, row, width, carry, out)
+        _scan_row[reverse, X, Y, step, emit](source, row * width, width, carry, out)
         final[row] = carry.take()
+
+
+def _prefix_step[P: ParallelMonoid, T: Movable & Deinitable, reverse: Bool, exclusive: Bool](
+    var acc: T, var item: T,
+) -> Tuple[T, T] where conforms_to(T, Copyable):
+    comptime Terms = _OrderedTerms[P, T, reverse]
+    comptime if exclusive:
+        return (Terms.join(acc.copy(), item^), acc^)
+    else:
+        var total = Terms.join(acc^, item^)
+        return (total.copy(), total^)
 
 
 def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](
@@ -182,14 +193,9 @@ def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](
     def identity(row: Int, out state: _Carry[V.Element]):
         state = _Carry(Terms.empty())
 
-    def prefix(var acc: V.Element, var item: V.Element) -> Tuple[V.Element, V.Element]:
-        comptime if exclusive:
-            return (Terms.join(acc.copy(), item^), acc^)
-        else:
-            var total = Terms.join(acc^, item^)
-            return (total.copy(), total^)
-
-    _scan_rows[reverse, V.Element, prefix](job._binding._view, request.rows, width, identity, final, output)
+    _scan_rows[reverse, V.Element, _prefix_step[P, V.Element, reverse, exclusive]](
+        job._binding._view, request.rows, width, identity, final, output
+    )
 
 
 def run[

@@ -84,10 +84,89 @@ def columns(ctx: DeviceContext.Unknown) raises:
     assert_equal(unchanged[2].to_host(), states[2].to_host())
 
 
+def large(var x: Int32) -> Bool:
+    return x >= 3
+
+
+def packed_rows(ctx: DeviceContext.Unknown) raises:
+    from ordered import Add, Ordered
+    from coordinate_jobs import advance, shift, adjust, total
+    from structured_jobs import emit
+
+    var m = Static[.int32, 3, 3]([1, 0, 3, 0, 0, 0, 4, 5, 6], ctx)
+    var job = indexed().filter(Above(Int32(0))).compact(axis=1)
+    var a = job.run(m)
+    var mapped = a.map[adjust]()
+    assert_equal(mapped.values().to_host(), [Int64(2), 4, 5, 6, 7])
+    assert_equal(mapped.ends().to_host(), [Int32(2), 2, 5])
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var refused = False
+        try:
+            _ = a.prefix[Add]()
+        except e:
+            refused = "-O3" in String(e)
+        assert_true(refused)
+        return
+
+    var other = job.run(Static[.int32, 3, 3]([2, 3, 0, 0, 0, 0, 4, 3, 9], ctx))
+    var zipped = a.zip_with[shift](other)
+    assert_equal(zipped.fold[total]().to_host(), [Int32(-1), 0, -1])
+    var different = job.run(Static[.int32, 3, 3]([1, 0, 0, 0, 2, 0, 4, 5, 6], ctx))
+    var rejected = False
+    try:
+        _ = a.zip_with[shift](different)
+    except e:
+        rejected = "boundaries" in String(e)
+    assert_true(rejected)
+    var (flags, hit) = a.find[large]()
+    assert_equal(flags.to_host(), [Int32(1), 0, 1])
+    assert_equal(hit.to_host(), [Int32(3), 0, 4])
+    var (sums, y) = a.prefix[Add]()
+    assert_equal(sums.to_host(), [Int32(4), 0, 15])
+    assert_equal(y.to_host(), [Int32(1), 4, 4, 9, 15])
+    var (first, suffix) = a.prefix[Ordered, True, True]()
+    assert_equal(first.to_host(), [Int32(1), 0, 4])
+    assert_equal(suffix.to_host(), [Int32(3), 0, 5, 6, 0])
+    var seeds = Static[.int32, 3]([4, 7, 15], ctx)
+    var (final, z) = a.scan[advance, True](seeds)
+    assert_equal(z.to_host(), [Int32(7), 4, 26, 21, 15])
+    assert_equal(final.to_host(), [Int32(8), 7, 30])
+    var (_, (present, _)) = a.scan[emit](seeds)
+    assert_equal(present.to_host(), [Int32(0), 0, 0, 0, 0])
+    rejected = False
+    try:
+        _ = a.scan[advance](Static[.int32, 2](ctx))
+    except e:
+        rejected = "one seed" in String(e)
+    assert_true(rejected)
+
+    var zero = job.run(empty_dyn[.int32, 2](3, 0, ctx=ctx))
+    var (same, blank) = zero.scan[advance](seeds)
+    assert_equal(same.to_host(), seeds.to_host())
+    assert_equal(blank.size(), 0)
+    var none = job.run(empty_dyn[.int32, 2](0, 3, ctx=ctx))
+    assert_equal(none.prefix[Add]()[0].size(), 0)
+    # A caller can retain a tensor alias. Validate before parallel writes.
+    for i in range(2):
+        var changed = job.run(m)
+        changed.ends()[i + 1] = 1
+        rejected = False
+        try:
+            _ = changed.prefix[Add]()
+        except e:
+            rejected = "boundaries" in String(e)
+        assert_true(rejected)
+
+
+def check(ctx: DeviceContext.Unknown) raises:
+    columns(ctx)
+    packed_rows(ctx)
+
+
 def main() raises:
     from std.sys import has_accelerator
     comptime if has_accelerator():
         var gpu = DeviceContext()
-        columns(Static[.int32, 1](gpu).context())
+        check(Static[.int32, 1](gpu).context())
     else:
-        columns(Static[.int32, 1]().context())
+        check(Static[.int32, 1]().context())
