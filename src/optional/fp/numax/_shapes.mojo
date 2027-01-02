@@ -9,7 +9,7 @@ from numax.core.tensor import Dynamic, slice as _slice
 from std.builtin.rebind import rebind_var
 from ._binding import _Inputs, _run
 from ._placement import _Context, _domain, _execute, _on_host
-from ._matrix import _Dims
+from ._matrix import _Dims, _dimensions
 from fp.callables._static import _ScalarFields
 from layout import row_major
 from ._results import _Storage
@@ -36,6 +36,9 @@ struct _Permutation[rank: Int](_IndexedView, _ScalarFields):
         self.base = 0
         self.dims = _Dims[Self.rank]()
         self.strides = _Dims[Self.rank]()
+        # Positions index the logical producer, even when a strided
+        # source had to be gathered before its slot could be bound.
+        var logical = row_major(_dimensions(x))
         var seen = List[Bool](length=Self.rank, fill=False)
         comptime for i in range(Self.rank):
             var axis = i if reverse else axes[i]
@@ -44,7 +47,10 @@ struct _Permutation[rank: Int](_IndexedView, _ScalarFields):
             seen[axis] = True
             comptime T = _Dims[Self.rank].Ts[i]
             self.dims[i] = rebind_var[T](Int64(x.dim_at(axis)))
-            var stride = Int64(x.stride_at(axis))
+            var stride = Int64(0)
+            comptime for j in range(Self.rank):
+                if axis == j:
+                    stride = Int64(logical.stride[j]().value())
             if reverse and axis == axes[0] and self.size and x.dim_at(axis) > 1:
                 self.base = Int64(x.dim_at(axis) - 1) * stride
                 stride = -stride
@@ -73,7 +79,7 @@ struct _Reshape[N: _Node, reorder: Bool, matrix_only: Bool = False, reverse: Boo
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out[*Xs]:
         """Complete an owned permutation or row-major vector on the input context."""
         comptime Out = Self.Out[*Xs]
-        _domain[Self.N._across[1]](inputs[0], *inputs)
+        _domain[Self.N._across[1], gather=True](inputs[0], *inputs)
         comptime if Self.reverse and Xs[0].rank == 1:
             if self.axes[0] != 0:
                 raise Error("axis outside tensor rank")
@@ -96,12 +102,12 @@ struct _Reshape[N: _Node, reorder: Bool, matrix_only: Bool = False, reverse: Boo
                 var positions = _Reindexed(view.copy(), order.copy())
                 return rebind_var[Out](_materialize[gpu, _Storage[V.Element]](ctx, positions, row_major(order.dims)))
 
-            return _run[True](self.node, permute, *inputs)
+            return _run[True, gather=True](self.node, permute, *inputs)
         else:
             def flatten[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises -> Out:
                 return rebind_var[Out](_dense[gpu](ctx, view))
 
-            return _run[True](self.node, flatten, *inputs)
+            return _run[True, gather=True](self.node, flatten, *inputs)
 
 
 @fieldwise_init

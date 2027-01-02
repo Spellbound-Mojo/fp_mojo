@@ -8,11 +8,12 @@ from fp.arrays._plan import _Node, _At, _at_positions
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
-from ._matrix import _coordinates, _Coordinates
-from layout import ImmTileTensor, TensorLayout
+from ._matrix import _coordinates, _Coordinates, _dimensions
+from layout import ImmTileTensor, TensorLayout, TileTensor, row_major
 from numax.core import TensorLike
+from numax.core.tensor import reshape_dyn
 from std.builtin.rebind import downcast, rebind_var
-from ._placement import _Context, _execute, _on_host, _layout
+from ._placement import _Context, _execute, _on_host, _layout, _contiguous
 
 
 trait _AxisSource(_IndexedView):
@@ -127,16 +128,25 @@ struct _Inputs[*Xs: TensorLike]:
     comptime Result[N: _Node] = _ScalarDType[Self.Element[N]]
 
     @staticmethod
-    def apply[i: Int, I: _Invocation, N: _Node, A: _Result](
+    def apply[i: Int, I: _Invocation, N: _Node, A: _Result, gather: Bool = False](
         var operation: I, node: N, action: A, *args: *Self.Xs,
     ) raises -> I.Out[A]:
         comptime if i == Self.Xs.length:
             return operation.invoke(node, action)
         else:
             ref x = args[i]
-            _layout[False](x)
+            comptime if gather and Self.Xs[i].rank > 1:
+                if not _contiguous(x):
+                    # NuMax owns the physical read. Restore logical axes on
+                    # the compact storage and retain it through completion.
+                    var held = reshape_dyn[rank=1](x, x.size())
+                    var tile = TileTensor(held.tile().unsafe_ptr(), row_major(_dimensions(x)))
+                    var packed = Indexed(_Tile(tile.as_imm(), Int64(x.size())))
+                    return Self.apply[i+1, gather=True](_Slot(operation^, Pointer(to=packed)), node, action, *args)
+            else:
+                _layout[False](x)
             var item = Indexed(_tile(x))
-            return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
+            return Self.apply[i+1, gather=gather](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
 
 # Bind a selected view directly into slot zero. Keep its true origins
@@ -170,7 +180,7 @@ def _run[
     dense: Bool,
     R: Movable & Deinitable,
     K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
-    N: _Node, *Xs: TensorLike,
+    N: _Node, *Xs: TensorLike, gather: Bool = False,
 ](node: N, use: K, *inputs: *Xs) raises -> R:
     comptime for i in range(Xs.length):
         comptime if N._across[i]:
@@ -187,4 +197,4 @@ def _run[
 
         return _execute(host, launch)
 
-    return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(consume), *inputs)
+    return _Inputs[*Xs].apply[0, gather=gather](_Invoke(), node, _Use(consume), *inputs)

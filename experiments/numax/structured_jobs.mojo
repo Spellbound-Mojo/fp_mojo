@@ -4,7 +4,8 @@ from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
 from fp.numax import indexed
 from fp.iteration import minimum, maximum
-from fp.arrays import Above
+from fp.arrays import Above, stage
+from coordinate_jobs import total
 from std.testing import assert_equal, assert_true
 from segment_jobs import route
 
@@ -18,11 +19,29 @@ def emit(var carry: Int32, var item: Int32) -> Tuple[Int32, Optional[Int32]]:
 
 
 def check(ctx: DeviceContext.Unknown) raises:
+    from layout import TileTensor
+    from layout.layout import Layout
+    from std.utils.coord import Coord
+    from numax.core import TensorView
+    var owner = Static[.int32, 2, 3]([1, 2, 100, 3, 4, 200], ctx)
+    var padded = TensorView(TileTensor(owner.tile().unsafe_ptr(), Layout(Coord(2, 2), Coord(3, 1))), ctx)
+    assert_equal(indexed().reverse(axis=0).run(padded).to_host(), [Int32(3), 4, 1, 2])
+    assert_equal(indexed().transpose().run(padded).to_host(), [Int32(1), 3, 2, 4])
+    from composed_jobs import label
+    var numbered = indexed().map_with_index[label]().flatten().run(padded)
+    assert_equal(numbered.to_host(), [Int32(1), 12, 23, 34])
     packs(ctx)
     var x = Static[.int32, 4]([-1, 0, 3, 5], ctx)
     var (tag, value) = indexed().map[keep]().run(x)
     assert_equal(tag.to_host(), [Int32(1), 1, 0, 0])
     assert_equal(value.to_host(), [Int32(-1), 0, 0, 0])
+    var both = indexed().fork(stage[keep](), stage[route]())
+    var ((valid, raw), (success, positive, negative)) = both.run(owner)
+    assert_equal(valid.to_host(), [Int32(0), 0, 0, 0, 0, 0])
+    assert_equal(raw.dim_at(0), 2)
+    assert_equal(success.to_host(), [Int32(1), 1, 1, 1, 1, 1])
+    assert_equal(positive.to_host(), [Int64(1), 2, 100, 3, 4, 200])
+    assert_equal(negative.dim_at(1), 3)
     var (ok, a, b) = indexed().map[route]().run(x)
     assert_equal(ok.to_host(), [Int32(0), 0, 1, 1])
     assert_equal(a.to_host(), [Int64(0), 0, 3, 5])
@@ -44,6 +63,23 @@ def check(ctx: DeviceContext.Unknown) raises:
         rejected = True
     assert_true(rejected)
     assert_equal(short[0].to_host(), [Int32(8), 8, 8, 8])
+    var base = Static[.int32, 4]([9, 9, 9, 9], ctx)
+    var alias = (TensorView(base.tile(), ctx), Static[.int64, 4](ctx), TensorView(base.tile(), ctx))
+    rejected = False
+    try:
+        indexed().map[route]().run_into(alias, x)
+    except:
+        rejected = True
+    assert_true(rejected)
+    assert_equal(base.to_host(), [Int32(9), 9, 9, 9])
+    var source = (TensorView(base.tile(), ctx), Static[.int64, 4](ctx), TensorView(x.tile(), ctx))
+    rejected = False
+    try:
+        indexed().map[route]().run_into(source, TensorView(x.tile(), ctx))
+    except:
+        rejected = True
+    assert_true(rejected)
+    assert_equal(base.to_host(), [Int32(9), 9, 9, 9])
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
     var (flags, good, errors) = indexed().map[route]().run(empty)
     assert_equal(flags.size() + good.size() + errors.size(), 0)
@@ -55,6 +91,10 @@ def check(ctx: DeviceContext.Unknown) raises:
         assert_equal(final.to_host(), [Int32(3), 15])
         assert_equal(valid.to_host(), [Int32(1), 1, 0, 0])
         assert_equal(values.to_host(), [Int32(-1), 0, 0, 0])
+
+
+def routed() -> type_of(total().map(route)):
+    return total().map(route)
 
 
 def bounds() -> type_of(minimum[Int32]() & maximum[Int32]()):
@@ -71,6 +111,8 @@ def folds(ctx: DeviceContext.Unknown) raises:
     assert_equal(job.run(x), expected)
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
     assert_equal(indexed().fold[minimum[Int32]]().run(empty), Optional[Int32]())
+    assert_true(indexed().fold[routed]().run(x).is_ok())
+    assert_true(not indexed().fold[routed]().run(empty).is_ok())
     var m = Static[.int32, 2, 2]([-1, 0, 3, 5], ctx)
     var (found, first) = indexed().filter(Above(Int32(-1))).first(axis=1).run(m)
     assert_equal(found.to_host(), [Int32(1), 1])
@@ -87,7 +129,6 @@ def folds(ctx: DeviceContext.Unknown) raises:
 
 
 def packs(ctx: DeviceContext.Unknown) raises:
-    from coordinate_jobs import total
     from segment_jobs import first_pair
     var x = Static[.int32, 2, 3, 2]([0, 2, -3, 4, -5, 6, 7, 0, 9, -1, -11, 0], ctx)
     var query = indexed().filter(Above(Int32(0)))

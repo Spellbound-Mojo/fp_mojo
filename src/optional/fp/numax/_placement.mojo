@@ -74,18 +74,33 @@ def _shape[X: TensorLike, Y: TensorLike](x: X, y: Y) raises:
             raise Error("expected equal tensor shapes")
 
 
+# Validate the physical span before a native gather. A caller-supplied
+# destination and any direct linear read still require a dense layout.
+def _contiguous[X: TensorLike](x: X) raises -> Bool:
+    if not x.size():
+        return True
+    var dense = True
+    var stride = 1
+    var last = 0
+    for axis in range(X.rank - 1, -1, -1):
+        var n = x.dim_at(axis)
+        if n > 1:
+            var step = x.stride_at(axis)
+            if step <= 0 or step > (Int.max - last) // (n - 1):
+                raise Error("expected positive representable tensor strides")
+            last += (n - 1) * step
+            dense &= step == stride
+        stride *= n
+    return dense
+
+
 def _layout[X: TensorLike, //, output: Bool](x: X) raises:
     comptime if X.rank == 1:
         _vector[output](x)
     else:
         comptime assert X.rank > 1, "expected a vector or higher-rank tensor"
-        if x.size():
-            var stride = 1
-            for axis in range(X.rank - 1, -1, -1):
-                var n = x.dim_at(axis)
-                if n > 1 and x.stride_at(axis) != stride:
-                    raise Error("expected a contiguous row-major tensor")
-                stride *= n
+        if not _contiguous(x):
+            raise Error("expected a contiguous row-major tensor")
 
 
 comptime _Linear[L: TensorLayout] = L if L.rank == 1 else type_of(row_major(Coord(0)))
@@ -101,13 +116,14 @@ def _linear[X: TensorLike](ref x: X) -> TileTensor[X.dtype, _Linear[X.LayoutType
         return rebind_var[TileTensor[X.dtype, _Linear[X.LayoutType], origin_of(x)]](flat)
 
 
-def _domain[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
+def _domain[broadcast: Bool, O: TensorLike, *Xs: TensorLike, gather: Bool = False](target: O, *inputs: *Xs) raises:
     # Validate extents even if one axis is empty. A repeated operand
     # has its own length check when the axis is bound.
     comptime for i in range(Xs.length):
         comptime if not (broadcast and i == 1) and (O.rank != 1 or Xs[i].rank != 1):
             _shape(target, inputs[i])
-        _layout[False](inputs[i])
+        comptime if not gather or Xs[i].rank == 1:
+            _layout[False](inputs[i])
 
 
 def _destination[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
