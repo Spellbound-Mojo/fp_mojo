@@ -16,12 +16,12 @@ from fp.data._result import Result, Ok, Err, _ResultType, _transform_result_owne
 from fp.iteration._advance import _OwnedElement, _next_optional, _output_list
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._receiver import _unary_repeated_as
-from ._branches import _OptionalGuard, _ResultGuard, _TraverseBranch
+from ._branches import _optional_choose, _OptionalGuard, _ResultGuard, _TraverseBranch
 from ._accumulation import _Combine, _OptionalAcc
 from .monoids import ListMonoid
 from ._result_accumulation import _result_map2, _result_loop, _ResultLoopCompatible, _FirstError
 from ._selection import _CollectionFilter, _Keep
-from .protocols import _FamilyCallable, _Step
+from .protocols import _FamilyCallable, _Step, _BindFirst, _map_as
 from fp.callables._views import _UnaryViewable
 from .protocols import (_FamilyCarrier, _NativeFoldCompatible, _LiveAccumulator, _pure, Functor, Applicative, ApplicativeError, ErrorMapping, Monad, Traversable, _Lifting, _Accumulate, _Present, _Item, _iterator,
                         _next_item, _start_as, _AccumulatePair, _map_accumulate, _Append, _LinearLoopCompatible, _LinearProducerCompatible)
@@ -271,10 +271,8 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
             The callback's error, unchanged.
         """
         comptime assert Self.MapCompatible[V, F], "algebra: Optional carrier required"
-        var present = rebind_var[Optional[F.Arg]](value^)
-        if present:
-            return Optional(call_once(f^, present.unsafe_take()))
-        return Optional[F.Out]()
+        # The identity target adds no effects and keeps the Optional shape.
+        return Self.traverse[IdentityFamily](f^, value^)
 
     @staticmethod
     def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:
@@ -316,13 +314,19 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
         comptime assert Self.CombineCompatible[V, F, R], "map2: same family required"
         comptime E = Self.CombineError[V, F, R]
         comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, R.Error], "map2: incompatible native errors"
-        var first = rebind_var[Optional[F.First]](left^)
-        if not first:
+        # A skipped right is dropped before the combiner (tuple field order).
+        # Bind before forcing so a throwing thunk drops the combiner before
+        # the left payload, just like an absent right. Neither needs a copy.
+        comptime Context = Tuple[R, F]
+        def present(var first: F.First, var context: Context) raises E -> Optional[F.Out]:
+            var (make_right, combine) = context^
+            var bound = _BindFirst[F](combine^, first^)
+            var second = rebind_var[Optional[F.Second]](_thunk_once_as[E](make_right^))
+            return _map_as[E, Self](bound^, second^)
+        def absent(var unused: Context) raises E -> Optional[F.Out]:
             return Optional[F.Out]()
-        var second = rebind_var[Optional[F.Second]](_thunk_once_as[E](right^))
-        if not second:
-            return Optional[F.Out]()
-        return Optional(_binary_once_as[E](f^, first.unsafe_take(), second.unsafe_take()))
+        return _optional_choose[F.First, Optional[F.Out], Context, E, present, absent](
+            rebind_var[Optional[F.First]](left^), (right^, f^))
 
     @staticmethod
     def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
@@ -345,10 +349,8 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
         """
         comptime assert Self.MapCompatible[V, F], "algebra: Optional carrier required"
         comptime assert Self.CarrierCompatible[F.Out], "flat_map: Optional callback required"
-        var present = rebind_var[Optional[F.Arg]](value^)
-        if present:
-            return call_once(f^, present.unsafe_take())
-        return rebind_var[F.Out](Optional[_OwnedElement[F.Out]]())
+        return rebind_var[F.Out](_OptionalGuard[IdentityFamily, F](f^).call_once(
+            rebind_var[Optional[F.Arg]](value^)))
 
     @staticmethod
     def traverse[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var source: V

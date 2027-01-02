@@ -14,35 +14,35 @@ from ._adapt import _map_as
 
 
 def _optional_choose[T: Movable & Deinitable, R: Movable & Deinitable,
-                     C: ThunkContract & Movable & Deinitable,
-                     present: def(var T) thin -> R,
-                     absent: def(var C) raises C.Error thin -> R](
-    var source: Optional[T], var factory: C
-) raises C.Error -> R:
-    """Move the present payload or invoke the absence branch; destroy unused owners."""
+                     C: Movable & Deinitable, X: Movable & Deinitable,
+                     present: def(var T, var C) raises X thin -> R,
+                     absent: def(var C) raises X thin -> R](
+    var source: Optional[T], var context: C
+) raises X -> R:
+    """Give exactly one branch the context and move the payload only on presence."""
     if source:
-        return present(source.unsafe_take())
-    return absent(factory^)
+        return present(source.unsafe_take(), context^)
+    return absent(context^)
 
 
 def _optional_get_or_else[C: ThunkContract & Movable & Deinitable](
     var source: Optional[C.Out], var make_default: C
 ) raises C.Error -> C.Out:
-    def present(var value: C.Out) -> C.Out:
+    def present(var value: C.Out, var unused: C) raises C.Error -> C.Out:
         return Identity[C.Out]().call(value^)
     def absent(var factory: C) raises C.Error -> C.Out:
         return call_once(factory^)
-    return _optional_choose[C.Out, C.Out, C, present, absent](source^, make_default^)
+    return _optional_choose[C.Out, C.Out, C, C.Error, present, absent](source^, make_default^)
 
 
 def _optional_to_result[T: Movable & Deinitable, C: ThunkContract & Movable & Deinitable](
     var source: Optional[T], var make_error: C
 ) raises C.Error -> Result[T, C.Out]:
-    def present(var value: T) -> Result[T, C.Out]:
+    def present(var value: T, var unused: C) raises C.Error -> Result[T, C.Out]:
         return _keep_ok[T, C.Out](value^)
     def absent(var factory: C) raises C.Error -> Result[T, C.Out]:
         return _keep_err[T, C.Out](call_once(factory^))
-    return _optional_choose[T, Result[T, C.Out], C, present, absent](source^, make_error^)
+    return _optional_choose[T, Result[T, C.Out], C, C.Error, present, absent](source^, make_error^)
 
 
 @fieldwise_init
@@ -57,10 +57,19 @@ struct _OptionalGuard[M: Applicative, F: UnaryContract & Movable & Deinitable](
     comptime Arg = Optional[Self.F.Arg]
     comptime Out = Self.M._Joined[Self.Absent, Self.F.Out]
     comptime Error = Self.F.Error
+
+    @staticmethod
+    def _present(var value: Self.F.Arg, var f: Self.F) raises Self.Error -> Self.Out:
+        return Self.M._join_right[Self.Absent, Self.F.Out](call_once(f^, value^))
+
+    @staticmethod
+    def _absent(var unused: Self.F) raises Self.Error -> Self.Out:
+        return Self.M._join_left[Self.Absent, Self.F.Out](_pure[Self.M](Optional[Self.B]()))
+
     def call_once(deinit self, var arg: Self.Arg) raises Self.Error -> Self.Out:
-        if not arg:
-            return Self.M._join_left[Self.Absent, Self.F.Out](_pure[Self.M](Optional[Self.B]()))
-        return Self.M._join_right[Self.Absent, Self.F.Out](call_once(self.function^, arg.unsafe_take()))
+        return _optional_choose[Self.F.Arg, Self.Out, Self.F, Self.Error,
+                                Self._present, Self._absent](arg^, self.function^)
+
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         comptime assert RepeatableUnary[Self.F]
         comptime View = _UnaryView[Self.F, origin_of(self.function)]

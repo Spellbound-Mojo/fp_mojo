@@ -1,9 +1,9 @@
 """Check fixed-size local computations on independently readable array elements."""
 
 from std.testing import assert_equal
-from fp.algebra import SIMDSumMonoid, map, map2
+from fp.algebra import IdentityFamily, SIMDSumMonoid, get_or_else_effect, map, map2
 from fp.arrays import Dense, Expression, indexed, run as evaluate
-from fp.callables import Unary, Binary
+from fp.callables import Unary, Binary, Thunk
 from fp.data import Err, Ok, Result
 from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, modify, run, writer
 from fp.functions import pipeline
@@ -54,6 +54,13 @@ def checked(x: Int32, code: Int32) -> Checked:
 
 
 @fieldwise_init
+struct Missing(Thunk):
+    comptime Out = Int32
+    def call(self) -> Int32:
+        return Int32.min
+
+
+@fieldwise_init
 struct Local(Unary, Fields):
     """The only captured field is a scalar. Each lane creates its own values."""
     comptime Arg = Int32
@@ -68,12 +75,9 @@ struct Local(Unary, Fields):
         var logged = run[W](map2[W](Difference(), left^, right^))
 
         var middle = Optional(value) if value >= 0 else Optional[Int32]()
-        var mapped = pipeline(Optional(x)).map_n((middle, Optional(self.delta)), Weigh()).get()
-        var product = pipeline(Optional(x)).product_n((middle, Optional(self.delta))).get()
-        var present = (
-            mapped.unsafe_value() if mapped else Int32.min,
-            product.unsafe_value()[1] if product else Int32.min,
-        )
+        var mapped = pipeline(Optional(x)).map_n((middle, Optional(self.delta)), Weigh()).get_or_else(Missing())
+        var product = pipeline(Optional(x)).product_n((middle, Optional(self.delta))).to_result(Missing()).get()
+        var present = (mapped, product._ok().value[1] if product.is_ok() else product._err().value)
 
         # Two simultaneous failures distinguish fail-fast and accumulating families.
         var first = pipeline(checked(x, 1)).map_n((Checked(Ok(value)), checked(self.delta, 4)), Weigh()).get()
@@ -95,7 +99,7 @@ struct Local(Unary, Fields):
         return ((value, state[1]), logged^, present, (
             first._ok().value if first.is_ok() else -first._err().value,
             all_errors._ok().value if all_errors.is_ok() else -all_errors._err().value,
-        ), (maybe[0], maybe[1].unsafe_value() if maybe[1] else Int32.min),
+        ), (maybe[0], get_or_else_effect[IdentityFamily](Missing(), maybe[1])),
             (outcome[0], outcome[1]._ok().value if outcome[1].is_ok() else -outcome[1]._err().value))
 
 

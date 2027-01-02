@@ -24,7 +24,7 @@ struct _AbsentFallback[I: Monad, A: Movable & Deinitable, F: ThunkContract & Mov
     comptime Error = Self.F.Error
 
     @staticmethod
-    def _present(var value: Self.A) -> Self.Out:
+    def _present(var value: Self.A, var unused: Self.F) raises Self.Error -> Self.Out:
         var present: Self.Value
         comptime if Self.keep_optional:
             present = Optional(value^)
@@ -37,7 +37,7 @@ struct _AbsentFallback[I: Monad, A: Movable & Deinitable, F: ThunkContract & Mov
         return Self.I._join_right[Self.Present, Self.F.Out](_thunk_once_as[Self.Error](function^))
 
     def call_once(deinit self, var source: Self.Arg) raises Self.Error -> Self.Out:
-        return _optional_choose[Self.A, Self.Out, Self.F, Self._present, Self._absent](source^, self.function^)
+        return _optional_choose[Self.A, Self.Out, Self.F, Self.Error, Self._present, Self._absent](source^, self.function^)
 
     def call_mut(mut self, var source: Self.Arg) raises Self.Error -> Self.Out:
         comptime View = _ThunkView[Self.F, origin_of(self.function)]

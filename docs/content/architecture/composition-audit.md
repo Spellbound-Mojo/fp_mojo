@@ -29,14 +29,14 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-At `c111b83` (pass 545), the [core API](../reference/index.md) covers 13 namespaces.
+Since `c111b83` (pass 545), the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 924 qualified methods. The **1,183 operation names** have
 4,639 signature entries at 4,605 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,434 entries across 182 operation names** whose
+The table groups the **2,475 entries across 194 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -46,6 +46,8 @@ One entry may specialize to several execution paths.
 | [`pipe`, `flow`, `compose` and the five methods on `Composition`](#function-composition) | 8 | 225 |
 | `merge`, `split` | 2 | 242 |
 | [Free functions in `fp.algebra`](#algebra-and-family-selection) | 28 | 101 |
+| [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
+| [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
 | [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
 | [All inventoried operations in `fp.matching`](#matching-and-rewriting) | 9 | 105 |
 | `Pipeline.fold`, `fold_owned` and `ensure` | 3 | 385 |
@@ -55,7 +57,7 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The remaining **1,001 names** have 2,205 entries, including 140 trait
+The remaining **989 names** have 2,164 entries, including 140 trait
 requirements. The three effects namespaces account for 473 of those
 names. A signature count alone overstates coverage of the library's
 behavior, especially for operations with many native callback forms.
@@ -279,6 +281,44 @@ for the T4. A concurrent `Async` base needs a host scheduler, timers
 and cancellation. The virtual-clock clients `par_fluent.mojo` and
 `par_layers.mojo` in `experiments/async-state-machines/tests` check
 concurrency, stored error order and cleanup on the host.
+
+### Consuming an Optional
+
+`algebra._branches._optional_choose` consumes an optional and a context.
+It moves the context into exactly one branch. Only the present branch
+can take a payload. That rule also applies when the context owns a
+move-only callback, a thunk or both.
+
+| Operation | Derivation |
+|---|---|
+| `pure`, `lift` | Construct a present value. |
+| `traverse[G]` | `_OptionalGuard` chooses between pure absence and the producer followed by a map of `_Present` in `G`. |
+| `map` | Traverse into `IdentityFamily`. A callback returning an optional still produces a nested optional. |
+| `flat_map`, `filter_map` | Bind uses the same guard with the identity target and passes through the callback's optional. Filtering by a consuming projection uses bind directly. |
+| `map2_lazy` | Choose on the left. On presence bind the first argument, force the right once and map the bound callback over it. |
+| `get_or`, `get_or_else`, `to_result` | On an optional, all 17 pipeline signatures select the default or construct the stored error only on absence. An eager default is already built and travels in a value thunk. |
+
+The other nine pipeline default signatures delegate to `Result`. Its
+eight default signatures converge on `value_or` through a thunk that
+ignores the stored error. The [consuming Result fold](#result-branches)
+selects the branch. The two effectful absence operations instead join
+the selected action in the base family through `_AbsentFallback`.
+
+For a skipped right operand, the factory must be released before the
+combiner. If the factory throws, the combiner must be released before
+the left payload. `test_context_map2_contract_ownership.mojo` checks
+these orders independently of the result. The local device expression
+checks defaults, conversion to a stored error and effectful fallback
+using a concrete `Thunk` with no allocation.
+
+**Metal qualification.** On the M2 Max, the same expression also
+passed at `-O3` with a bare function as the fallback. At `-O0` Apple's
+`air-lld` crashed linking that variant with both the previous and the
+refactored package. The concrete thunk passed at both levels. Use
+`-O3` for this kernel. It calls MAX `elementwise` directly, outside the
+[operation-specific NuMax checks](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules).
+Those checks can raise a host error before launch. They cannot catch a
+linker failure while compiling a caller's kernel.
 
 ## Matching and rewriting
 
@@ -759,10 +799,10 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Trace the present and absent branches of `Optional` through native
-mapping, binding, transformer guards and lazy fallback. Check which
-paths can share one consuming decision while retaining the exact
-callback errors and disposal of unused values.
+Check where `IdentityFamily` repeats the same unary call across
+mapping, binding and traversal, and where a layer constructs a present
+or successful value directly. Keep the concrete callbacks that deferred
+carriers expose in their types.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their
