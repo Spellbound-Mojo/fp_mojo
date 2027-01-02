@@ -68,6 +68,13 @@ def checked(x: Int32, code: Int32) -> Checked:
     return lift[ResultT[IdentityFamily, Int32]](x)
 
 
+def result_score(var result: Checked) -> Int32:
+    try:
+        return pipeline(result^).raise_on_err()
+    except error:
+        return -error
+
+
 def score(report: Report) -> Int32:
     if report.isa[Left[Int32]]():
         return -report[Left[Int32]].value
@@ -134,7 +141,7 @@ struct Local(Unary, Fields):
             writer[W, Optional[Int32]]((Int32(1), middle)),
             lift[OptionalT[W]](writer[W, Int32]((Int32(2), self.delta))),
         ))
-        var outcome = run[W](map2[ResultT[W, Int32]](
+        var (out_log, outcome) = run[W](map2[ResultT[W, Int32]](
             Difference(),
             writer[W, Checked]((Int32(1), checked(x, 1))),
             writer[W, Checked]((Int32(2), checked(self.delta, 4))),
@@ -150,10 +157,10 @@ struct Local(Unary, Fields):
         var one = map2[IorFamily[Sum]](Difference(), moved.copy(), next.copy())
         var both = map2[IorValidationFamily[Sum]](Difference(), moved^, next^)
         return ((value, state[1]), logged^, present, (
-            first._ok().value if first.is_ok() else -first._err().value,
-            all_errors._ok().value if all_errors.is_ok() else -all_errors._err().value,
+            result_score(first^),
+            result_score(all_errors^),
         ), (maybe[0], get_or_else_effect[IdentityFamily](Missing(), maybe[1])),
-            (outcome[0], outcome[1]._ok().value if outcome[1].is_ok() else -outcome[1]._err().value),
+            (out_log, result_score(outcome^)),
             (visits[0], Int32(1) if visits[1] else Int32(0)), (score(one), score(both)))
 
 

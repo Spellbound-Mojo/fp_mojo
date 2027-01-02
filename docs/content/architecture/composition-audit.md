@@ -611,6 +611,16 @@ and use after a borrowed fold with `tests/ownership/test_result_fold_mixed.mojo`
 `tests/ownership/test_result_once.mojo` and
 `tests/runtime/test_result_fold_mixed_abi.mojo`.
 
+### Raising a stored error
+
+`Result.raise_on_err` is now `value_or` with a consuming handler that
+propagates the stored error. The free function and pipeline forms reach
+the same owned fold. A plain function parameter distinguishes register
+and memory conventions before a generic error has specialized. The
+private `_Rethrow` receiver keeps the original type through that boundary,
+including `Never` and errors carrying an origin. The device example
+catches a local integer error in the same kernel invocation.
+
 ### Where family selection still matters
 
 The six transformations below account for 862 `Pipeline` signatures

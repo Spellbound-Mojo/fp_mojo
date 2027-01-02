@@ -20,6 +20,18 @@ from fp.callables._receiver import _SharedThunkRef, _SharedBorrowRef, _SharedUna
 from fp.callables._transforms import _IgnoreInput, _BorrowedUnary, _ValueThunk
 
 
+# Keep a generic error in its declared type. The native function overloads
+# distinguish register and memory arguments before E has specialized.
+@fieldwise_init
+struct _Rethrow[T: Movable & Deinitable, E: Movable & Deinitable](OnceUnary):
+    comptime Arg = Self.E
+    comptime Error = Self.E
+    comptime Out = Self.T
+
+    def call_once(deinit self, var error: Self.E) raises Self.E -> Self.T:
+        _propagate_error[Self.E](error^)
+
+
 trait _ResultType:
     comptime Value: Movable & Deinitable
     comptime Error: Movable & Deinitable
@@ -216,9 +228,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Raises:
             The stored error, with its original type.
         """
-        if self.is_ok():
-            return self^._take_ok()
-        raise self^._take_err()
+        return self^.value_or(_Rethrow[Self.T, Self.E]())
 
     def value_or[C: UnaryContract & Movable & Deinitable](
         deinit self, var on_err: C
