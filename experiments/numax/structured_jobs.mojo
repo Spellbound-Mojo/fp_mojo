@@ -3,6 +3,8 @@
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
 from fp.numax import indexed
+from fp.iteration import minimum, maximum
+from fp.arrays import Above
 from std.testing import assert_equal, assert_true
 from segment_jobs import route
 
@@ -46,11 +48,41 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(flags.size() + good.size() + errors.size(), 0)
     from std.sys.compile import optimization_level
     if ctx.api() != "metal" or Int(optimization_level) >= 3:
+        folds(ctx)
         var seeds = Static[.int32, 2]([4, 7], ctx)
         var (final, (valid, values)) = indexed().scan[emit](2).run(seeds, x)
         assert_equal(final.to_host(), [Int32(3), 15])
         assert_equal(valid.to_host(), [Int32(1), 1, 0, 0])
         assert_equal(values.to_host(), [Int32(-1), 0, 0, 0])
+
+
+def bounds() -> type_of(minimum[Int32]() & maximum[Int32]()):
+    return minimum[Int32]() & maximum[Int32]()
+
+
+def folds(ctx: DeviceContext.Unknown) raises:
+    var xs: List[Int32] = [-1, 0, 3, 5]
+    var x = Static[.int32, 4]([-1, 0, 3, 5], ctx)
+    var job = indexed().filter(Above(Int32(-1))).fold[bounds]()
+    var expected = job.run(xs)
+    assert_equal(expected[0], Optional(Int32(0)))
+    assert_equal(expected[1], Optional(Int32(5)))
+    assert_equal(job.run(x), expected)
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    assert_equal(indexed().fold[minimum[Int32]]().run(empty), Optional[Int32]())
+    var m = Static[.int32, 2, 2]([-1, 0, 3, 5], ctx)
+    var (found, first) = indexed().filter(Above(Int32(-1))).first(axis=1).run(m)
+    assert_equal(found.to_host(), [Int32(1), 1])
+    assert_equal(first.to_host(), [Int32(0), 3])
+    var (ok, last) = indexed().filter_map[keep]().last(axis=1).run(m)
+    assert_equal(ok.to_host(), [Int32(1), 0])
+    assert_equal(last.to_host(), [Int32(0), 0])
+    var (valid, top) = indexed().first(axis=0).run(m)
+    assert_equal(valid.to_host(), [Int32(1), 1])
+    assert_equal(top.to_host(), [Int32(-1), 0])
+    var ((_, lo), (_, hi)) = indexed().fold_rows[bounds](axis=0).run(m)
+    assert_equal(lo.to_host(), [Int32(-1), 0])
+    assert_equal(hi.to_host(), [Int32(3), 5])
 
 
 def main() raises:

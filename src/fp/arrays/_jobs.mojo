@@ -240,6 +240,23 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         """
         return self^._items().scan[step, reverse](rows)
 
+    def fold[C: Fold, //, make_consumer: def() thin -> C](deinit self) -> _Whole[Self._Items, C, make_consumer]:
+        """Consume one vector in order with a fresh consumer.
+
+        Parameters:
+            C: The fold type inferred from the factory.
+            make_consumer: A pure, non-raising factory.
+
+        Returns:
+            A job returning the consumer's native result, even for empty input.
+
+        Examples:
+            ```mojo
+            var answer = indexed().fold[total]().run(xs)
+            ```
+        """
+        return self^._items().fold[make_consumer]()
+
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, rows: Int,
     ) -> _Rows[Self._Items, _FoldRows[C, make_consumer, parallel]]:
@@ -496,6 +513,19 @@ struct _Extreme[N: _Node, F: Unary & Copyable, largest: Bool](_HostTerminal):
             return rebind_var[O](max_by(values^, project))
         else:
             return rebind_var[O](min_by(values^, project))
+
+
+# The factory, validation and pull loop belong to the one-row job.
+@fieldwise_init
+struct _Whole[N: _Node, C: Fold, make: def() thin -> C](_HostTerminal):
+    var rows: _Rows[Self.N, _FoldRows[Self.C, Self.make]]
+    comptime _Answer[T: _Natural] = Self.C.Out
+
+    def run[
+        *Xs: Sized & Movable & Deinitable, O: Movable & Deinitable = Self._Answer[_Arguments[*Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        var values = self.rows.run(*inputs)
+        return rebind_var[O](values.pop())
 
 
 @fieldwise_init
@@ -1561,6 +1591,23 @@ struct Plan[N: _Node](_Steps):
             A job producing row totals and prefixes in input positions.
         """
         return _Rows(self._node^, Prefix[P, reverse, exclusive](rows))
+
+    def fold[C: Fold, //, make_consumer: def() thin -> C](deinit self) -> _Whole[Self.N, C, make_consumer]:
+        """Consume one vector in order with a fresh consumer.
+
+        Parameters:
+            C: The fold type inferred from the factory.
+            make_consumer: A pure, non-raising factory.
+
+        Returns:
+            A job returning the consumer's native result, even for empty input.
+
+        Examples:
+            ```mojo
+            var answer = indexed().fold[total]().run(xs)
+            ```
+        """
+        return _Whole(self^.fold_rows[make_consumer](1))
 
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, rows: Int,

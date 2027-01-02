@@ -25,9 +25,9 @@ from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowSha
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
-from ._results import _Buffer, _Cell, _Fields, _Arms
+from ._results import _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
 from ._placement import _linear
-from fp.arrays._terminals import _require_slots, _Conditional
+from fp.arrays._terminals import _require_slots, _Conditional, _Payload
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
@@ -38,7 +38,7 @@ from ._segments import _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Terminal, _Completed, _SelectedScan, _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Partition, _Cut, _MaybeTotal, _when_present, _Following
+from fp.arrays._jobs import _Whole, _Terminal, _Completed, _SelectedScan, _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Partition, _Cut, _MaybeTotal, _when_present, _Following
 from fp.arrays._terminals import _Indicator, _indicator, _Logical
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
@@ -812,6 +812,61 @@ struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
         return _apply[True](self.node, action, *inputs)
 
 
+# The first match stops the consumer. The last keeps replacing it.
+# The same optional result also describes an empty slice.
+@fieldwise_init
+struct _Edge[d: DType, last: Bool](Fold):
+    comptime Input = Scalar[Self.d]
+    comptime Acc = Optional[Self.Input]
+
+    def start(mut self) -> Self.Acc:
+        return None
+
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return Self.last or not acc
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
+        return Optional(item)
+
+    @staticmethod
+    def make() -> Self:
+        return Self()
+
+
+@fieldwise_init
+struct _AxisEdge[N: _Node, last: Bool, guarded: Bool = False]:
+    var plan: Plan[Self.N]
+    var axis: Int
+    comptime D[T: Movable & Deinitable] = _ScalarDType[_Payload[T] if Self.guarded else T]
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _OptionalOutput[Self.D[_Inputs[*Xs].Element[Self.N]]]:
+        """Return a presence flag and a value for each slice."""
+        comptime d = Self.D[_Inputs[*Xs].Element[Self.N]]
+        var job = Plan(self.plan._producer().copy()).fold_rows[_Edge[d, Self.last].make](axis=self.axis)
+        return rebind_var[_OptionalOutput[d]](job.run(*inputs))
+
+
+__extension Plan:
+    def first(deinit self, axis: Int) -> _AxisEdge[Self.N, False]:
+        """Read the first value in each slice with `indexed().first(axis=0).run(x)`."""
+        return _AxisEdge[Self.N, False](self^, axis)
+
+    def last(deinit self, axis: Int) -> _AxisEdge[Self.N, True]:
+        """Read the last value in each slice with `indexed().last(axis=1).run(x)`."""
+        return _AxisEdge[Self.N, True](self^, axis)
+
+
+__extension _Query:
+    def first(deinit self, axis: Int) -> _AxisEdge[Self._Items, False, True]:
+        """Find the first match per slice with `query.first(axis=1).run(x)`."""
+        return _AxisEdge[Self._Items, False, True](self^._items(), axis)
+
+    def last(deinit self, axis: Int) -> _AxisEdge[Self._Items, True, True]:
+        """Find the last match per slice with `query.last(axis=0).run(x)`."""
+        return _AxisEdge[Self._Items, True, True](self^._items(), axis)
+
+
 @fieldwise_init
 struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True]:
     var node: Self.N
@@ -1156,6 +1211,20 @@ trait _TensorTerminal(_Terminal):
     def run[
         *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
     ](self, *inputs: *Xs) raises -> O: ...
+
+
+__extension _Whole(_TensorTerminal):
+    def run_resident[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldStorage[Self.C].Out:
+        """Keep one element per result column with `job.run_resident(x)`."""
+        return rebind_var[_FoldStorage[Self.C].Out](self.rows.run(*inputs))
+
+    def run[
+        *Xs: TensorLike, O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *Xs]],
+    ](self, *inputs: *Xs) raises -> O:
+        """Read the completed fold, as in `indexed().fold[total]().run(x)`."""
+        var result = self.run_resident(*inputs)
+        comptime Storage = _FoldStorage[Self.C]
+        return rebind_var[O](Storage.first(rebind[Storage.Output[type_of(_vector_layout(0))]](result)))
 
 
 __extension _RunLengths(_TensorTerminal):
