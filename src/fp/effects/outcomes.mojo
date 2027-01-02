@@ -35,6 +35,10 @@ struct EffectFailure[E: Movable & Deinitable](Movable, Copyable where conforms_t
     var canceled: Bool
     """Whether cancellation also occurred during the failed operation."""
 
+    @staticmethod
+    def _single(var error: Self.E) -> Self:
+        return Self(NonEmptyList(error^), False)
+
     def into_errors(deinit self) -> NonEmptyList[Self.E]:
         """Consume this failure and transfer its error collection.
 
@@ -297,7 +301,7 @@ def _capture[E: Movable & Deinitable, F: OnceThunk](var function: F
         var impossible = captured^._take_err()
         return _absurd[Result[F.Out, EffectFailure[E]]](rebind[Never](impossible))
     else:
-        return Err(EffectFailure[E](NonEmptyList(rebind_var[E](captured^._take_err())), False))
+        return Err(EffectFailure[E]._single(rebind_var[E](captured^._take_err())))
 
 
 def _discard[T: Movable & Deinitable, E: Movable & Deinitable](

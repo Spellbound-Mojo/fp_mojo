@@ -32,7 +32,7 @@ from fp._internal.closable_stack import _ClosableStack, _StackLink, _Linked
 from fp._internal.waking import Signal as _Signal
 from fp.functions.tupled import Tupled
 from fp._internal.errors import _ErrorCompatible
-from fp.data import Result, Ok, Err, NonEmptyList, Left, Right
+from fp.data import Result, Ok, Err, Left, Right
 from fp.effects import IOContext, Outcome, EffectFailure, ExitCase
 from fp.effects.outcomes import _failure_as, _finish, _ExitState, _zip_outcomes
 from fp.effects._io_core import _settle, IOContract, _Reporter, canceled as _cancel_request
@@ -65,7 +65,7 @@ from .fibers import _FiberRecord, _Scope, _Spawn, _Claim, _Join, _Delivery, _Unw
 from fp._internal.thread_safety import ThreadTransferable, _RootBound, _root_bound_rejection
 
 from .trampoline import (
-    _EMPTY, _PURE, _FAIL, _LEAF, _DEFER, _BIND, _RECOVER, _FINALIZE, _FINISH,
+    _EMPTY, _PURE, _LEAF, _DEFER, _BIND, _RECOVER, _FINALIZE, _FINISH,
     _REGION_EXIT, _MASK, _RESTORE, _EVALUATE, _VALUE, _FAILURE, _CANCELED, _WAITING,
     _BUDGET, _Leaf, _Invoke, _no_invoke, _Head, _Frame, _Frames, _Program,
     _BuildCleanup, _no_cleanup, _Finalizer, _Finishing, _RegionExit, _Restore,
@@ -690,11 +690,11 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
         Returns:
             An IO failing with an uncanceled EffectFailure holding the error.
         """
-        return Self(_program=_Program[Self.E](_Head[Self.E](_FAIL, _Erased(EffectFailure[Self.E](NonEmptyList(error^), False)))))
+        return Self._failed(EffectFailure[Self.E]._single(error^))
 
     @staticmethod
     def _failed(var failure: EffectFailure[Self.E]) -> Self:
-        return Self(_program=_Program[Self.E](_Head[Self.E](_FAIL, _Erased(failure^))))
+        return Self(_program=_Program[Self.E]._failed(failure^))
 
     # Public operations state admission in their signatures and delegate to
     # private forms, which generic code calls after its own checks.
@@ -1003,7 +1003,7 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
                 try:
                     return rebind_var[IO[NoneType, Self.E]](_borrow_once_as[Self.E](exit, callable^.take[F]()))._into_program()
                 except error:
-                    return _Program[Self.E](_Head[Self.E](_FAIL, _Erased(EffectFailure[Self.E](NonEmptyList(error^), False))))
+                    return _Program[Self.E]._failed(EffectFailure[Self.E]._single(error^))
 
         return self^._finalized(_Finalizer[Self.E](False, None, _Erased(factory^), build))
 
@@ -2205,7 +2205,7 @@ struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
 
     def fail_at(mut self, index: Int, var error: Self.E):
         """An error that belongs to element `index`: its callback's or its accumulation's."""
-        self.slots[index].outcome = Optional(Outcome[Self.T, Self.E](Result[Self.T, EffectFailure[Self.E]](Err(EffectFailure[Self.E](NonEmptyList(error^), False)))))
+        self.slots[index].outcome = Optional(Outcome[Self.T, Self.E](Result[Self.T, EffectFailure[Self.E]](Err(EffectFailure[Self.E]._single(error^)))))
         self.stop()
 
     def settle(mut self, position: Int) -> Bool:

@@ -418,25 +418,23 @@ struct TestControl[P: Machine](Movable, not Deinitable):
             duration: How far virtual time moves in total.
         """
         var target = self._clock.now() + duration
-        self.tick()
-        while True:
-            var progress = self._poll(0)
-            if progress.completed or not progress.deadline or progress.deadline.value() > target:
-                break
-            self._advance_to(progress.deadline.value())
-            self.tick()
+        self._tick_deadlines(Optional(target.copy()))
         self._advance_to(target)
         self.tick()
 
     def tick_all(mut self):
         """Tick and advance to each next deadline until the program completes or none remains."""
-        self.tick()
+        self._tick_deadlines(None)
+
+    def _tick_deadlines(mut self, limit: Optional[Instant]):
         while True:
+            self.tick()
             var progress = self._poll(0)
             if progress.completed or not progress.deadline:
                 return
+            if limit and progress.deadline.value() > limit.value():
+                return
             self._advance_to(progress.deadline.value())
-            self.tick()
 
     def is_completed(mut self) -> Bool:
         """Report whether the program and all its cleanup have finished.

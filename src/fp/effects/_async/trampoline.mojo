@@ -6,7 +6,7 @@ from std.os import abort
 from fp._internal.closable_stack import _ClosableStack, _StackLink, _Linked
 from fp._internal.erased import _Erased
 from fp._internal.waking import Signal as _Signal
-from fp.data import Result, Ok, Err, NonEmptyList
+from fp.data import Result, Ok, Err
 from fp.effects import IOContext, Outcome, EffectFailure, ExitCase
 from fp.effects.outcomes import _failure_as, _finish, _ExitState
 from fp.effects._io_core import _settle, _Reporter
@@ -135,6 +135,10 @@ struct _Program[E: Movable & Deinitable](Movable):
     def __init__(out self, var head: _Head[Self.E]):
         self.head = head^
         self.frames = _Frames()
+
+    @staticmethod
+    def _failed(var failure: EffectFailure[Self.E]) -> Self:
+        return Self(_Head[Self.E](_FAIL, _Erased(failure^)))
 
     def install_into(deinit self, mut loop: _RunLoop[Self.E]):
         loop.head = self.head^
@@ -350,7 +354,7 @@ struct _RunLoop[E: Movable & Deinitable](Movable):
 
     @always_inline
     def fail_callback(mut self, var error: Self.E):
-        self.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+        self.set_failure(EffectFailure[Self.E]._single(error^))
 
     def run(mut self, context: IOContext[Self.E]) -> Step[_Erased, Self.E]:
         var budget = _BUDGET

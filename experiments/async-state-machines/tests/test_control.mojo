@@ -79,6 +79,11 @@ def tick_for() raises:
     check(control.is_completed() and since_zero(control.now()) == 6_000_000, "tick_for runs through each deadline")
     check(value_of(control^.results()) == 10, "both sleeps complete")
 
+    var early = TestControl(IO[NoneType, Int].sleep(ms(3)).map(ten))
+    early.tick_for(ms(5))
+    check(early.is_completed() and since_zero(early.now()) == 5_000_000, "bounded tick reaches its target after completion")
+    check(value_of(early^.results()) == 10, "early result survives advance")
+
 
 def deadlock() raises:
     var deferred = Deferred[Int]()

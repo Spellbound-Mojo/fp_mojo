@@ -17,7 +17,6 @@ from .outcomes import Outcome, EffectFailure, ExitCase, _ExitState, _capture, _f
 from ._io_core import IO, IOContext, IOContract, _run_io, _settle, _IODelay, _IODefer, _IOCancel, _SyncDefers, _IOMonotonic, _IORealTime, canceled
 from fp.callables.protocols import ThunkContract
 from fp.callables.invoke import _OnceThunkAvailable
-from fp.data import NonEmptyList
 from .scoped import _ScopedInputCompatible, ScopedIO, _run_scoped
 
 comptime _FinalizerCompatible[P: ReaderAction, Q: ReaderAction] = IOContract[P].Compatible and IOContract[Q].Compatible and IOContract[P].Error == IOContract[Q].Error
@@ -498,7 +497,7 @@ struct SyncIO[E: Movable & Deinitable](Defer, Raise, Cancel, Timing, Blocking, n
         Returns:
             An IO[E] program failing with an uncanceled failure holding the error.
         """
-        return IO[Self.E].fail[A](EffectFailure[Self.E](NonEmptyList(error^), False))
+        return IO[Self.E].fail[A](EffectFailure[Self.E]._single(error^))
 
     @staticmethod
     def canceled() -> Self.Canceled:

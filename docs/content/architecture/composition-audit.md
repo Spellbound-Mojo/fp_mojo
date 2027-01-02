@@ -484,6 +484,32 @@ modifies it, and extracts a log from a writer under another reader. It
 also lifts environment reads and projections through an optional layer.
 The arithmetic reference checks each returned field independently.
 
+### Cleanup, coordination and scheduling
+
+A callback failure, an explicit raise and a failed release factory
+start with the same `EffectFailure._single`. It consumes the original
+error, preserves its type and sets the cancellation bit to false. The
+async program stores that failure using `_Program._failed`. A callback
+already in a running loop can install it directly. Only settlement and
+cleanup can add cancellation or append later errors. Check the order
+against `_finish` when reasoning about nested resource scopes.
+
+A `Ref` needs two transitions. Inspection borrows a locked value.
+Modification consumes it and returns the next value and an answer.
+The three updates select unit, the old value or the new value through
+`_Update` and share `Ref._modify`. This keeps a move-only update free
+of copies. Async handles reuse these transitions with a bounded lock
+attempt. Waiting for a change and retrying is a scheduler operation.
+
+`TestControl.tick_all` and `tick_for` now share one deadline loop.
+It drains ready work before consulting the next deadline and includes
+a deadline exactly at the bound. Only `tick_for` advances to a requested
+end time after early completion. The clock, driver and fiber records
+live on the host. Kernel code cannot poll the host scheduler, acquire a
+host lock, fire a timer or guarantee release after a host cancellation.
+The callbacks and pure state transitions can still specialize separately
+when their payloads and effects permit it.
+
 ## Matching and rewriting
 
 The [matching API](../reference/matching.md) separates the choice of a

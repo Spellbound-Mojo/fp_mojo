@@ -188,6 +188,14 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
         Returns:
             An IO[E] recipe yielding A after replacing the state.
         """
+        return self._modify[E, A](function^)
+
+    # Public modify checks the callback at admission. The update adapters
+    # establish its tuple shape through _Update.Kept only at specialization.
+    def _modify[E: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
+        self, var function: F
+    ) -> _RefModify[Self.T, A, E, F]:
+        comptime assert F.Arg == Self.T and F.Out == Tuple[Self.T, A] and F.Error == Never and _OnceUnaryAvailable[F]
         return _RefModify[Self.T, A, E, F](self._cell.copy(), self._changed.copy(), function^)
 
     def modify[P: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, A: Movable & Deinitable, F: _Unary[P, R]](self, var function: F) -> _RefModify[Self.T, A, E, NativeUnary[P, R, Never, F, False]] where P == Self.T and R == Tuple[P, A]:
@@ -244,7 +252,7 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
         Returns:
             An IO[E] recipe yielding NoneType after the update.
         """
-        return _RefModify[Self.T, NoneType, E, _Update[F]](self._cell.copy(), self._changed.copy(), _Update(function^))
+        return self._modify[E, NoneType](_Update(function^))
 
     def update[P: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: _Unary[P, R]](self, var function: F) -> _RefModify[Self.T, NoneType, E, _Update[NativeUnary[P, R, Never, F, False]]] where P == Self.T and R == Self.T:
         """Adapt a non-raising native state transformation."""
@@ -264,7 +272,7 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
             An IO[E] recipe yielding a copy of the state before the update;
             available only when T is Copyable.
         """
-        return _RefModify[Self.T, Self.T, E, _Update[F, _KEEP_OLD]](self._cell.copy(), self._changed.copy(), _Update[F, _KEEP_OLD](function^))
+        return self._modify[E, Self.T](_Update[F, _KEEP_OLD](function^))
 
     def get_and_update[P: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: _Unary[P, R]](self, var function: F) -> _RefModify[Self.T, Self.T, E, _Update[NativeUnary[P, R, Never, F, False], _KEEP_OLD]] where P == Self.T and R == Self.T and conforms_to(Self.T, Copyable):
         """Adapt a non-raising native transformation, yielding the previous state."""
@@ -284,7 +292,7 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
             An IO[E] recipe yielding a copy of the state after the update;
             available only when T is Copyable.
         """
-        return _RefModify[Self.T, Self.T, E, _Update[F, _KEEP_NEW]](self._cell.copy(), self._changed.copy(), _Update[F, _KEEP_NEW](function^))
+        return self._modify[E, Self.T](_Update[F, _KEEP_NEW](function^))
 
     def update_and_get[P: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: _Unary[P, R]](self, var function: F) -> _RefModify[Self.T, Self.T, E, _Update[NativeUnary[P, R, Never, F, False], _KEEP_NEW]] where P == Self.T and R == Self.T and conforms_to(Self.T, Copyable):
         """Adapt a non-raising native transformation, yielding the next state."""
