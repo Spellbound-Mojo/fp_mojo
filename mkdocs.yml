@@ -107,6 +107,7 @@ nav:
       - Composing tensor sequences: architecture/sequence-composition.md
       - Composing jobs and results: architecture/composing-results.md
       - Structured results and segmented jobs: architecture/structured-jobs.md
+      - Composing tensor views: architecture/composable-views.md
       - Static callable API: architecture/static-callables.md
       - Composing tensor jobs: architecture/tensor-producers.md
       - Laws: architecture/laws.md
