@@ -6,10 +6,13 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** The [latest composition work](#results-of-passes-448475)
-uses one range fold for whole vectors, slices, groups and packed
-segments. A scalar alternative follows the same column writer as a
-product. The [earlier work](#results-of-passes-422447) shares the
+**Current result.** The [latest composition work](#results-of-passes-476505)
+lets a tensor job read the columns another job wrote. Packed and
+uniform scans share the transition used by host jobs. A chain of
+coordinate changes can feed a row consumer directly. The
+[range fold](#results-of-passes-448475) serves whole vectors, slices,
+groups and packed segments. A scalar alternative follows the same
+column writer as a product. The [earlier work](#results-of-passes-422447) shares the
 binding of nested selections, tensor axis order and resident lookup.
 [Indexed search](#positions-and-optional-results)
 uses a virtual range, an ordinary zip and an ordered reduction.
@@ -36,7 +39,7 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 475, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 505, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 924 qualified methods. The **1,183 operation names** have
 4,639 signature entries at 4,605 distinct source locations. Re-exports of
@@ -404,10 +407,10 @@ can justify a per-row shortcut.
 
 | Operation | Canonical formulation | Boundary to keep |
 |---|---|---|
-| Singleton and axis broadcasts | Zip with a reindexed right operand. `_at_positions` binds repeated or matrix coordinates. | Check length or the exact retained shape before reading. A broadcast slot cannot also supply positional values. |
+| Singleton and axis broadcasts | Zip with a reindexed right operand. `_at_positions` binds repeated or matrix coordinates. | Check vector length or matching and singleton dimensions before reading. A broadcast slot cannot also supply positional values. |
 | Ordered folds | `_FoldRows._range` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
 | Seeded scans | `arrays.terminals._scan_row` drives a transition via `_internal.loops._indexed` on host and tensor inputs. | The caller owns the carry and destination. Reverse traversal preserves emission coordinates. |
-| Ordered totals and prefixes | The host prefix supplies a monoid step to the scan. The tensor tree combines adjacent summaries. One axis order maps reads and emissions to their original positions. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
+| Ordered totals and prefixes | Host and packed prefixes supply the same monoid step to the scan. The uniform tensor tree combines adjacent summaries. One axis order maps reads and emissions to their original positions. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
 | Pair outputs | Maps and forks share `_render`, `_materialize` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each scalar field has its own tensor with the chosen layout. A fork marked expensive still stores its shared input once. |
 | Joint statistics | `mean_variance` requests both outputs of NuMax's Welford reduction or uses its state in a guarded fold. The averages can feed an ordinary broadcast zip. | Check the divisor and empty slices. A projected reduction can still need a resident intermediate. |
 
@@ -911,3 +914,27 @@ packed vector. Choose `compact(axis=...)` when another consumer will
 reuse those positions or needs explicit boundaries. The two operations
 have the same order and empty-slice semantics. They have different
 demand and storage costs.
+
+## Results of passes 476–505
+
+The [plan and verification record](composable-views.md#results) starts
+at `9827c84`. The changes under `src` add 835 lines and remove 374.
+The net increase of 461 lines includes native signatures, types,
+validation and documentation. There is no new device kernel or traversal
+loop over elements. Some compositions still require additional passes
+over data through existing operations.
+
+| User operation | Shared implementation | Cost or restriction |
+|---|---|---|
+| `columns[T]()` and structured scan seeds | A positional zip calls the same field decoder as the seed reader. Conditional values reuse the writer's unpacking rule. | Each logical value consumes two or three physical slots. Require equal lengths within an item. |
+| Structured selection | The same selected view supplies both the dense allocator and caller storage. Counting checks the predicate independently of the final output form. | The allocating call writes one column per field. The caller-buffer and continuation interfaces still have one value slot. |
+| Packed map and zip | Ordinary indexed map or zip over the flat vector. | Copy the ends on the same device. Zipping compares all boundaries through the existing count. |
+| Packed search | Filter the stopping endpoint consumer, then fold each range. | A hit can stop the current segment independently. |
+| Packed scan and prefix | Fixed widths and exclusive ends both provide a start and length to `_scan_ranges`. The host and packed prefix use `_prefix_step`. | Check the ends before parallel writes. The carry is sequential within one segment. |
+| Coordinate changes | A signed stride reverses an axis, a zero stride repeats an operand, and an offset selects a window. `_Reindexed` performs the read. | A numbered map retains the logical order where it appears. A padded input can need a gather. |
+| Axis consumers | The same row fold and ordered tree read an original or transformed view. Projected numerical axis operations share one rendering step. | A NuMax axis sum needs a physical tensor. The row fold can stop without rendering the whole view. |
+
+The previous axis slice rendered its full producer before slicing. The
+new one changes the read coordinates. A partial operation still needs
+a guard wherever its argument could be invalid. Neither a coordinate
+change nor an optimization promises a particular callback count.

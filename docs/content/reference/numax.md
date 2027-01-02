@@ -28,6 +28,7 @@ up automatically.
 | **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, matching shape and dtype |
 | **Transform a typed vector or a view with positive stride** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
 | **Keep a search result on the device** | `var (present, value) = indexed().find(p).run_resident(x)` | Two completed one-element vectors |
+| **Read a stored Optional** | `indexed().columns[Optional[Int32]]().map[amount]().run(flags, xs)` | [Decode adjacent columns](#read-columns-as-one-value) inside the projection |
 | **Reorder three axes** | `indexed().permute(2, 0, 1).run(x)` | Owned tensor with axes in the requested order |
 | **Use a resident singleton** | `indexed().zip_with[delta](indexed[1]().broadcast()).run(x, total)` | Vector with the length of `x` |
 | **Compute a floating statistic** | `indexed().mean().run(x)` or `indexed().maximum(axis=1).run(x)` | Host scalar for a vector, resident vector for a matrix axis |
@@ -57,7 +58,7 @@ up automatically.
 | **Ordered monoid reduction (empty allowed vs. nonempty)** | `indexed().combine_all[P]().run(x)` / `.reduce[P]().run(x)` | Host scalar (`reduce` raises on empty) |
 | **Per-row inclusive/exclusive prefix or suffix** | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | Tuple `(totals, values)` on `x`'s context |
 | **Fold a vector in order** | `indexed().fold[make]().run(x)` | Native host answer, or use `run_resident` for one element per column |
-| **Keep ragged rows** | `query.compact(axis=1).run(x)` | [Values and exclusive ends](#reuse-a-packed-selection) for repeated folds |
+| **Keep ragged rows** | `query.compact(axis=1).run(x)` | [Values and exclusive ends](#reuse-a-packed-selection) for repeated folds, searches and scans |
 | **Fold each row with an independent consumer** | `indexed().fold_rows[first_two](rows).run(x)` | One completed vector per scalar result |
 | **Per-row seeded scan (forward or reverse)** | `indexed().scan[step, reverse](rows).run(seeds, x)` | Tuple `(final_states, emissions)` on `x`'s context |
 
@@ -154,9 +155,11 @@ A typed job can change the element type while preserving the input
 shape. For example, if `widen` returns `Int64`, then
 `indexed().map[widen]().run(x)` on a `2 × 3` matrix of `Int32` gives a
 `2 × 3` matrix of `Int64`. Each output coordinate uses that same input
-coordinate. The first tensor supplies the layout and the context.
+coordinate. The first tensor supplies the shape and the context.
 
-For two or more axes, use contiguous row-major tensors. Ordinary zips
+Typed maps and zips with allocating `run` accept positive-stride reads.
+A padded higher-rank input can require a [gather](#change-a-tensors-shape).
+The output is dense. For two or more axes, ordinary zips
 require every operand and destination to have the same rank and extents. A `3 × 2`
 matrix cannot substitute for a `2 × 3` matrix. Empty axes are preserved.
 A `0 × 3` input still needs a `0 × 3` destination, even though a `3 × 0`
@@ -298,8 +301,43 @@ indexed().map[keep]().run_into(columns, y)
 Use `map[keep]()` to preserve every position and `filter_map[keep]()`
 to retain only present values. A fork can combine conditional results
 and a paired fold can nest them. A scan can emit them at the original
-positions. The seed interface still takes a scalar or a scalar pair.
-See `experiments/numax/structured_jobs.mojo` for executable examples.
+positions. A vector selection such as `indexed().filter(p).map[keep]().run(x)`
+produces one column per field with the same number of matches, including
+zero. Only accepted inputs reach the projection. Selection into caller
+storage, packed values and the selected input of `then` remain scalar.
+
+### Read columns as one value
+
+Use `columns[T]()` immediately after `indexed()` to specify what adjacent
+inputs mean. This lets the next job work with a native value, even when
+the previous job wrote several tensors.
+
+```text
+def amount(var x: Optional[Int32]) -> Int32:
+    return x.value() if x else 42
+
+var (flags, values) = indexed().map[keep]().run(x)
+var read = indexed().columns[Optional[Int32]]().map[amount]()
+var result = read.run(flags, values)
+```
+
+For `[-2, 0, 1, 3]` the result is `[-2, 0, 42, 42]`. The flag
+distinguishes a present zero from an absent value. The reader uses
+zero for absence or error and accepts any nonzero `Int32` for success.
+
+| Logical item | Inputs beginning at the selected slot |
+|---|---|
+| `Tuple[A, B]` | `a, b` |
+| `Optional[A]` | `present, a` |
+| `Result[A, B]` | `is_ok, a, b` |
+
+Use scalar `A` and `B` with the exact column dtypes. All columns must
+have equal shapes and share a context. Even vectors must agree in
+length within one item. A zip with an independent vector still stops
+at the shorter length. For example, `indexed[1]().columns[Tuple[Int32, Int32]]()`
+reads slots 1 and 2 in `.run(x, a, b)`. The job decodes each item on
+read. It needs no tensor of records. See `experiments/numax/view_jobs.mojo`
+for round trips through selection, typed maps and scans.
 
 ### Produce two tensors
 
@@ -333,7 +371,9 @@ Use `job.run_into(out, x)` or `job.run_into(out, x, y)` to keep the result
 on the input context. Each call completes before returning. Use contiguous
 storage with the result dtype. Keep the entire destination disjoint from
 the physical span of every input, including gaps in a strided view.
-The call validates the destination before writing.
+The call validates the destination before writing. Use contiguous
+higher-rank inputs with `run_into`. The padded input support above
+applies to allocating calls.
 
 | Job | Required capacity | Result |
 |---|---|---|
@@ -345,13 +385,14 @@ The call validates the destination before writing.
 | Generic numerical vector `product` | Exactly one vector slot | Keeps the product on the input context |
 | Numerical or integral `sum`, `combine_all`, `reduce` | Exactly one vector slot | Leaves the scalar in `out` without a host read |
 | Scalar `fold_rows[make](rows)` | At least `rows` vector slots | Writes one result per row |
-| Guarded selection | At least the length before filtering | Returns the host `Int` count and writes just that many matches in order |
+| Guarded selection with a scalar output | At least the length before filtering | Returns the host `Int` count and writes just that many matches in order |
 
 Any unused suffix stays unchanged. For a selection, capacity is checked
 before testing the predicate. For example, three matches among six
 candidates require six slots. Use `query.run(x)` for exact allocation.
 The empty-input, arithmetic and Metal rules of each job still apply.
-Prefixes and seeded scans return two tensors through `run`.
+Use `run` for prefixes and seeded scans. It returns totals or final
+states together with emissions, each in its own column form.
 
 ### Vector terminal results
 
@@ -496,7 +537,7 @@ sum over `[2, -3, 4]` after filtering for positive numbers gives
 
 ## Matrix reductions and rows
 
-For a contiguous tensor of rank two or higher, an axis names the
+For a tensor of rank two or higher, an axis names the
 dimension to traverse. Remove that dimension and flatten the remaining
 coordinates in row-major order. This gives the order of totals, fold
 results, flags and seeds. Prefixes and scan emissions keep the input
@@ -508,9 +549,9 @@ For example, on a `2 × 3 × 2` tensor containing 1 through 12 in order,
 `indexed().sum(axis=1).run(x)` gives `[9, 12, 27, 30]`. The first slice
 contains `[1, 3, 5]`. A matching `indexed[1]().broadcast(axis=1)` reads
 the first total at exactly those positions. The right operand can
-be a flat vector with four entries or have the exact retained shape
-`2 × 2`. A `1 × 4` matrix fails the shape check even though its size
-agrees. A `2 × 0 × 3` tensor has six empty slices
+be a flat vector with four entries or have the retained shape
+`2 × 2`. [Singleton dimensions](#reuse-an-axis-result) can repeat.
+A `1 × 4` matrix fails the shape check even though its size agrees. A `2 × 0 × 3` tensor has six empty slices
 along axis 1 and no slices along axis 0.
 
 For a contiguous matrix, the axis specifies the dimension to reduce. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
@@ -521,8 +562,9 @@ For a contiguous matrix, the axis specifies the dimension to reduce. On `[[1, 2,
 | `indexed().sum(axis=1).run(x)` | Row totals `[6, 15]` |
 
 NuMax may regroup the additions. Every integer partial sum must fit the
-dtype. For a bare input the reduction reads the original tile. A typed
-map or zip first writes its completed matrix on the same device.
+dtype. A bare row-major input can use its original tile. A typed
+map, zip or coordinate change first writes the dense operand on the
+same device. Use contiguous inputs for axis scans and compaction.
 For a generic numerical map or zip the tensor supplies the scalar type.
 For example, `indexed().map[twice]().sum(axis=1).run(x)` gives `[12, 30]`
 on the floating version of this matrix.
@@ -593,12 +635,28 @@ resident tensor per field. Each intermediate column uses the same native
 type as its field. Provide an explicit `ParallelMonoid` for the product
 and ensure that every ordered regrouping is valid.
 
-A scan can take a pair of seed tensors as `job.run((a^, b^), x)`. Each
-seed column must be contiguous, have the right length and dtype and
-share the input context. A transition can also emit a scalar pair.
-The result is `(final, emissions)`, with a pair of tensors wherever
-the transition uses a pair. See `experiments/numax/sequence_jobs.mojo`
-for a column scan with `Int32` and `Int64` state.
+A vector or axis scan accepts a scalar, scalar pair, Optional or Result
+as its carry. Pass one contiguous seed vector per [field](#read-columns-as-one-value)
+in the same order as the output. Each column needs one entry per
+sequence, the exact field dtype and the input context. A transition
+can emit a different type. Empty sequences preserve the seed.
+
+```text
+def advance(var c: Optional[Int32], var x: Int32) -> Tuple[Optional[Int32], Int32]:
+    var v = x
+    if c:
+        v += c.take()
+    return (Optional(v), v)
+
+var job = indexed().scan[advance](4)
+var (states, emitted) = job.run((flags^, values^), x)
+var (next_states, more) = job.run(states, y)
+```
+
+Here `states` is a pair of vectors. A Result carry uses a triple
+`(is_ok, values, errors)`. The next job reads those columns directly.
+See `experiments/numax/sequence_jobs.mojo` for a column scan with
+`Int32` and `Int64` state.
 
 ### Reuse an axis result
 
@@ -616,13 +674,21 @@ var result = fractions.run(weights, sums)
 ```
 
 Use the same axis for both calls. Axis 1 uses one vector entry per row.
-Axis 0 uses one per column. The vector length must match the retained dimension
-even for an empty matrix. Use the matrix in slot 0 and the vector in
-slot 1. Typed maps can precede the zip on either operand or follow it.
-The zip reads the vector directly. It never allocates an expanded matrix.
+Axis 0 uses one per column. Slot 0 supplies the full shape. Reserve
+slot 1 for the repeated operand. Use a new slot for any further
+positional tensor. Typed maps can precede the zip on either operand
+or follow it. The zip repeats reads without expanding the operand.
+
+- A vector has one entry per retained position or a single entry in total.
+- A shaped operand can omit the named axis or keep it with extent one.
+  Each remaining dimension must have the corresponding extent or one.
+  These checks apply to empty axes too.
+- For `2 × 3 × 2` and axis 1, both `1 × 2` and `1 × 1 × 2` supply
+  one value per final coordinate. On `2 × 3` and axis 1, use `2 × 1`
+  for one value per row. A `1 × 2` operand in this case is invalid.
+
 Continue with a map, another positional zip, a guard, a reduction or
-a row operation. Keep slot 1 exclusively for the vector. Use a new
-slot for an additional positional matrix.
+a row operation. Ordinary zips never infer a broadcast.
 
 For example, the following computation reuses row means to calculate
 the sum of squared deviations. The [runnable example](../tutorial/numax.md#ordered-reductions-per-row-prefixes-scans-and-guarded-selection)
@@ -704,9 +770,10 @@ queries, cuts, partitions, grouping, runs, expansion, a seeded scan
 and a further nested `then`. For example,
 `indexed().filter(p).then(indexed().group_by[total](stage[key]()))`
 groups only the matches. A compacted scan uses
-`query.then(indexed().scan[step](1)).run(seeds, x)`. It accepts a
-single seed column or a pair and emits one item per match. A direct
-guarded scan receives an optional item at every original position.
+`query.then(indexed().scan[step](1)).run(seeds, x)`. It accepts
+[scalar or structured seeds](#product-totals-and-scans) and emits one
+item per match. A direct guarded scan receives an optional item at
+every original position.
 
 `first`, `last`, `min_by` and `max_by` return an optional scalar on the
 host. An endpoint evaluates a one-position slice. For a key extremum,
@@ -745,7 +812,31 @@ Packing uses a mask, stable positions and a cumulative count. Exact
 allocation needs a size read. The final projection runs on accepted
 positions only. A later fold uses the two stored vectors and fresh
 consumer state per segment, including empty ones. It never retests
-the predicate. Segment folds require `-O3` on Metal.
+the predicate.
+
+| Operation | Completed result on the input context |
+|---|---|
+| `packed.map[widen]()` | New packed scalar values and an independent copy of the ends |
+| `packed.zip_with[add](other)` | New packed scalar values for exactly matching boundaries |
+| `packed.find[positive]()` | Presence flags and the first matching scalar per segment |
+| `packed.prefix[Add, reverse, exclusive]()` | Segment totals and a flat vector of prefixes |
+| `packed.scan[step, reverse](seeds)` | Final states and flat emissions in packed order |
+
+A prefix uses the same `ParallelMonoid` as an ordinary prefix. For
+the example above, inclusive addition gives totals `[5, 0, 9]` and
+prefixes `[1, 5, 3, 9]`. The empty segment has a total and no emission.
+A scan takes one contiguous scalar seed per segment. Emissions may
+have multiple columns. Reverse visits stay inside each segment and
+write at the original packed positions. Use the existing ends to
+locate the emissions.
+
+A zip checks every boundary, even when the total lengths agree. A
+scan or prefix checks for decreasing ends and a wrong final end before
+writing. These checks can read one validation count on the host.
+Keep both vectors unchanged until the call returns. On Metal, use
+`-O3` for segment folds, searches and nonempty scans or prefixes.
+Boundary checks follow the [guarded count rules](#residency-lifetimes-and-metal-optimization-rules)
+for the number of segments, even if all of them are empty.
 
 ### Runs, groups and expansion
 
@@ -785,16 +876,34 @@ outputs or effectful producers.
 | `indexed().slice(1, 3, axis=2).run(x)` | An owned tensor of the same rank, keeping positions 1 and 2 along the third axis. |
 
 Use shape-preserving producers for multidimensional inputs. Bounds
-are strict and the axis must be in range. Axis slicing requires a
-contiguous tensor and first materializes a mapped producer. The vector
-form keeps its existing step argument.
+are strict and the axis must be in range. The vector form of `slice`
+keeps its existing step argument. Each change sees the shape left by
+the preceding operation.
 
-Reversal, permutation, transpose and flatten also accept positive-stride
-views. A vector uses its physical stride directly. A padded higher-rank
-input needs a NuMax gather temporary on its original context. NuMax 0.5
-rejects strided device gathers at Float64. A preceding `map_with_index`
-sees the original logical flat index. These terminals complete on the
-input context.
+```text
+var view = indexed().transpose().reverse(axis=1).slice(1, 3, axis=0)
+var result = view.run(x)
+var sums = view^.sum(axis=0).run(x)
+```
+
+For `[[1, 2, 3], [4, 5, 6]]` the view reads `[[5, 2], [6, 3]]` and
+the sums are `[11, 5]`. Adjacent changes compose by adjusting the
+base position, extents and strides. They require no intermediate
+tensor. A typed `map` can appear between changes. A `map_with_index`
+sees the logical flat position at that point in the job. A later
+transpose carries the numbers along with their values.
+
+Use `fold_rows`, `combine_all(axis=...)` or `prefix` to consume a view
+directly. An axis sum renders one dense operand for NuMax. For an
+axis scan, call `view.run(x)` and use the resulting tensor as the input
+to the scan. Finish any axis changes before `flatten()`. Typed maps
+and numbering can still follow flattening.
+
+Positive-stride vector reads use their physical stride directly.
+A padded higher-rank input needs a NuMax gather temporary on its
+original context. NuMax 0.5 rejects strided device gathers at Float64.
+A caller-supplied destination must remain contiguous and disjoint.
+These terminals complete on the input context.
 
 ## First matches and prefix cuts
 
@@ -902,9 +1011,11 @@ If testing membership is cheaper than computing the result, separate
   it skips the projection. For example, `Above(Int32.max)` can never match
   an `Int32`. These shortcuts still check destination capacity, placement,
   and the Metal requirements below.
-- **Exact output length.** `run(x)` returns a completed rank-1 tensor of
-  the matching length on `x`'s context. When the positions are unknown,
-  NuMax packs their indices in order. Call `.to_host()` to get a host `List`.
+- **Exact output length.** `run(x)` returns a completed vector for each
+  [result column](#conditional-result-columns) on `x`'s context. Each
+  vector has one entry per match. When the positions are unknown,
+  NuMax packs their indices in order. Call `.to_host()` on a vector
+  to get a host `List`.
 - **GPU stage contract:** Every predicate and projection running on GPU must be
   pure, non-raising, trivially copyable and destructible, and implement
   `DevicePassable` with `device_type == Self`. Counting skips this requirement
@@ -924,8 +1035,8 @@ If testing membership is cheaper than computing the result, separate
   same residency—and the exact same device context on GPU—or they raise
   `numerical tensors must share a device context` without modifying outputs.
 - For vectors with more than one element, typed reads require a positive
-  stride. Floating statistics, numerical sums, scan seeds and vector destinations
-  require unit stride.
+  stride. Vector floating statistics, numerical sums, scan seeds and
+  vector destinations require unit stride.
 - Only a generic `FloatLike` unary `run(x)` queues GPU work. Keep the input
   owner alive and unchanged until you read the output with `to_host()` or
   call `ctx.synchronize()`. Typed vector jobs, numerical zips and scalar
@@ -947,9 +1058,9 @@ clear error instead of returning wrong answers:
 | Nonempty floating `.sum().run(x)` or `.sum(x)` | `-O2` (or `-O3`) | Raises `NuMax sum on Metal requires -O2 or -O3` |
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |
-| Nonempty vector or matrix scan | `-O3` | Raises `nonempty tensor scan on Metal requires -O3` |
-| Whole, row or segment fold and axis endpoints, including empty slices | `-O3` | Raises `tensor row fold on Metal requires -O3` |
-| Other empty inputs, dense `.count()`, guarded `.run(x)`, reductions, prefixes, unary/binary maps | Any (`-O0`–`-O3`) | Runs normally |
+| Nonempty vector, axis or packed scan and nonempty packed prefix | `-O3` | Raises `nonempty tensor scan on Metal requires -O3` |
+| Whole, row or segment fold, segment search and axis endpoints, including empty slices | `-O3` | Raises `tensor row fold on Metal requires -O3` |
+| Other empty inputs, dense `.count()`, guarded `.run(x)`, reductions, uniform prefixes, unary/binary maps | Any (`-O0`–`-O3`) | Runs normally |
 
 See [Support and limitations](../guides/status.md) and
 [Troubleshooting](../guides/troubleshooting.md) for quick diagnostic lookups,

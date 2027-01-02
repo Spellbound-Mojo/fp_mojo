@@ -48,9 +48,11 @@ for Mojo 1.3 lambda annotation rules.
   run on the input tensor's CPU or GPU context. Use floating-point numerical
   maps and zips, or compose typed maps, slices and positional zips
   before ordered reductions, row folds, prefixes, seeded scans and guarded selection.
-  Store optional and Result answers as [separate scalar columns](../reference/numax.md#conditional-result-columns).
-  Reuse [a packed selection](../reference/numax.md#reuse-a-packed-selection)
-  or fold it directly. Pair row and group consumers with `&`, count matches along a tensor
+  Read and write pairs, Optional and Result values as
+  [separate scalar columns](../reference/numax.md#read-columns-as-one-value).
+  Compose [axis changes](../reference/numax.md#change-a-tensors-shape) before
+  a reduction. Map, zip, search or scan [packed segments](../reference/numax.md#reuse-a-packed-selection)
+  or fold the matches directly. Pair row and group consumers with `&`, count matches along a tensor
   axis or compute means and variances on just the accepted values.
   Use [`run_resident`](../reference/numax.md#reuse-a-one-element-result)
   to feed a scalar or optional answer into another tensor job.
@@ -80,8 +82,8 @@ for Mojo 1.3 lambda annotation rules.
 | **Raising deferred `.run(...)`** | A raising deferred computation's typed error cannot propagate out of a plain untyped `raises` function directly. | Catch it with `try`/`except`, where it keeps its exact typed error. |
 | **`State` traversal & `local`** | `State` traversal requires a base whose carrier keeps one type across steps; `local` rejects results that borrow the temporary environment. | Keep return values owned or independent of the scoped environment. |
 | **`WriterT` `pure`** | Requires a `Monoid` whose `empty()` does not raise. | Use a non-raising monoid for `pure`. |
-| **`fp.numax` tensor jobs** | Requires `numax==0.5.0`, positive-stride vectors or equal-shape contiguous tensors for typed maps and zips (except explicit broadcasts), one shared device context across operands, and trivially copyable/destructible `DevicePassable` GPU stages (with `device_type == Self`). Only generic unary `FloatLike` maps queue GPU work. | Keep input owners alive until `to_host()` or `ctx.synchronize()`; call `.specialize[T]()` to drop back to ordinary host `fp.arrays` plans. |
-| **`fp.numax` on Metal GPU** | Mojo 1.3 requires `-O2`/`-O3` for nonempty floating `.sum(x)` and guarded `.count()` on ≥65,536 elements, `-O1`+ for guarded `.count()` on 1–65,535 elements, and `-O3` for whole, row and segment folds, axis endpoints and nonempty `.scan(...)`. Lower levels raise before launch instead of returning wrong answers. | Use `-O3` for all supported operations. See [`fp.numax`](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
+| **`fp.numax` tensor jobs** | Requires `numax==0.5.0`. Allocating typed maps and zips accept positive strides. Ordinary higher-rank zips require equal shapes. [Padded inputs](../reference/numax.md#change-a-tensors-shape) can require a gather. Use contiguous destinations, one shared device context across operands, and trivially copyable/destructible `DevicePassable` GPU stages (with `device_type == Self`). Only generic unary `FloatLike` maps queue GPU work. | Keep inputs alive until `to_host()` or `ctx.synchronize()`. Use `.specialize[T]()` for ordinary host `fp.arrays` plans. |
+| **`fp.numax` on Metal GPU** | Mojo 1.3 requires `-O2`/`-O3` for nonempty floating `.sum(x)` and guarded `.count()` on ≥65,536 elements, `-O1`+ for guarded `.count()` on 1–65,535 elements, and `-O3` for whole, row and segment folds, axis endpoints, segment searches, nonempty scans and nonempty packed prefixes. Boundary checks use the count rules. Unsafe levels raise before launch. | Use `-O3` for all supported operations. See [`fp.numax`](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
 
 Running into a compiler error? Check [Troubleshooting](troubleshooting.md) for
 exact diagnostics and fixes.

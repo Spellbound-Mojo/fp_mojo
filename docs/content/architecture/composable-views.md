@@ -90,3 +90,102 @@ A new spelling alone does not count. Arbitrary record serialization,
 unsized producers, dynamic scheduling and asynchronous graph execution
 are outside the contract. Document the exact supported forms and any
 failed probes with the results.
+
+## Results
+
+The implementation through `518d249` shares the traversal, storage and
+coordinate code described in the [composition audit](composition-audit.md#results-of-passes-476505).
+The [tensor reference](../reference/numax.md) gives the public calls
+and their completion rules. The executable examples are in
+`experiments/numax/view_jobs.mojo`.
+
+### From columns back to native values
+
+Passes 476–483 support adjacent scalar pairs, Optional and Result
+columns. The caller chooses the logical type before mapping or zipping.
+This matters for an `Int32` pair, which can represent two integers or a
+tag and one integer. A column read checks equal lengths within the item.
+An independent vector zip can still truncate. The writer, input reader
+and seed reader agree on tag order. Vector selection allocates the
+projection's columns in stable order. It never evaluates the final
+projection on a rejected item.
+
+Mojo permits a single variadic pack in these calls. The seed overloads
+describe the arity of the state while the data inputs occupy that pack.
+They feed the same transition. A chain of guards can leave the compiler
+unable to resolve which equivalent projection remains after simplification.
+The chain now carries its declared item type and checks it against the
+resolved projection. This preserves calls such as `job.run(x).to_host()`
+for scalar chains.
+
+An empty input exposed a separate error. The predicate can be opaque
+and still have a known count of zero. Looking for a position buffer
+based on the predicate type alone attempted to unwrap an absent buffer.
+The reader now checks the actual selection. Both a structured projection
+and a downstream `then` have regression cases with empty input.
+
+The direct column reader takes scalar fields. More complex products can
+be assembled inside the job. A caller-buffer selection, packed value
+vector or completed input to `then` still supplies a single column.
+Vector and axis scans can reuse the completed scalar, pair, Optional or
+Result state as seeds. No raw storage or record ABI is exposed.
+
+### One transition for fixed and variable ranges
+
+Passes 484–492 make start and length the inputs to the existing
+ordered transition. A width derives them for a uniform sequence.
+Resident exclusive ends derive them for a packed sequence. Both
+use the same carry, reverse traversal and output writer.
+
+Packed `map` and `zip_with` return independent scalar vectors with
+their own copy of the ends. A search filters the first-item consumer.
+A prefix supplies the host monoid transition to the segmented scan.
+Uniform parallel prefixes keep their existing tree. Packed scans accept
+one scalar seed per segment and can emit structured results. Empty
+segments retain their own final state.
+
+The offsets may have an alias outside the packed owner. A prefix or
+scan checks monotonicity and the last end before partitioning writes.
+A zip also checks that both partitions agree. Validation uses a count
+on the original context and can read one scalar on the host. The
+[Metal count and scan requirements](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules)
+apply separately. The caller must keep the vectors unchanged during use.
+
+### Coordinate changes before consumption
+
+Passes 493–501 compose shape metadata on the host. The bound view
+keeps the final extents, signed strides and base position. A typed
+map uses ordinary indexed mapping. A numbered map retains its own
+view when later operations change the order. This preserves the
+difference between numbering before and after a transpose.
+
+The original plan and the transformed plan supply the same indexed
+read and dimensions to `fold_rows`, `prefix` and `combine_all`.
+A projected axis sum completes one physical operand for NuMax. The
+old full projection before an axis slice is gone. A padded input can
+still need a resident gather. Explicit axis broadcasts use zero
+strides for singleton dimensions. Ordinary zips keep their shape rules.
+
+Finish axis changes before flattening. Use a completed dense tensor
+for a subsequent axis scan or compaction. Keep caller destinations
+contiguous and disjoint. NuMax 0.5 does not support a strided device
+gather at Float64. No operation moves its inputs to another context to
+work around a restriction.
+
+### Qualification
+
+Passes 502–505 used the pinned Mojo 1.3 and NuMax 0.5 environments.
+
+| Check | Observed result |
+|---|---|
+| Precompiled Linux core | 1,189 suite cases passed and 2,988 compile-time rejections matched their diagnostics. Both reports had zero audit failures. |
+| Tooling and inventory | 127 tooling tests passed. The core exports and generated API remained current. |
+| Linux tensor clients | 11 optimized packaged clients ran with only native libraries available. The host, view, axis and structured clients also passed at `-O0` in that environment. |
+| Apple M2 Max with Xcode 27.3 | The ARM host, packaged Metal and axis clients passed at `-O3`. The view client passed at all four optimization levels, including the expected refusal of a nonempty packed prefix below `-O3`. |
+| CUDA compilation | All 11 device clients cross-compiled for `sm_75`. The 32 negative clients checked source and package builds at `-O0` and `-O3`. No NVIDIA runtime was used. |
+
+The view client checks independent shorter zips, a rejected column
+length with an untouched destination, a resumed scan, expired input
+owners, modified boundaries, empty axes and numbering across successive
+transposes. Other clients retain the existing checks for mixed contexts,
+overlapping outputs, ordering and numerical results.

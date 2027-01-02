@@ -43,6 +43,10 @@ compare your call with the [Quick reference](quick-reference.md) and
 | `tensor stages must be DevicePassable ...` | A GPU filter or projection stage isn't trivially copyable/destructible or doesn't conform to `DevicePassable` with `device_type == Self`. Use a plain static function or a trivial scalar-capturing stage (counting skips this check on an unused final projection). |
 | `expected a contiguous vector` | A floating sum input, scan seed vector or typed destination has a non-unit stride. Use contiguous storage for that operand. |
 | `expected a positive vector stride` | A typed input with multiple elements has a zero or negative stride. Pass a forward view with a positive stride. |
+| `missing tensor columns` or `column dtypes must match the logical value` | Check the starting slot and pass one tensor per [field](../reference/numax.md#read-columns-as-one-value). Optional and Result flags use `Int32`. |
+| `columns require equal lengths` | A single logical item needs one entry in every field. Check the column lengths before zipping with another vector. |
+| `invalid or unequal segment boundaries` | Equal lengths can hide different partitions. Compare the exclusive ends, including repeated ends for empty segments. Keep them unchanged during use. |
+| `broadcast shape must match the retained axes` | Use the [retained shape](../reference/numax.md#reuse-an-axis-result) or keep the repeated dimension with extent one. Other axes can match or have extent one. |
 | `destination must be disjoint from every input` | The output overlaps an input's physical span, including gaps in a strided view. Use separate storage. |
 | First build is slow, later builds are fast | Mojo caches compiled generics in `MODULAR_CACHE_DIR`. Measure cold compile times with an empty cache dir (see [Benchmarks](../contributing/benchmarks.md)). |
 

@@ -25,7 +25,7 @@ example `from fp.data import Result`, or import everyday names from the root
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
-| [`fp.numax`](../reference/numax.md) (optional) | Extend the same jobs to NuMax tensors on their input context | `_binding`, `_operand`, `_read`, `_placement`, `_ordered`, `_scan`, `_selection` |
+| [`fp.numax`](../reference/numax.md) (optional) | Extend the same jobs to NuMax tensors on their input context | `_binding`, `_operand`, `_read`, `_placement`, `_ordered`, `_scan`, `_selection`, `_results`, `_segments`, `_shapes` |
 | `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `MutChildHandle`, `OwnedChildHandle`, `InductiveUnion`, `MutInductiveUnion`, `ConsumableInductive`, `LayeredInductive`, `Reclaimable`, `ReclaimQueue`, `Cases.project_payload`, `Cases.project_payload_mut`), compact `Node`s, uniquely-owned `OwnedNode`s (`freeze` / `to_owned`), inline `Choice`s, `Indirect` and `Owned` handles, aligned allocation (`_alloc`), heterogeneous small-stack worklist reclamation, pointer- and generation-keyed memo tables, borrowed/stateful flat-frame algorithms (`borrowed_visit`, `bottom_up_fold*`, `stateful_fold*`, `structural_eq`, `structural_hash`), unique-ownership walks (`mut_visit`, `mut_rewrite`, `consume_fold*`), and arena-backed `GraphView`/`GraphScratch` DAG traversals | `protocols`, `_alloc`, `reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms`, `unique`, `graph` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
@@ -104,7 +104,9 @@ Higher packages compose that implementation and add only their own behavior.
 | Total lane predicate admission | `iteration._selection._check_predicate` | Both selection rule constructors |
 | Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |
 | Tensor placement and context validation | `fp.numax._placement` | Numerical maps, reductions, prefixes, scans and selection |
-| Row shape, direction and scan transition | `fp.arrays._terminals` | Host jobs and tensor jobs |
+| Ordered transition and reverse visits | `fp.arrays.terminals._scan_row` | Host rows, tensor axes and packed segments |
+| Logical tensor coordinates | `fp.numax._matrix._Coordinates` | Axis broadcasts, permutations, reversal and axis slicing |
+| Tensor column form | `fp.numax._results` | Typed inputs, projections, folds, selection and scan state |
 | Stable tensor indices and mask counts | NuMax `nonzero` and `reduce_all` | `fp.numax._selection` |
 | Typed continuation invocation and program installation | `effects._async.engine._install_continuation` | Bind, recovery and masked factories |
 | Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
@@ -161,15 +163,18 @@ at accepted positions. A count can skip the final projection entirely.
 The [typed tensor path](tensor-producers.md) binds each input as a
 borrowed indexed view. The same plan checks slices and computes zip
 lengths on both targets. MAX receives the prepared view with its tile
-and native fields, including bound parameter records. Only inputs, maps
-and zips preserve coordinates through an entire equal-shape plan.
-Check that property before treating contiguous tensors as linear views.
+and native fields, including bound parameter records. Inputs, typed
+column reads, maps and positional zips preserve coordinates. The
+[coordinate view](composable-views.md#results) translates each new
+position to a position in that plan. NuMax can gather a padded tensor
+before a multidimensional read. The binding retains the gathered
+storage through completion.
 A stateless operation travels with its source, so it needs no
 zero-byte argument.
 
 For user-defined ordered monoids, FP uses `LevelLayout` to group adjacent
 intervals in input order. MAX distributes independent groups and rows.
-Seeded scans use the existing FP transition sequentially within each row.
+Seeded scans use the same FP transition within each fixed or packed range.
 A row fold feeds the same lazy indexed reads into an ordinary `Fold`.
 The consumer controls when its row stops reading.
 These jobs and guarded selections complete before temporary tensors go
