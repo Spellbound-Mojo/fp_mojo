@@ -18,7 +18,7 @@ from fp.algebra._contracts import MapContract, BindContract, CombineContract, Ma
 from fp.algebra.error_mapping import MapBothContract
 from fp.algebra.instances import IdentityFamily, OptionalFamily, ResultFamily, _OkOf
 from fp.callables.protocols import Unary, UnaryContract, BinaryContract, ThunkContract, OnceUnary, OnceBinary, MutableUnary
-from fp.callables._transforms import _ValueThunk
+from fp.algebra._derived import _map2_as
 from fp.callables.invoke import _OnceBinaryAvailable, _OnceThunkAvailable, RepeatableUnary
 from fp.data._result import Result, Ok, Err
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
@@ -28,7 +28,6 @@ from ._transport import _ListenMapped, _ListenSum
 
 
 comptime _LAYER = _CALLBACK_ADMISSION
-comptime _LAYER_BIND = _CALLBACK_ADMISSION
 
 
 @fieldwise_init
@@ -115,10 +114,6 @@ struct _LayerRight[M: Monad, N: Applicative, F: BinaryContract & Movable & Deini
         return Self._apply(function^, first^, right^)
 
 
-comptime _OptionalCombine[M: Monad, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = _OptionalGuard[M, _LayerRight[M, OptionalFamily, F, G]]
-comptime _ResultCombine[M: Monad, E: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = _ResultGuard[M, E, _LayerRight[M, ResultFamily[E], F, G]]
-
-
 # Layers and native Result loops share the same first-error accumulation owner.
 comptime _ResultAcc[K: _Accumulate, E: Movable & Deinitable] = _ResultAccumulator[K, _FirstError[E]]
 
@@ -147,6 +142,41 @@ trait _NestedLayer(Monad, _Hoisting, _CarrierLifting):
     comptime _LiftOp[V: Movable & Deinitable] = MapContract[Self.Base, V, Self._Injection[Self.Base.Element[V]]]
     comptime Lifted[V: Movable & Deinitable]: Movable & Deinitable = Self._LiftOp[V].Out
     comptime LiftError[V: Movable & Deinitable]: Movable & Deinitable = Self._LiftOp[V].Error
+
+    # The guard chooses what to preserve when the inner payload is absent
+    # or failed. Both the bind and the lazy product use that same decision.
+    comptime _Guard[F: UnaryContract & Movable & Deinitable]: UnaryContract & Movable & Deinitable
+    comptime _BindOp[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = BindContract[Self.Base, V, Self._Guard[F]]
+    comptime _CanBind[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V, F].FamilyCompatible if _CarrierBind[Self, V, F] else False
+    # Concrete Combined and CombineError aliases retain the public G keyword.
+    # A trait override must match Applicative's R, which changes named calls.
+    comptime _CombineOp[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._BindOp[V, _LayerRight[Self.Base, Self._Inner, F, G]]
+    comptime _CanCombine[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = (
+        _LayerRight[Self.Base, Self._Inner, F, G].Compatible and Self._CombineOp[V, F, G].FamilyCompatible
+    ) if _CarrierCombine[Self, V, F, G] else False
+
+    @staticmethod
+    def _guard[F: UnaryContract & Movable & Deinitable](var f: F) -> Self._Guard[F]: ...
+
+    @staticmethod
+    def _bind[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
+        var f: F, var value: V
+    ) raises Self._BindOp[V, F].Error -> Self._BindOp[V, F].Out:
+        return Self.Base.flat_map(Self._guard(f^), value^)
+
+    @staticmethod
+    def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
+        var f: F, var value: V
+    ) raises Self._BindOp[V, F].Error -> Self._BindOp[V, F].Out:
+        comptime assert Self.BindCompatible[V, F], _LAYER
+        return Self._bind(f^, value^)
+
+    @staticmethod
+    def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable](
+        var f: F, var left: V, var right: G
+    ) raises Self._CombineOp[V, F, G].Error -> Self._CombineOp[V, F, G].Out:
+        comptime assert Self.CombineCompatible[V, F, G], _LAYER
+        return Self._bind(_LayerRight[Self.Base, Self._Inner, F, G](f^, _Lazy[G](right^)), left^)
 
     @staticmethod
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
@@ -214,7 +244,7 @@ struct _InnerCombine[N: Applicative, F: BinaryContract & Movable & Deinitable](O
     comptime Error = Self._Combine.Error
     comptime Compatible = _OnceBinaryAvailable[Self.F] and Self._Combine.Compatible
     def call_once(deinit self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out:
-        return Self.N.map2_lazy(self.function^, first^, _ValueThunk[Self.Second](second^))
+        return _map2_as[Self.N, X=Self.Error](self.function^, first^, second^)
 
 
 struct _LayerPar[I: Applicative, P: Applicative](Applicative, _LimitedLoop where conforms_to(P, _LimitedLoop)):
@@ -338,18 +368,15 @@ struct _OptionalT[M: Monad](_NestedLayer, Parallel where conforms_to(M, Parallel
     comptime Par = _LayerPar[Self, downcast[Self.M, Parallel].Par]
     """Over a base with `Parallel`, its `Par` nested over Optional: every element runs, and any absence makes the result absent."""
     comptime CarrierCompatible[V: Movable & Deinitable] = Self._Accepts[V]
-    comptime _BindOp[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = BindContract[Self.M,V,_OptionalGuard[Self.M,F]]
-    comptime _CombineOp[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = BindContract[Self.M,V,_OptionalCombine[Self.M,F,G]]
+    comptime _Guard[F: UnaryContract & Movable & Deinitable] = _OptionalGuard[Self.M, F]
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CanMap[V, F]
-    comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V,F].FamilyCompatible if _CarrierBind[Self,V,F] else False
-    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = (
-        _LayerRight[Self.M,OptionalFamily,F,G].Compatible and Self._CombineOp[V,F,G].FamilyCompatible
-    ) if _CarrierCombine[Self,V,F,G] else False
+    comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CanBind[V, F]
+    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CanCombine[V, F, G]
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CanCollect[V, F]
-    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V,F,G].Out
-    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V,F,G].Error
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V,F].Out
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V,F].Error
+    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V, F, G].Out
+    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V, F, G].Error
+    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V, F].Out
+    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V, F].Error
     comptime _LoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self.M._LoopCompatible[V, F, Self._Acc[K]]
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self.M._Looped[V, F, Self._Acc[K]]
     comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self.M._LoopError[V, F, Self._Acc[K]]
@@ -359,17 +386,8 @@ struct _OptionalT[M: Monad](_NestedLayer, Parallel where conforms_to(M, Parallel
     comptime _Joined[L: Movable & Deinitable, Q: Movable & Deinitable] = Self.M._Joined[L, Q]
 
     @staticmethod
-    def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable](
-        var f: F, var left: V, var right: G
-    ) raises Self.CombineError[V, F, G] -> Self.Combined[V, F, G]:
-        comptime assert Self.CombineCompatible[V, F, G], _LAYER
-        return Self.M.flat_map(_OptionalCombine[Self.M, F, G](_LayerRight[Self.M, OptionalFamily, F, G](f^, _Lazy[G](right^))), left^)
-
-    @staticmethod
-    def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
-    ) raises Self.BindError[V, F] -> Self.Bound[V, F]:
-        comptime assert Self.BindCompatible[V, F], _LAYER_BIND
-        return Self.M.flat_map(_OptionalGuard[Self.M, F](f^), value^)
+    def _guard[F: UnaryContract & Movable & Deinitable](var f: F) -> Self._Guard[F]:
+        return _OptionalGuard[Self.M, F](f^)
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
@@ -436,18 +454,15 @@ struct _ResultT[M: Monad, E: Movable & Deinitable](_NestedLayer, ApplicativeErro
     comptime Par = _LayerPar[Self, downcast[Self.M, Parallel].Par]
     """Over a base with `Parallel`, its `Par` nested over Result: every element runs, and the result keeps the first stored error in element order."""
     comptime CarrierCompatible[V: Movable & Deinitable] = Self._Accepts[V]
-    comptime _BindOp[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = BindContract[Self.M,V,_ResultGuard[Self.M,Self.E,F]]
-    comptime _CombineOp[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = BindContract[Self.M,V,_ResultCombine[Self.M,Self.E,F,G]]
+    comptime _Guard[F: UnaryContract & Movable & Deinitable] = _ResultGuard[Self.M, Self.E, F]
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CanMap[V, F]
-    comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V,F].FamilyCompatible if _CarrierBind[Self,V,F] else False
-    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = (
-        _LayerRight[Self.M,ResultFamily[Self.E],F,G].Compatible and Self._CombineOp[V,F,G].FamilyCompatible
-    ) if _CarrierCombine[Self,V,F,G] else False
+    comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CanBind[V, F]
+    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CanCombine[V, F, G]
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CanCollect[V, F]
-    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V,F,G].Out
-    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V,F,G].Error
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V,F].Out
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V,F].Error
+    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V, F, G].Out
+    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = Self._CombineOp[V, F, G].Error
+    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V, F].Out
+    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._BindOp[V, F].Error
     comptime _LoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self.M._LoopCompatible[V, F, Self._Acc[K]]
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self.M._Looped[V, F, Self._Acc[K]]
     comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self.M._LoopError[V, F, Self._Acc[K]]
@@ -457,17 +472,8 @@ struct _ResultT[M: Monad, E: Movable & Deinitable](_NestedLayer, ApplicativeErro
     comptime _Joined[L: Movable & Deinitable, Q: Movable & Deinitable] = Self.M._Joined[L, Q]
 
     @staticmethod
-    def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable](
-        var f: F, var left: V, var right: G
-    ) raises Self.CombineError[V, F, G] -> Self.Combined[V, F, G]:
-        comptime assert Self.CombineCompatible[V, F, G], _LAYER
-        return Self.M.flat_map(_ResultCombine[Self.M, Self.E, F, G](_LayerRight[Self.M, ResultFamily[Self.E], F, G](f^, _Lazy[G](right^))), left^)
-
-    @staticmethod
-    def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
-    ) raises Self.BindError[V, F] -> Self.Bound[V, F]:
-        comptime assert Self.BindCompatible[V, F], _LAYER_BIND
-        return Self.M.flat_map(_ResultGuard[Self.M, Self.E, F](f^), value^)
+    def _guard[F: UnaryContract & Movable & Deinitable](var f: F) -> Self._Guard[F]:
+        return _ResultGuard[Self.M, Self.E, F](f^)
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V

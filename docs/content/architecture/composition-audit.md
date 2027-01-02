@@ -16,6 +16,7 @@ and a step for reasoning about longer products by induction.
 | [Borrowed Result folds](#result-branches) now share one dispatcher. [Completed searches](#the-stopping-contract) retain their answer. | Both previous findings are resolved. Keep the ownership and stopping tests. |
 | [Products](#products-and-observable-call-order) have many native signatures but few execution rules. | Count independent decisions before trying to remove overloads. |
 | [All 28 free algebra functions](#algebra-and-family-selection) delegate to family operations or compose them. | State which family supplies the evaluation rules for each derivation. |
+| [Sequential layers](#when-a-layer-runs-the-right-effect) derive lazy products from guarded bind. | Leave scheduling to the base family for parallel products. |
 | [Matching and rewriting](#matching-and-rewriting) derive coverage and reachability from the same clause order. | Preserve how each path handles a declined guard and what it does after the last decline. |
 | [Array plans](#indexed-jobs) already reuse ordinary folds, maps and zips. The [latest tensor work](#results-of-passes-506545) shares selected views, range scans and output writers. | Start a new operation with a reference expression over those owners. |
 | [Ordered folds](#ordered-folds) and independent reductions can have the same value law and different demand. | Preserve early stopping, permitted regrouping, moves and borrows separately. |
@@ -252,6 +253,32 @@ first error and the sum of two errors. These fixed-size products need
 only local storage. A Cartesian `List` product allocates a variable
 number of owned elements on the host. Running an asynchronous product
 also needs the host scheduler, cancellation and cleanup.
+
+### When a layer runs the right effect
+
+For `OptionalT[M]` and `ResultT[M, E]`, `_NestedLayer._bind` gives
+the base monad a guarded callback. The guard supplies one decision.
+On absence or a stored error it lifts that outcome through `M.pure`.
+On success it passes the payload to the callback. Both paths retain the
+base's concrete representation for the chosen action.
+
+* `flat_map` uses the caller's continuation.
+* `map2_lazy` uses `_LayerRight`. The first successful branch produces
+  the right carrier and maps the partially applied combiner over it.
+  Repeated branches reuse the cached right carrier and copy the
+  combiner. A base with no successes never forces the right thunk.
+* The parallel layer asks the base's parallel operation to run the
+  effects. Once both inner values exist, `_InnerCombine` calls
+  [the same binary step](#how-a-product-grows) as an ordinary product.
+
+For example, give the left writer log 1 and the right writer log 2.
+The sequential product keeps 1 when the left fails and 3 when only the
+right fails. The fixed-size device test checks those logs and the
+payload in each lane. The same source runs on Metal and cross-compiles
+for the T4. A concurrent `Async` base needs a host scheduler, timers
+and cancellation. The virtual-clock clients `par_fluent.mojo` and
+`par_layers.mojo` in `experiments/async-state-machines/tests` check
+concurrency, stored error order and cleanup on the host.
 
 ## Matching and rewriting
 
@@ -732,14 +759,10 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-1. **Trace the effects that use [products](#how-a-product-grows).** Start with
-   `effects.layers._InnerCombine`. Both base effects have already run
-   when it combines the inner payloads. Check whether it can reuse the
-   same ready-operand operation without moving the decision to run
-   either effect. Preserve cancellation and error order. The clients
-   `par_fluent.mojo` and `par_layers.mojo` in
-   `experiments/async-state-machines/tests` check virtual time as well
-   as answers.
+Trace the present and absent branches of `Optional` through native
+mapping, binding, transformer guards and lazy fallback. Check which
+paths can share one consuming decision while retaining the exact
+callback errors and disposal of unused values.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their
