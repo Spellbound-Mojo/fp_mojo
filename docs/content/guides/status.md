@@ -48,7 +48,9 @@ for Mojo 1.3 lambda annotation rules.
   run on the input tensor's CPU or GPU context. Use floating-point numerical
   maps and zips, or compose typed maps, slices and positional zips
   before ordered reductions, row folds, prefixes, seeded scans and guarded selection.
-  Pair row and group consumers with `&`, count matches along a tensor
+  Store optional and Result answers as [separate scalar columns](../reference/numax.md#conditional-result-columns).
+  Reuse [a packed selection](../reference/numax.md#reuse-a-packed-selection)
+  or fold it directly. Pair row and group consumers with `&`, count matches along a tensor
   axis or compute means and variances on just the accepted values.
   Use [`run_resident`](../reference/numax.md#reuse-a-one-element-result)
   to feed a scalar or optional answer into another tensor job.
@@ -79,7 +81,7 @@ for Mojo 1.3 lambda annotation rules.
 | **`State` traversal & `local`** | `State` traversal requires a base whose carrier keeps one type across steps; `local` rejects results that borrow the temporary environment. | Keep return values owned or independent of the scoped environment. |
 | **`WriterT` `pure`** | Requires a `Monoid` whose `empty()` does not raise. | Use a non-raising monoid for `pure`. |
 | **`fp.numax` tensor jobs** | Requires `numax==0.5.0`, positive-stride vectors or equal-shape contiguous tensors for typed maps and zips (except explicit broadcasts), one shared device context across operands, and trivially copyable/destructible `DevicePassable` GPU stages (with `device_type == Self`). Only generic unary `FloatLike` maps queue GPU work. | Keep input owners alive until `to_host()` or `ctx.synchronize()`; call `.specialize[T]()` to drop back to ordinary host `fp.arrays` plans. |
-| **`fp.numax` on Metal GPU** | Mojo 1.3 requires `-O2`/`-O3` for nonempty floating `.sum(x)` and guarded `.count()` on ≥65,536 elements, `-O1`+ for guarded `.count()` on 1–65,535 elements, and `-O3` for every `.fold_rows[make](...)` and nonempty `.scan(...)`. Lower levels raise before launch instead of returning wrong answers. | Use `-O3` for all supported operations. See [`fp.numax`](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
+| **`fp.numax` on Metal GPU** | Mojo 1.3 requires `-O2`/`-O3` for nonempty floating `.sum(x)` and guarded `.count()` on ≥65,536 elements, `-O1`+ for guarded `.count()` on 1–65,535 elements, and `-O3` for whole, row and segment folds, axis endpoints and nonempty `.scan(...)`. Lower levels raise before launch instead of returning wrong answers. | Use `-O3` for all supported operations. See [`fp.numax`](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
 
 Running into a compiler error? Check [Troubleshooting](troubleshooting.md) for
 exact diagnostics and fixes.

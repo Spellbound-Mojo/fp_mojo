@@ -102,11 +102,18 @@ from fp.arrays import (
   never call later maps or projections, and `.count()` skips unused final
   projections. A guarded scan passes an `Optional` to the step at
   every position. The step decides how a miss affects both outputs.
+- **One ordered result.** Use `indexed().fold[make]().run(xs)` for a
+  single consumer over a vector. A list, span or tensor returns the
+  native result. For example, `indexed().fold[minimum[Int32]]().run(xs)`
+  returns `None` for an empty vector. A filtered job feeds only its
+  matches to the same consumer. For a paired consumer, both branches
+  borrow each item and can finish at different points.
 - **Folding rows.** `.fold_rows[make](rows)` calls a zero-argument factory
   once for each equal-length row. After a filter or `filter_map`, a fold
   visits only matches within the original row. A prefix keeps every
   position, using the monoid identity on misses. Pair consumers with
-  `&` to return a native tuple of scalars per row. Each branch can stop
+  `&` to return a native tuple per row. A leaf can be a scalar, an
+  optional scalar or a Result with two scalar alternatives. Each branch can stop
   early. Use a pure, non-raising factory and consumer. A matching
   [parallel witness](numax.md#parallel-row-folds) can allow tensor
   execution to regroup adjacent inputs. Host folds stay ordered. See the
@@ -141,6 +148,7 @@ branch starts. The plain form needs no intermediate list.
 | `.take_while[p]()` / `.drop_while[p]()` | Retained values in order | — |
 | `.reduce_optional[P]()` | Ordered result or `None` for empty input | — |
 | `.reduce[P]()` | One combined value (nonempty) | `Reduction[P]()` |
+| `.fold[make]()` | Native result of a fresh consumer | — |
 | `.fold_rows[make](rows)` | List of results in row order | — |
 | `.prefix[P, reverse, exclusive](rows)` | `(totals, prefixes)` | `Prefix[P](rows)` |
 | `.scan[step, reverse](rows)` | `(final_carries, emissions)` | `scan[step](rows)` |

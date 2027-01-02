@@ -6,9 +6,11 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** The [latest composition work](#results-of-passes-422447)
-shares the binding of nested selections, storage of product results,
-tensor axis order and lookup of resident winners.
+**Current result.** The [latest composition work](#results-of-passes-448475)
+uses one range fold for whole vectors, slices, groups and packed
+segments. A scalar alternative follows the same column writer as a
+product. The [earlier work](#results-of-passes-422447) shares the
+binding of nested selections, tensor axis order and resident lookup.
 [Indexed search](#positions-and-optional-results)
 uses a virtual range, an ordinary zip and an ordered reduction.
 Matrix maps and forks share their product writer. Guarded scans and
@@ -34,14 +36,14 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 447, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 475, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
-functions and 923 qualified methods. The **1,182 operation names** have
-4,638 signature entries at 4,604 distinct source locations. Re-exports of
+functions and 924 qualified methods. The **1,183 operation names** have
+4,639 signature entries at 4,605 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **1,864 entries across 120 operation names** whose
+The table groups the **1,865 entries across 121 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -53,7 +55,7 @@ One entry may specialize to several execution paths.
 | `Result.fold`, `fold_owned` and the six conditional or two-handler transformations below | 8 | 160 |
 | Free `iteration.partition` | 1 | 7 |
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
-| [Methods declared on `arrays.Plan`](#indexed-jobs) | 38 | 57 |
+| [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
 The inventory includes trait requirements. It excludes the optional
 [NuMax extension](../reference/numax.md) and omits some operations
@@ -313,7 +315,7 @@ Preserving the answer does not license an extra callback.
 
 ## Indexed jobs
 
-The 38 methods declared directly on `arrays.Plan` have 57 signatures.
+The 39 methods declared directly on `arrays.Plan` have 58 signatures.
 An ordinary typed plan binds to indexed views. The tensor extension
 borrows tiles on the input context. Both use the same node for a
 logical operation. A numerical `FloatLike`
@@ -335,6 +337,7 @@ scalar type.
 | `reduce_optional` | 1 | Check the bound length and request an ordinary reduction only when nonempty. |
 | `filter`, `filter_map` | 3 | Build `_Query` with a predicate and projection, or adapt a static optional stage first. |
 | `any`, `all`, `sum` | 5 | Map a predicate to flags and combine with Boolean algebra, or bind the integral addition algebra when the dtype is known. |
+| `fold` | 1 | Construct a one-row fold. Unwrap the result only at the answer boundary. |
 | `combine_all`, `reduce`, `prefix`, `fold_rows`, `scan` | 5 | Store a request with `_Rows`. The target supplies the concrete consumer when the job runs. |
 | `fork` | 2 | Choose the default sharing policy or record both branches and an explicit storage choice. |
 
@@ -378,6 +381,7 @@ A zero must never reach division.
 |---|---|---|
 | Membership | The predicate and every preceding projection it needs. A final map can be erased after validation. | A false flag. Column counts are `[0, 1, 1]`. |
 | Accepted values | A guarded read from `_Query._items` for a row fold. Stable compaction separately finds positions before projecting. | No consumer step. A row with no matches still starts and finishes its consumer. |
+| Packed axis | Reindex by slice, then share one flag vector between stable selection and a cumulative count. | No packed value. Repeated ends preserve empty slices. |
 | Seeded scan | `_Query._items` supplies the same optional read to the ordinary scan. | The step receives `None` and decides both outputs. |
 | Floating vector statistic | Stable selection supplies a resident vector to the NuMax reduction. | The denominator excludes the rejected item. |
 | Floating axis statistic | Additive and multiplicative identities, a checked extremum or an ordered Welford fold. | A miss leaves the statistic unchanged. The count of accepted values determines validity and the divisor. |
@@ -400,8 +404,8 @@ can justify a per-row shortcut.
 
 | Operation | Canonical formulation | Boundary to keep |
 |---|---|---|
-| Singleton and axis broadcasts | Zip with a reindexed right operand. `_at_positions` binds repeated or matrix coordinates. | Check vector extent and matrix layout before reading. A vector slot cannot also supply a positional matrix. |
-| Ordinary row folds | `_FoldRows._at` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
+| Singleton and axis broadcasts | Zip with a reindexed right operand. `_at_positions` binds repeated or matrix coordinates. | Check length or the exact retained shape before reading. A broadcast slot cannot also supply positional values. |
+| Ordered folds | `_FoldRows._range` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
 | Seeded scans | `arrays.terminals._scan_row` drives a transition via `_internal.loops._indexed` on host and tensor inputs. | The caller owns the carry and destination. Reverse traversal preserves emission coordinates. |
 | Ordered totals and prefixes | The host prefix supplies a monoid step to the scan. The tensor tree combines adjacent summaries. One axis order maps reads and emissions to their original positions. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
 | Pair outputs | Maps and forks share `_render`, `_materialize` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each scalar field has its own tensor with the chosen layout. A fork marked expensive still stores its shared input once. |
@@ -526,8 +530,10 @@ For a generic mapped result, including a `merge` after type erasure to
 the view's element type, Mojo 1.3 cannot unpack a tuple through a
 deferred associated storage type. The tuple extension therefore still
 extracts two native dtypes. Nested consumer products keep their known
-structure. A nested mapped tuple or product scratch for the parallel
-tree would need a separate storage contract.
+structure. The parallel tree derives scratch from the known accumulator
+tree. A nested tuple returned by an opaque map still lacks that
+evidence. A fork preserves separate branch types. Conditional leaves
+use the same writer after encoding the presence or success flag.
 
 ### 5. Unify the contribution to a numerical reduction
 
@@ -879,3 +885,29 @@ discovery from endpoint lookup. A resident answer removes a host read
 of that answer. A prior exact-size selection or expansion can still
 need a host size. Keep those decisions separate when assessing a new
 composition.
+
+## Results of passes 448–475
+
+The [implementation record](structured-jobs.md#results) starts at
+`aa07696`. The source change through `4625d9d` adds 637 lines and
+removes 114 under `src`. The net 523 lines include signatures,
+validation, field encodings, documentation and coordinate arithmetic.
+There is **no new device kernel or loop over input elements**. The
+additional operations do introduce storage and scheduling choices.
+
+| User operation | Shared implementation | Cost or restriction |
+|---|---|---|
+| Whole-vector fold | A one-row request uses the ordinary range fold. | One result per field. The host reads the completed answer for `run`. |
+| Search by axis | A guarded read and an ordered endpoint consumer. | A first match stops its slice. A last match visits the remaining positions. |
+| Integer extrema | `minimum[T]()` and `maximum[T]()` are existing optional consumers. | Empty input has an explicit absence flag. |
+| Conditional result | A native alternative becomes a flag and its scalar columns at the writer. | Each payload has its own dtype and owner. |
+| Reusable segments | A mask feeds NuMax `nonzero` and `cumsum`. The same projection and range fold serve the packed values. | One size read for exact allocation, one exclusive end per slice and storage for the selection. |
+| Resident statistics and continuations | Numerical axis reduction over one row, or the downstream job's resident answer. | A one-row temporary or a completed selection can be necessary. |
+| Permutation and reversal | Reindex using logical dimensions and signed strides. A vector can use an ordinary descending stride. | NuMax gathers a padded input before binding a multidimensional coordinate job. |
+
+For a single aggregate over matching values, prefer
+`query.fold_rows[make](axis=...)`. This can stop early and needs no
+packed vector. Choose `compact(axis=...)` when another consumer will
+reuse those positions or needs explicit boundaries. The two operations
+have the same order and empty-slice semantics. They have different
+demand and storage costs.

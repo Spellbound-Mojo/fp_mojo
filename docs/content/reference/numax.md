@@ -56,6 +56,8 @@ up automatically.
 | **Exact integer sum over a typed vector** | `indexed().sum().run(x)` | Integral scalar of `x`'s dtype |
 | **Ordered monoid reduction (empty allowed vs. nonempty)** | `indexed().combine_all[P]().run(x)` / `.reduce[P]().run(x)` | Host scalar (`reduce` raises on empty) |
 | **Per-row inclusive/exclusive prefix or suffix** | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | Tuple `(totals, values)` on `x`'s context |
+| **Fold a vector in order** | `indexed().fold[make]().run(x)` | Native host answer, or use `run_resident` for one element per column |
+| **Keep ragged rows** | `query.compact(axis=1).run(x)` | [Values and exclusive ends](#reuse-a-packed-selection) for repeated folds |
 | **Fold each row with an independent consumer** | `indexed().fold_rows[first_two](rows).run(x)` | One completed vector per scalar result |
 | **Per-row seeded scan (forward or reverse)** | `indexed().scan[step, reverse](rows).run(seeds, x)` | Tuple `(final_states, emissions)` on `x`'s context |
 
@@ -161,8 +163,11 @@ A `0 × 3` input still needs a `0 × 3` destination, even though a `3 × 0`
 destination also has zero elements.
 
 Use [axis broadcast](#reuse-an-axis-result) to zip a matrix with one
-value per row or column. Slices, `take`, `drop`, compacted selections,
-and singleton operands require vectors. You can filter a matrix
+value per row or column. Ordinary vector slices, `take`, `drop`, a
+selection without an axis and singleton operands require vectors.
+Use [axis compaction](#reuse-a-packed-selection) to retain boundaries
+or [axis slicing](#change-a-tensors-shape) for a multidimensional interval.
+You can filter a matrix
 before a [row fold, scan or prefix](#fold-matching-values-together) or an
 [axis reduction](#matrix-reductions-and-rows) and keep the original coordinates.
 
@@ -238,6 +243,8 @@ its usual host answer.
 | Vector job | Resident representation |
 |---|---|
 | Integral sum, ordered `combine_all` or `reduce`, generic numerical sum or product | One element in the result dtype. An ordered pair has one vector per field. |
+| Floating `minimum`, `maximum`, `mean` and `product`, including projected and selected vectors | One element in the projected dtype, with the usual empty-input rules |
+| `fold[make]()` | One element per [result column](#conditional-result-columns) |
 | `count` | `Int64` for the logical length, `Int32` for a guarded count within its existing size limit |
 | `any`, `all`, `contains`, `is_empty` | One `Int32` flag, 1 for true and 0 for false |
 | `first`, `last`, `find`, `find_map`, `min_by`, `max_by`, scalar `reduce_optional` | `(present, value)` with an `Int32` flag and a separate payload in its own dtype |
@@ -248,6 +255,51 @@ payload when the flag is 1. A search evaluates its final projection
 only for the winning position. A resident query waits for completion
 without reading the answer on the host. The ordinary size and Metal
 rules apply. See `experiments/numax/resident_answers.mojo`.
+
+A resident vector statistic uses the NuMax axis operation on a
+one-row temporary. A mapped job writes directly into this row. A
+selection first packs the accepted values. Numerical map sums and
+products retain their existing direct reductions. A resident answer
+does not eliminate a size read needed to allocate a temporary.
+
+Selections also forward the choice of answer where the consumer
+supports it. For example, `query.then(indexed().combine_all[Add]()).run_resident(x)`
+can use a view of selected positions. With
+`query.then(indexed().last()).run_resident(x)`, a completed vector
+keeps those positions alive for the terminal. Both calls preserve
+additional input slots.
+
+### Conditional result columns
+
+A typed map can return a native `Optional[T]` or `Result[T, E]`.
+Keep using the native value in callbacks. At the output boundary the
+job stores each scalar field in a separate tensor on the input context.
+
+| Callback result | Tensor result | Active payload |
+|---|---|---|
+| `Optional[T]` | `(present, values)` | Read `values[i]` only when `present[i] == 1`. |
+| `Result[T, E]` | `(is_ok, values, errors)` | Read `values[i]` for 1 and `errors[i]` for 0. |
+
+Flags use `Int32`. Each alternative must be a native scalar, and
+`T` and `E` can have different dtypes. Every column has the same
+logical shape. A present zero has a different flag from an absent
+value. Inactive payloads have no meaning. Returning a Result records
+data for each position and does not abort the job.
+
+```text
+def keep(var x: Int32) -> Optional[Int32]:
+    return Optional(x) if x <= 0 else Optional[Int32]()
+
+var (present, values) = indexed().map[keep]().run(x)
+var columns = (present^, values^)
+indexed().map[keep]().run_into(columns, y)
+```
+
+Use `map[keep]()` to preserve every position and `filter_map[keep]()`
+to retain only present values. A fork can combine conditional results
+and a paired fold can nest them. A scan can emit them at the original
+positions. The seed interface still takes a scalar or a scalar pair.
+See `experiments/numax/structured_jobs.mojo` for executable examples.
 
 ### Produce two tensors
 
@@ -286,6 +338,7 @@ The call validates the destination before writing.
 | Job | Required capacity | Result |
 |---|---|---|
 | Typed vector map or zip | At least the logical output length | Writes the output prefix |
+| Typed map or zip returning an Optional or Result | Supply the flag and every payload column together, each with the full output capacity | Checks dtype, shape, context and disjointness before writing any column |
 | Numerical map, zip or scalar broadcast | Same shape as every input | Writes the entire tensor |
 | Higher-rank typed map or positional zip | Same shape as every input | Writes the entire tensor |
 | Typed zip with `.broadcast(axis=...)` | Same shape as the left matrix | Writes the entire matrix |
@@ -315,6 +368,7 @@ The following calls also work with a typed producer in place of
 | `indexed().sum().run(x)` | Host scalar in the projected integral dtype | Exact integer sum, zero on empty. Every subset sum must fit the projected dtype. |
 | `indexed().combine_all[P]().run(x)` | Host scalar | Returns `P`'s identity on empty input |
 | `indexed().reduce[P]().run(x)` | Host scalar | Raises on empty input |
+| `indexed().fold[make]().run(x)` | Native host result | One row with the consumer's ordinary stopping rule |
 | `indexed().fold_rows[make](rows).run(x)` | One vector per scalar result on `x`'s context | The factory creates a fresh consumer for each row |
 | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | `(totals, values)` tensors on `x`'s context | One total per row, one prefix/suffix per position; empty rows return identity |
 | `indexed().scan[step, reverse](rows).run(seeds, x)` | `(final_states, emissions)` tensors on `x`'s context | One seed per row on `x`'s context; empty rows keep their seeds |
@@ -393,8 +447,8 @@ For `left & right`, name `ProductMonoid[L, R]` in the witness, with
 each algebra matching its own consumer. Products may nest. For example,
 a first-nonzero consumer paired with two sums has the algebra
 `ProductMonoid[First, ProductMonoid[Add, Add]]` when `Add` is the sum
-monoid. Each state and result leaf must fit one native scalar. A final
-map can change the result dtype. The compiler checks the actual monoids
+monoid. Each parallel state leaf must fit one native scalar. A final
+map can change the result type. The compiler checks the actual monoids
 even when two leaves share a dtype. Limits and arbitrary updates keep
 the ordinary ordered fold. Metal requires `-O3` for both forms.
 
@@ -415,9 +469,10 @@ var (amounts, sizes) = positive^.fold_rows[summary](2).run(raw)
 ```
 
 Each branch of `&` can stop independently. A `partition` consumer routes
-an accepted item to just one side. Products can nest, and their leaves
-must each return a native scalar. A tensor call returns the corresponding
-tree of vectors, one allocation per leaf. A list or span gives a list
+an accepted item to just one side. Products can nest. Leaves can
+return a scalar or a [conditional result](#conditional-result-columns).
+A tensor call returns the corresponding tree of vectors, one allocation
+per column. A list or span gives a list
 of native results, one per row. Use `run` for products. The single
 destination `run_into` accepts a scalar fold.
 
@@ -452,8 +507,10 @@ above rank two.
 For example, on a `2 × 3 × 2` tensor containing 1 through 12 in order,
 `indexed().sum(axis=1).run(x)` gives `[9, 12, 27, 30]`. The first slice
 contains `[1, 3, 5]`. A matching `indexed[1]().broadcast(axis=1)` reads
-the first total at exactly those positions. The right operand must be
-a vector with four entries. A `2 × 0 × 3` tensor has six empty slices
+the first total at exactly those positions. The right operand can
+be a flat vector with four entries or have the exact retained shape
+`2 × 2`. A `1 × 4` matrix fails the shape check even though its size
+agrees. A `2 × 0 × 3` tensor has six empty slices
 along axis 1 and no slices along axis 0.
 
 For a contiguous matrix, the axis specifies the dimension to reduce. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
@@ -506,6 +563,27 @@ the original coordinates of every emission. Supply one seed per
 retained slice, even when that slice has no elements. For example,
 `indexed().scan[advance](axis=0).run(seeds, x)` on a 2 × 3 matrix
 uses three seeds, returns three final states and emits a 2 × 3 matrix.
+
+### Find a value or an extremum in each slice
+
+Use `indexed().first(axis=1)` or `indexed().last(axis=0)` on a tensor.
+After a predicate, `first` implements a search. After `filter_map` it
+selects the first present result. Each slice returns a presence flag
+and a value. An empty slice and a slice with no matches both give flag
+zero. The first accepted value stops further pulls in that slice.
+
+```text
+from fp.iteration import minimum, maximum
+
+var (seen, first) = indexed().filter(Above(Int32(0))).first(axis=1).run(x)
+var (has_min, lows) = indexed().fold_rows[minimum[Int32]](axis=0).run(x)
+var (has_max, highs) = indexed().fold_rows[maximum[Int32]](axis=0).run(x)
+```
+
+The ordinary consumers retain the earlier value on a tie. They also
+work with `fold[make]()` for a single vector. The floating statistics
+below have their own empty-input and NaN contracts. These ordered
+folds and axis endpoints require `-O3` on Metal.
 
 ### Product totals and scans
 
@@ -638,6 +716,37 @@ winning position. The ordered size limit of 2³⁰ elements applies.
 A partition returns two resident
 vectors. Their lengths may differ and each has its own storage.
 
+### Reuse a packed selection
+
+Use `fold_rows` for one pass over matching values in each slice. Use
+`compact(axis=...)` if several consumers will reuse the same selection.
+
+```text
+from fp.iteration import sum, minimum
+
+def total() -> type_of(sum[.int32, 1]()):
+    return sum[.int32, 1]()
+
+var packed = indexed().filter(Above(Int32(0))).compact(axis=0).run(x)
+var sums = packed.fold[total]()
+var (seen, lows) = packed.fold[minimum[Int32]]()
+```
+
+For `[[1, 0, 3], [4, -1, 6]]`, the packed column values are
+`[1, 4, 3, 6]` and the exclusive ends are `[2, 2, 4]`. The first
+interval starts at zero. Each later interval starts at the preceding
+end. Equal ends retain the empty middle column, giving sums
+`[5, 0, 9]`. Higher ranks use [the same slice order](#matrix-reductions-and-rows).
+
+Borrow the completed vectors with `packed.values()` and `packed.ends()`.
+Keep the owner alive and both vectors unchanged during use. Ends use
+`Int32`. The input size and number of slices must each fit `Int32`.
+Packing uses a mask, stable positions and a cumulative count. Exact
+allocation needs a size read. The final projection runs on accepted
+positions only. A later fold uses the two stored vectors and fresh
+consumer state per segment, including empty ones. It never retests
+the predicate. Segment folds require `-O3` on Metal.
+
 ### Runs, groups and expansion
 
 These calls accept CPU or GPU tensors. Each returns completed vectors
@@ -671,15 +780,21 @@ outputs or effectful producers.
 |---|---|
 | `indexed().flatten().run(x)` | The scalar results in an owned row-major vector. |
 | `indexed().permute(2, 0, 1).run(x)` | For a `2 × 3 × 4` input, a `4 × 2 × 3` result. Name each axis exactly once. |
+| `indexed().reverse(axis=1).run(x)` | The same shape, reversing the second dimension. Use axis 0 on a vector. |
 | `indexed().transpose().run(x)` | An owned matrix with rows and columns exchanged. |
 | `indexed().slice(1, 3, axis=2).run(x)` | An owned tensor of the same rank, keeping positions 1 and 2 along the third axis. |
 
-Use contiguous tensors and shape-preserving producers for multidimensional
-inputs. Bounds are strict and the axis must be in range. A mapped axis
-slice first materializes its producer. The vector form keeps its existing
-step argument. Permutation, transpose and flatten read the producer directly. A
-preceding `map_with_index` sees the original flat index.
-These terminals complete on the original context.
+Use shape-preserving producers for multidimensional inputs. Bounds
+are strict and the axis must be in range. Axis slicing requires a
+contiguous tensor and first materializes a mapped producer. The vector
+form keeps its existing step argument.
+
+Reversal, permutation, transpose and flatten also accept positive-stride
+views. A vector uses its physical stride directly. A padded higher-rank
+input needs a NuMax gather temporary on its original context. NuMax 0.5
+rejects strided device gathers at Float64. A preceding `map_with_index`
+sees the original logical flat index. These terminals complete on the
+input context.
 
 ## First matches and prefix cuts
 
@@ -833,7 +948,7 @@ clear error instead of returning wrong answers:
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |
 | Nonempty vector or matrix scan | `-O3` | Raises `nonempty tensor scan on Metal requires -O3` |
-| Vector or matrix row fold, including empty rows | `-O3` | Raises `tensor row fold on Metal requires -O3` |
+| Whole, row or segment fold and axis endpoints, including empty slices | `-O3` | Raises `tensor row fold on Metal requires -O3` |
 | Other empty inputs, dense `.count()`, guarded `.run(x)`, reductions, prefixes, unary/binary maps | Any (`-O0`–`-O3`) | Runs normally |
 
 See [Support and limitations](../guides/status.md) and
