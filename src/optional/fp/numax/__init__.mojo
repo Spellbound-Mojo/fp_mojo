@@ -23,7 +23,7 @@ from std.sys import simd_width_of
 from ._matrix import _factor, _online, _variance, _correct
 from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
-from ._binding import _FromColumns, _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
+from ._binding import _axis_shape, _extents, _FromColumns, _Inputs, _Resident, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
 from ._results import _Storage, _Buffer, _Cell, _Fields, _Arms, _FoldStorage, _vector_layout
 from ._placement import _linear
@@ -33,7 +33,7 @@ from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Winner, _require_fold
 from ._targets import _OptionalOutput, _presence, _lookup, _winner, _Retained, _resident, _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
-from ._shapes import _shape_plan, _Shape, _Original, _AlongFold, _AlongOrder, _AlongStatistic
+from ._shapes import _edit, _Change, _Shape, _AlongFold, _AlongOrder, _AlongStatistic
 from ._segments import _Segments, _Packed, _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
@@ -255,11 +255,32 @@ comptime _Output[d: DType, X: TensorLike] = (
 )
 
 
-def _pair_capacity[broadcast: Bool, A: TensorLike, B: TensorLike, *Xs: TensorLike](
-    a: A, b: B, *inputs: *Xs,
+def _check_output[N: _Node, O: TensorLike, *Xs: TensorLike](node: N, target: O, *inputs: *Xs) raises:
+    comptime if not N._changed:
+        _destination[N._across[1]](target, *inputs)
+    else:
+        _layout[True](target)
+        _ = _on_host(target, *inputs)
+        _disjoint(target, *inputs)
+        comptime assert O.rank == (1 if N._flat else Xs[0].rank), "expected equal tensor ranks"
+        comptime if O.rank > 1:
+            def check[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm target}:
+                var dims = _extents[O.rank](view)
+                comptime for i in range(O.rank):
+                    if target.dim_at(i) != Int(dims[i].value()):
+                        raise Error("expected equal tensor shapes")
+
+            _run[True](node, check, *inputs)
+        else:
+            comptime for i in range(Xs.length):
+                _layout[False](inputs[i])
+
+
+def _pair_capacity[N: _Node, A: TensorLike, B: TensorLike, *Xs: TensorLike](
+    node: N, a: A, b: B, *inputs: *Xs,
 ) raises -> Int:
-    _destination[broadcast](a, *inputs)
-    _destination[broadcast](b, *inputs)
+    _check_output(node, a, *inputs)
+    _check_output(node, b, *inputs)
     _disjoint(a, b)
     return min(a.size(), b.size())
 
@@ -352,7 +373,7 @@ __extension Plan(_Branch):
         before returning. A contiguous vector can have an unused suffix.
         Higher ranks require an exact shape match.
         """
-        _destination[Self.N._across[1]](output, *inputs)
+        _check_output(self._producer(), output, *inputs)
         _write_plan(self._producer(), _Cell(_linear(output)), output.size(), *inputs)
 
     def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
@@ -365,7 +386,7 @@ __extension Plan(_Branch):
         Each column must match its scalar result. Both columns must have
         enough room and be disjoint from each other and all inputs.
         """
-        var n = _pair_capacity[Self.N._across[1]](output[0], output[1], *inputs)
+        var n = _pair_capacity(self._producer(), output[0], output[1], *inputs)
         var dst = _Fields(_Cell(_linear(output[0])), _Cell(_linear(output[1])))
         _write_plan(self._producer(), dst, n, *inputs)
 
@@ -377,8 +398,8 @@ __extension Plan(_Branch):
         Use `indexed().map[route]().run_into(columns, x)` with an Int32
         flag column. Only the indicated payload is meaningful.
         """
-        var n = _pair_capacity[Self.N._across[1]](output[1], output[2], *inputs)
-        _destination[Self.N._across[1]](output[0], *inputs)
+        var n = _pair_capacity(self._producer(), output[1], output[2], *inputs)
+        _check_output(self._producer(), output[0], *inputs)
         _disjoint(output[0], output[1], output[2])
         var arms = _Fields(_Cell(_linear(output[1])), _Cell(_linear(output[2])))
         var dst = _Fields(_Cell(_linear(output[0])), arms)
@@ -778,7 +799,7 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]
         comptime if Self.along:
             comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
             comptime if Plan[Self.N] != _First or not is_row_major[Xs[0]]:
-                var source = _Original(self.plan._producer().copy())
+                var source = self.plan._producer().copy()
                 var job = _AlongStatistic[type_of(source), Self.op, Self.paired](source^, self.axis, self.ddof)
                 return rebind_var[Out](job.run(*inputs))
 
@@ -844,7 +865,7 @@ __extension Plan:
 
 
 comptime _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType] = _AlongFold[
-    _Original[N], C, make, parallel
+    N, C, make, parallel
 ]
 
 
@@ -925,7 +946,7 @@ __extension _Query:
 
 
 comptime _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True] = _AlongOrder[
-    _Original[N], P, reverse, exclusive, prefixes
+    N, P, reverse, exclusive, prefixes
 ]
 
 
@@ -938,21 +959,21 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
         self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Scan each matrix row with its own seed and preserve emission coordinates."""
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        var shape = _axis_shape(self.node, self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
     def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B], *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Seed each pair or Optional from columns with `job.run(seeds, x)`."""
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        var shape = _axis_shape(self.node, self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
     def run[A: TensorLike, B: TensorLike, C: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B, C], *inputs: *Xs,
     ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Pass Result seeds as `job.run((ok, values, errors), x)`."""
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        var shape = _axis_shape(self.node, self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
 
@@ -1004,7 +1025,7 @@ struct _Population[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op: Stati
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out:
         """Require a valid population in every slice before reducing accepted values."""
         comptime assert Self.d.is_floating_point()
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        var shape = _axis_shape(self.query.parent, self.axis, *inputs)
         if _on_host(*inputs):
             _check_statistic[Self.op, False, Self.paired](shape, self.ddof)
         else:
@@ -1186,7 +1207,7 @@ __extension Plan:
         With `indexed().combine_all[First](axis=0).run(x)`, the monoid
         sees each column from top to bottom. Empty slices give its identity.
         """
-        return _MatrixOrdered[Self.N, M, False, False, False](_Original(self^._take()), axis)
+        return _MatrixOrdered[Self.N, M, False, False, False](self^._take(), axis)
 
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, *, axis: Int = 1,
@@ -1200,7 +1221,7 @@ __extension Plan:
         must be pure and repeatable. Metal requires `-O3`.
         """
         _FoldRows[C, make_consumer, parallel]._check()
-        return _MatrixFold[Self.N, C, make_consumer, parallel](_Original(self^._take()), axis)
+        return _MatrixFold[Self.N, C, make_consumer, parallel](self^._take(), axis)
 
     def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self, *, axis: Int = 1,
@@ -1211,7 +1232,7 @@ __extension Plan:
         Each total belongs to one slice. Values keep the matrix shape even
         with `reverse=True` or `exclusive=True`.
         """
-        return _MatrixOrdered[Self.N, P, reverse, exclusive](_Original(self^._take()), axis)
+        return _MatrixOrdered[Self.N, P, reverse, exclusive](self^._take(), axis)
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
@@ -1665,14 +1686,14 @@ __extension Plan:
         Use `indexed().map[f]().flatten().run(x)` for a dense tensor.
         Positive-stride views can require a resident gather.
         """
-        return _shape_plan(self^._take()).flatten()
+        return _edit[True, False, False](self^._take(), None)
 
     def transpose(deinit self) -> _Shape[Self.N, multi=True, matrix_only=True]:
         """Transpose a matrix, preserving original input coordinates.
 
         Use `indexed().transpose().run(x)` to obtain an owned matrix.
         """
-        return _shape_plan(self^._take()).transpose()
+        return _edit[False, True, True](self^._take(), _Change(0, Optional[List[Int]]([1, 0]), None))
 
     def reverse(deinit self, axis: Int) -> _Shape[Self.N]:
         """Reverse one axis with `indexed().reverse(axis=0).run(x)`.
@@ -1681,7 +1702,7 @@ __extension Plan:
         `indexed().reverse(axis=1).map[f]().sum(axis=0).run(x)` to
         reduce a transformed matrix on its own context.
         """
-        return _shape_plan(self^._take()).reverse(axis)
+        return _edit[False, False, False](self^._take(), _Change(axis, None, None))
 
     def permute(deinit self, *axes: Int) -> _Shape[Self.N, multi=True]:
         """Reorder the axes of a tensor and complete on its context.
@@ -1690,7 +1711,10 @@ __extension Plan:
         has shape (4, 2, 3). Name each zero-based input axis exactly once.
         A mapped index still refers to its original input position.
         """
-        return _shape_plan(self^._take()).permute(*axes)
+        var order = List[Int](capacity=len(axes))
+        for axis in axes:
+            order.append(axis)
+        return _edit[False, True, False](self^._take(), _Change(0, Optional(order^), None))
 
     def slice(deinit self, start: Int, stop: Int, *, axis: Int) -> _Shape[Self.N, multi=True]:
         """Select an interval of a multidimensional tensor along one axis.
@@ -1698,4 +1722,4 @@ __extension Plan:
         Use `indexed().slice(1, 3, axis=1).run(x)` for columns 1 and 2.
         Bounds are strict. The result keeps its rank and stays resident.
         """
-        return _shape_plan(self^._take()).slice(start, stop, axis=axis)
+        return _edit[False, True, False](self^._take(), _Change(axis, None, Optional((start, stop))))

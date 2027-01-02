@@ -9,7 +9,7 @@ from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed
 from fp.arrays._plan import _Node
-from ._binding import _run
+from ._binding import _run, _extents
 from ._read import _each_read
 from ._matrix import _dimensions, _row_layout, _RowShape, _RowLayout, _RowOrder
 from ._results import _Decode, _Buffer, _Storage, _allocate_pair, _vector_layout
@@ -95,12 +95,15 @@ def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & De
         def interval(row: Int) {var extent} -> Tuple[Int, Int]:
             return (row * Int(extent), Int(extent))
 
+        var logical = dims
+        comptime if N._changed:
+            logical = _extents[Xs[0].rank](view)
         return _scan_ranges[gpu, R, Xs[0].rank](
-            ctx, view, shape.rows, shape.order(width), _row_layout[Xs[0].rank](dims, len(view)),
+            ctx, view, shape.rows, shape.order(width), _row_layout[Xs[0].rank](logical, len(view)),
             read_seed, interval,
         )
 
-    return _run[matrix](node, consume, *inputs)
+    return _run[matrix, gather=matrix](node, consume, *inputs)
 
 
 # The same transition visits a fixed row or a checked packed interval.

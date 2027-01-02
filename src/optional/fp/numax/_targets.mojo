@@ -11,9 +11,9 @@ from numax.core import TensorLike, is_row_major
 from numax.core.tensor import Dynamic
 from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
-from ._binding import _run, _Inputs, _Action, _Writer, _Resident
+from ._binding import _run, _visit, _Inputs, _Action, _Writer, _Resident
 from ._placement import _Context, _destination, _domain, _constant
-from ._matrix import _RowShape, _RowLayout, _dimensions
+from ._matrix import _RowShape, _Dims, _RowLayout, _dimensions
 from ._results import _Buffer, _Storage, _Product, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count, _gather
@@ -64,11 +64,13 @@ struct _Write[T: Movable & Deinitable](_Dense, Defaultable):
 comptime _Rendering[J: ArrayJob, *Xs: TensorLike] = downcast[J._Default[_Targets[J._Parent, *Xs]], _Dense]
 # A padded input cannot lend its layout to an allocation of size()
 # elements. Keep static dense layouts and compact every other output.
-comptime _OutputLayout[X: TensorLike] = X.LayoutType if is_row_major[X] else _RowLayout[X.rank]
+comptime _OutputLayout[N: _Node, X: TensorLike] = (
+    X.LayoutType if is_row_major[X] and not N._changed else _RowLayout[1 if N._flat else X.rank]
+)
 
 
 comptime _DenseOutput[J: ArrayJob, *Xs: TensorLike] = (
-    _Rendering[J, *Xs].Out if Xs[0].rank == 1 else _Rendering[J, *Xs].Storage.Output[_OutputLayout[Xs[0]]]
+    _Rendering[J, *Xs].Out if Xs[0].rank == 1 else _Rendering[J, *Xs].Storage.Output[_OutputLayout[J._Parent, Xs[0]]]
 )
 
 
@@ -83,23 +85,24 @@ def _render[J: ArrayJob, *Xs: TensorLike](job: J, *inputs: *Xs) raises -> _Dense
 
 def _shaped[N: _Node, A: _Dense, *Xs: TensorLike](
     node: N, action: A, *inputs: *Xs,
-) raises -> A.Storage.Output[_OutputLayout[Xs[0]]]:
-    comptime assert Xs[0].rank > 1
-    ref x = inputs[0]
-    _domain[N._across[1], gather=True](x, *inputs)
-    comptime L = _OutputLayout[Xs[0]]
-    var layout: L
-    comptime if is_row_major[Xs[0]]:
-        layout = rebind_var[L](x.tile().layout)
-    else:
-        layout = rebind_var[L](row_major(_dimensions(x)))
+) raises -> A.Storage.Output[_OutputLayout[N, Xs[0]]]:
+    comptime rank = Xs[0].rank
+    comptime L = _OutputLayout[N, Xs[0]]
+    var original = inputs[0].tile().layout
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: _Context, view: V,
-    ) raises {imm layout, imm action} -> A.Storage.Output[L]:
+        ctx: _Context, view: V, dims: _Dims[rank],
+    ) raises {imm original, imm action} -> A.Storage.Output[L]:
+        var layout: L
+        comptime if N._flat:
+            layout = rebind_var[L](_vector_layout(len(view)))
+        elif is_row_major[Xs[0]] and not N._changed:
+            layout = rebind_var[L](original)
+        else:
+            layout = rebind_var[L](row_major(dims))
         return action.render[gpu, V, L](ctx, view, layout)
 
-    return _run[True, gather=True](node, consume, *inputs)
+    return _visit[rank](node, consume, *inputs)
 
 
 @fieldwise_init

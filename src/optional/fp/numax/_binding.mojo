@@ -6,17 +6,17 @@ from fp.arrays._terminals import _Result
 from fp.arrays._expression import ArrayBinding, Expression
 from ._results import _Decode
 from fp.arrays.indexed import _Pairs
-from fp.iteration._views import _ZipView
+from fp.iteration._views import _ZipView, _Pointwise, _Reindexed, _Stride
 from fp.arrays._plan import _source, _Input, _Node, _At, _at_positions
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
-from ._matrix import _sequences, _Coordinates, _dimensions
+from ._matrix import _Dims, _shape_of, _RowShape, _sequences, _Coordinates, _dimensions
 from layout import ImmTileTensor, TensorLayout, TileTensor, row_major
 from numax.core import TensorLike, is_row_major
 from numax.core.tensor import reshape_dyn
 from std.builtin.rebind import downcast, rebind_var
-from ._placement import _Context, _execute, _on_host, _layout, _contiguous
+from ._placement import _Context, _execute, _on_host, _layout, _contiguous, _domain
 
 
 trait _AxisSource(_IndexedView):
@@ -206,6 +206,8 @@ def _run[
     N: _Node, *Xs: TensorLike, gather: Bool = False,
 ](node: N, use: K, *inputs: *Xs) raises -> R:
     comptime for i in range(Xs.length):
+        comptime if N._changed and not N._across[i]:
+            comptime assert Xs[i].rank == Xs[0].rank, "expected equal tensor ranks"
         comptime if N._across[i]:
             comptime assert not N._positional[i], "an axis vector cannot also supply matrix positions"
         comptime if Xs[i].rank != 1:
@@ -254,3 +256,80 @@ struct _FromColumns[T: Movable & Deinitable, slot: Int](_Node):
         else:
             right = rebind_var[Self.Right[*Bs]](b^)
         return Expression(Indexed(Self.View[type_of(a), type_of(right)](a^, right^)))
+
+# Recover logical extents through the ordinary view constructors. This
+# reads metadata only. A zip must check *both* shapes before any read,
+# even if their size is zero or their physical inputs have equal shapes.
+trait _Rectangular:
+    def _dims[rank: Int](self) raises -> _Dims[rank]: ...
+
+
+def _extents[rank: Int, V: _IndexedView](view: V) raises -> _Dims[rank]:
+    comptime if rank == 1:
+        var dims = _Dims[1]()
+        dims[0] = rebind_var[_Dims[1].Ts[0]](Int64(len(view)))
+        return rebind_var[_Dims[rank]](dims)
+    else:
+        return rebind[downcast[V, _Rectangular]](view)._dims[rank]()
+
+
+__extension _Tile(_Rectangular):
+    def _dims[rank: Int](self) raises -> _Dims[rank]:
+        comptime assert rank == Self.rank, "expected equal tensor ranks"
+        var dims = _Dims[rank]()
+        comptime for i in range(rank):
+            dims[i] = rebind_var[_Dims[rank].Ts[i]](Int64(self._extent[i]()))
+        return dims
+
+
+__extension _Pointwise(_Rectangular):
+    def _dims[rank: Int](self) raises -> _Dims[rank]:
+        return _extents[rank](self.source)
+
+
+__extension _ZipView(_Rectangular):
+    def _dims[rank: Int](self) raises -> _Dims[rank]:
+        var dims = _extents[rank](self.right)
+        # Numbering pairs a virtual vector of positions with the item.
+        comptime if Self.L != _Stride:
+            var left = _extents[rank](self.left)
+            comptime for i in range(rank):
+                if left[i].value() != dims[i].value():
+                    raise Error("expected equal tensor shapes")
+        return dims
+
+
+__extension _Reindexed(_Rectangular):
+    def _dims[rank: Int](self) raises -> _Dims[rank]:
+        return rebind[_Coordinates[rank]](self.positions).dims
+
+
+def _visit[
+    rank: Int, N: _Node, R: Movable & Deinitable,
+    K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V, _Dims[rank]) raises -> R,
+    *Xs: TensorLike,
+](node: N, use: K, *inputs: *Xs) raises -> R:
+    comptime if not N._changed:
+        _domain[N._across[1], gather=True](inputs[0], *inputs)
+    var dims = _dimensions(inputs[0])
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> R:
+        comptime if N._changed:
+            return use[gpu, V](ctx, view, _extents[rank](view))
+        else:
+            return use[gpu, V](ctx, view, rebind_var[_Dims[rank]](dims))
+
+    return _run[True, gather=True](node, consume, *inputs)
+
+# Seed counts and population checks need the shape before the first
+# transition or predicate. Bind descriptors only. No values are read.
+def _axis_shape[N: _Node, *Xs: TensorLike](node: N, axis: Int, *inputs: *Xs) raises -> _RowShape:
+    comptime assert not N._flat, "finish axis operations before flattening"
+    comptime rank = Xs[0].rank
+
+    def inspect[gpu: Bool, V: _IndexedView & Copyable](
+        ctx: _Context, view: V, dims: _Dims[rank],
+    ) raises {imm axis} -> _RowShape:
+        return _shape_of[rank](axis, dims)
+
+    return _visit[rank](node, inspect, *inputs)

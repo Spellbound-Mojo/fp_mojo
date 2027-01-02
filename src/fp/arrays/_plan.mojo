@@ -20,6 +20,10 @@ trait _Node(Copyable, Deinitable):
     # Does every input position keep its original coordinates? Equal
     # lengths alone cannot prove this after a positional restriction.
     comptime _pointwise: Bool = False
+    # A producer can retain a rectangular domain while changing the
+    # logical extents. Shape consumers must then ask the bound view.
+    comptime _changed: Bool = False
+    comptime _flat: Bool = False
     # A chain of unary maps retains its single input slot. A consumer
     # changing coordinates on just one operand needs that stronger fact.
     comptime _slot: Int = -1
@@ -84,6 +88,8 @@ struct _Slice[N: _Node](_Node):
 @fieldwise_init
 struct _Map[N: _Node, F: Unary & Copyable](_Node):
     comptime _pointwise = Self.N._pointwise
+    comptime _changed = Self.N._changed
+    comptime _flat = Self.N._flat
     comptime _slot = Self.N._slot
     comptime _positional[i: Int] = Self.N._positional[i]
     comptime _across[i: Int] = Self.N._across[i]
@@ -167,7 +173,8 @@ def _repeat[B: ArrayBinding](var right: Expression[B], n: Int) raises -> Express
 
 @fieldwise_init
 struct _Zip[N: _Node, R: _Node, F: Binary & Copyable, repeat: Bool = False](_Node):
-    comptime _pointwise = not Self.repeat and Self.N._pointwise and Self.R._pointwise
+    comptime _changed = Self.N._changed or Self.R._changed
+    comptime _pointwise = not Self.repeat and not Self.N._flat and not Self.R._flat and Self.N._pointwise and Self.R._pointwise
     comptime Root = Self
     comptime _positional[i: Int] = Self.N._positional[i] or Self.R._positional[i]
     comptime _across[i: Int] = Self.N._across[i] or Self.R._across[i]
@@ -196,6 +203,8 @@ struct _WithIndex[N: _Node, F: Binary & Copyable](_Node):
     # inside it determines the domain before numbering starts.
     comptime Root = Self
     comptime _pointwise = Self.N._pointwise
+    comptime _changed = Self.N._changed
+    comptime _flat = Self.N._flat
     comptime _slot = Self.N._slot
     comptime _positional[i: Int] = Self.N._positional[i]
     comptime _across[i: Int] = Self.N._across[i]

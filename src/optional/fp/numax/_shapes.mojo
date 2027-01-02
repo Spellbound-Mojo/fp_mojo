@@ -1,8 +1,8 @@
 """Compose coordinate changes on the host and bind a single indexed read."""
 
 from fp.algebra._parallel import ParallelMonoid
-from fp.arrays._plan import _Node, _Input, _Map, _WithIndex
-from fp.arrays._stages import _StaticMaps, stage as _stage
+from fp.arrays._plan import _Node, _source, _At
+from fp.arrays._jobs import Plan
 from fp.arrays.indexed import Indexed
 from fp.arrays._terminals import _FoldRows
 from fp.callables.protocols import Unary
@@ -13,9 +13,9 @@ from fp.iteration.consumers import Fold
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic
 from std.builtin.rebind import rebind_var, downcast
-from fp.arrays._expression import ArrayBinding
+from fp.arrays._expression import ArrayBinding, Expression
 from layout import row_major
-from ._binding import _Template, _Invoke, _Use, _run
+from ._binding import _AxisSource, _Inputs, _visit, _extents
 from ._placement import _Context, _domain
 from ._selection import _check_size
 from ._matrix import _Answer, _Coordinates, _Dims, _dimensions, _RowLayout, _shape_of, _check_statistic, _statistic
@@ -73,45 +73,78 @@ def _transform[rank: Int](dims: _Dims[rank], n: Int, changes: List[_Change]) rai
     return _Coordinates[rank](axes, base, size)
 
 
-# A matrix consumer needs only the final dimensions and a read of
-# each logical position. Keep its input owners in the binding scope.
-trait _Shaped(Movable, Deinitable):
-    comptime Binding[*Xs: TensorLike]: ArrayBinding
-    comptime _Item[*Xs: TensorLike] = Self.Binding[*Xs].Element
-
-    def _visit[
-        rank: Int, R: Movable & Deinitable,
-        K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V, _Dims[rank]) raises -> R,
-        *Xs: TensorLike,
-    ](self, use: K, *inputs: *Xs) raises -> R: ...
+# Adjacent edits share a single position map. A map or zip between
+# edits binds its own view first, so numbering observes that exact order.
+trait _Edited:
+    comptime Base: _Node
+    comptime needs_axes: Bool
+    comptime needs_matrix: Bool
+    def _parts(deinit self) -> Tuple[Self.Base, List[_Change]]: ...
 
 
 @fieldwise_init
-struct _Original[N: _Node](_Shaped):
-    var node: Self.N
-    comptime Binding[*Xs: TensorLike] = Self.N.Bound[*Xs.Map[_Template]()]
+struct _Axes[N: _Node, multi: Bool, matrix: Bool, flat: Bool](_Node, _Edited):
+    comptime Base = Self.N
+    comptime needs_axes = Self.multi
+    comptime needs_matrix = Self.matrix
+    comptime Root = Self
+    comptime _pointwise = Self.N._pointwise
+    comptime _changed = True
+    comptime _flat = Self.flat
+    comptime _positional[i: Int] = Self.N._positional[i]
+    comptime _across[i: Int] = Self.N._across[i]
+    comptime Rank[*Bs: ArrayBinding & Copyable] = downcast[Bs[0]._Source, _AxisSource].rank
+    comptime Bound[*Bs: ArrayBinding & Copyable] = _At[Self.N.Bound[*Bs], _Coordinates[Self.Rank[*Bs]]]
+    var parent: Self.N
+    var changes: List[_Change]
 
-    def _visit[
-        rank: Int, R: Movable & Deinitable,
-        K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V, _Dims[rank]) raises -> R,
-        *Xs: TensorLike,
-    ](self, use: K, *inputs: *Xs) raises -> R:
-        _domain[Self.N._across[1], gather=True](inputs[0], *inputs)
-        var dims = _dimensions(inputs[0])
+    def _parts(deinit self) -> Tuple[Self.Base, List[_Change]]:
+        return (self.parent^, self.changes^)
 
-        def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> R:
-            return use[gpu, V](ctx, view, rebind_var[_Dims[rank]](dims))
+    def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
+        comptime rank = Self.Rank[*Bs]
+        comptime assert not Self.matrix or rank == 2, "transpose requires a matrix"
+        comptime assert not Self.multi or rank > 1, "permute and axis slice require a matrix or higher-rank tensor"
+        var source = _source(self.parent._bind[*Bs](args))
+        var dims = _extents[rank](source)
+        var order = _transform[rank](dims, len(source), self.changes)
+        return Expression(Indexed(_Reindexed(source^, order^)))
 
-        return _run[True, gather=True](self.node, consume, *inputs)
+
+comptime _Shape[N: _Node, flat: Bool = False, multi: Bool = False, matrix_only: Bool = False] = Plan[_Axes[
+    downcast[N, _Edited].Base if conforms_to(N, _Edited) else N,
+    multi or (conforms_to(N, _Edited) and downcast[N, _Edited].needs_axes),
+    matrix_only or (conforms_to(N, _Edited) and downcast[N, _Edited].needs_matrix), flat
+]]
+
+
+def _edit[flat: Bool, multi: Bool, matrix: Bool, N: _Node](
+    var node: N, var edit: Optional[_Change],
+) -> _Shape[N, flat, multi, matrix]:
+    comptime assert not N._flat, "finish axis changes before flattening"
+    comptime T = _Shape[N, flat, multi, matrix].N
+    var base: T.N
+    var changes: List[_Change]
+    comptime if conforms_to(N, _Edited):
+        var (origin, pending) = rebind_var[downcast[N, _Edited]](node^)._parts()
+        base = rebind_var[T.N](origin^)
+        changes = pending^
+    else:
+        base = rebind_var[T.N](node^)
+        changes = List[_Change]()
+    if edit:
+        changes.append(edit.take())
+    return Plan(T(base^, changes^))
 
 
 @fieldwise_init
-struct _AlongFold[J: _Shaped, C: Fold, make: def() thin -> C, parallel: AnyType]:
+struct _AlongFold[J: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
     var job: Self.J
     var axis: Int
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldStorage[Self.C].Out:
         """Return one completed vector per scalar result of the row consumer."""
+        comptime assert not Self.J._flat, "finish axis operations before flattening"
         comptime rank = Xs[0].rank
         comptime Out = _FoldStorage[Self.C].Out
 
@@ -119,19 +152,20 @@ struct _AlongFold[J: _Shaped, C: Fold, make: def() thin -> C, parallel: AnyType]
             var action = _FoldEach[Self.C, Self.make, Self.parallel](_shape_of[rank](self.axis, dims))
             return action.run[gpu](ctx, view)
 
-        return self.job._visit[rank](fold, *inputs)
+        return _visit[rank](self.job, fold, *inputs)
 
 
 @fieldwise_init
-struct _AlongOrder[J: _Shaped, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool]:
+struct _AlongOrder[J: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool]:
     var job: Self.J
     var axis: Int
     comptime Action[*Xs: TensorLike] = _Ordered[
-        Self.J._Item[*Xs], Self.P, Self.prefixes, Self.reverse, Self.exclusive, Xs[0].rank
+        _Inputs[*Xs].Element[Self.J], Self.P, Self.prefixes, Self.reverse, Self.exclusive, Xs[0].rank
     ]
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[*Xs].Out:
         """Return totals along the requested axis and any requested prefixes."""
+        comptime assert not Self.J._flat, "finish axis operations before flattening"
         comptime rank = Xs[0].rank
         comptime Out = Self.Action[*Xs].Out
 
@@ -139,19 +173,20 @@ struct _AlongOrder[J: _Shaped, P: ParallelMonoid, reverse: Bool, exclusive: Bool
             var action = Self.Action[*Xs](_shape_of[rank](self.axis, dims), True, dims)
             return action.run[gpu](ctx, view)
 
-        return self.job._visit[rank](reduce, *inputs)
+        return _visit[rank](self.job, reduce, *inputs)
 
 
 @fieldwise_init
-struct _AlongStatistic[J: _Shaped, op: StaticString, paired: Bool = False]:
+struct _AlongStatistic[J: _Node, op: StaticString, paired: Bool = False]:
     var job: Self.J
     var axis: Int
     var ddof: Int
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Answer[Self.paired, True, _ScalarDType[Self.J._Item[*Xs]]]:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Answer[Self.paired, True, _ScalarDType[_Inputs[*Xs].Element[Self.J]]]:
         """Reduce the projected tensor on the input context with `view.sum(axis=0).run(x)`."""
+        comptime assert not Self.J._flat, "finish axis operations before flattening"
         comptime rank = Xs[0].rank
-        comptime d = _ScalarDType[Self.J._Item[*Xs]]
+        comptime d = _ScalarDType[_Inputs[*Xs].Element[Self.J]]
         comptime Out = _Answer[Self.paired, True, d]
         comptime reduction = "sum" if Self.op == "count" else Self.op
 
@@ -164,152 +199,4 @@ struct _AlongStatistic[J: _Shaped, op: StaticString, paired: Bool = False]:
             var values = rebind_var[Dynamic[d, rank]](_materialize[gpu, _Storage[V.Element]](ctx, view, row_major(dims)))
             return _statistic[reduction, True, gpu, Self.paired](values, self.axis, shape, self.ddof)
 
-        return self.job._visit[rank](reduce, *inputs)
-
-
-@fieldwise_init
-struct _Reshape[
-    J: _Shaped, flat: Bool = False, multi: Bool = False, matrix_only: Bool = False,
-    P: _Node = _Input[0], numbered: Bool = False,
-](_StaticMaps, _Shaped):
-    var source: Self.J
-    var changes: List[_Change]
-    var post: Self.P
-    comptime Next[flat: Bool, multi: Bool, matrix: Bool] = _Reshape[
-        Self.J, flat, multi, matrix, Self.P, Self.numbered
-    ]
-    comptime _Mapped[F: Unary & Copyable] = _Reshape[
-        Self.J, Self.flat, Self.multi, Self.matrix_only, _Map[Self.P, F], Self.numbered
-    ]
-
-    def _static_map[F: Unary & Copyable](deinit self, var op: F) -> Self._Mapped[F]:
-        return self^.map(op^)
-
-    def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]:
-        """Apply a stage in output order, as in `indexed().transpose().map(stage)`."""
-        return Self._Mapped[F](self.source^, self.changes^, _Map(self.post^, stage^))
-
-    def map_with_index[
-        A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var Int, var A) thin -> Y,
-    ](deinit self) -> _Reshape[Self.J, Self.flat, Self.multi, Self.matrix_only, _WithIndex[Self.P, type_of(_stage[f]())], True]:
-        """Number the current logical positions with `view.map_with_index[label]()`."""
-        return _Reshape[Self.J, Self.flat, Self.multi, Self.matrix_only, _WithIndex[Self.P, type_of(_stage[f]())], True](
-            self.source^, self.changes^, _WithIndex(self.post^, _stage[f]())
-        )
-
-    def flatten(deinit self) -> Self.Next[True, Self.multi, Self.matrix_only]:
-        """Read the final shape in row-major order with `view.flatten()`."""
-        return Self.Next[True, Self.multi, Self.matrix_only](self.source^, self.changes^, self.post^)
-
-    # A numbered map observes the shape at its own point in the chain.
-    # Freeze that view before changing axes again, with no tensor write.
-    # Plain independent maps can move across later coordinate changes.
-    comptime Changed[requires_axes: Bool, matrix: Bool] = (
-        _Reshape[Self, multi=requires_axes, matrix_only=matrix] if Self.numbered else
-        Self.Next[False, requires_axes, matrix]
-    )
-
-    def _change[requires_axes: Bool, matrix: Bool](deinit self, var edit: _Change) -> Self.Changed[requires_axes, matrix]:
-        comptime Out = Self.Changed[requires_axes, matrix]
-        comptime if Self.numbered:
-            var changes = List[_Change]()
-            changes.append(edit^)
-            return rebind_var[Out](_Reshape[Self, multi=requires_axes, matrix_only=matrix](self^, changes^, _Input[0]()))
-        else:
-            self.changes.append(edit^)
-            return rebind_var[Out](Self.Next[False, requires_axes, matrix](self.source^, self.changes^, self.post^))
-
-    def transpose(deinit self) -> Self.Changed[True, True] where not Self.flat:
-        """Exchange the two matrix axes with `view.transpose()`."""
-        return self^._change[True, True](_Change(0, Optional[List[Int]]([1, 0]), None))
-
-    def permute(deinit self, *axes: Int) -> Self.Changed[True, Self.matrix_only] where not Self.flat:
-        """Reorder the current axes with `view.permute(2, 0, 1)`."""
-        var order = List[Int](capacity=len(axes))
-        for axis in axes:
-            order.append(axis)
-        return self^._change[True, Self.matrix_only](_Change(0, Optional(order^), None))
-
-    def reverse(deinit self, axis: Int) -> Self.Changed[Self.multi, Self.matrix_only] where not Self.flat:
-        """Reverse a current axis with `view.reverse(axis=0)`."""
-        return self^._change[Self.multi, Self.matrix_only](_Change(axis, None, None))
-
-    def slice(deinit self, start: Int, stop: Int, *, axis: Int) -> Self.Changed[True, Self.matrix_only] where not Self.flat:
-        """Restrict the current shape with `view.slice(1, 3, axis=0)`."""
-        return self^._change[True, Self.matrix_only](_Change(axis, None, Optional((start, stop))))
-
-    comptime Binding[*Xs: TensorLike] = Self.P.Bound[downcast[Self.J.Binding[*Xs], ArrayBinding & Copyable]]
-    comptime Rank[X: TensorLike] = 1 if Self.flat else X.rank
-    comptime Out[*Xs: TensorLike] = _Storage[Self._Item[*Xs]].Output[_RowLayout[Self.Rank[Xs[0]]]]
-
-    def _visit[
-        rank: Int, R: Movable & Deinitable,
-        K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V, _Dims[rank]) raises -> R,
-        *Xs: TensorLike,
-    ](self, use: K, *inputs: *Xs) raises -> R:
-        comptime n = Xs[0].rank
-        comptime assert not Self.matrix_only or n == 2, "transpose requires a matrix"
-        comptime assert not Self.multi or n > 1, "permute and axis slice require a matrix or higher-rank tensor"
-
-        def change[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V, source: _Dims[n]) raises {imm} -> R:
-            var dims = source
-            comptime if n == 1:
-                dims[0] = rebind_var[_Dims[n].Ts[0]](Int64(len(view)))
-            var order = _transform[n](dims, len(view), self.changes)
-            var result: _Dims[rank]
-            comptime if Self.flat:
-                result = _Dims[rank]()
-                result[0] = rebind_var[_Dims[rank].Ts[0]](Int64(len(order)))
-            else:
-                result = rebind_var[_Dims[rank]](order.dims)
-
-            def finish[A: _IndexedView & Copyable](var items: A) raises {imm} -> R:
-                return use[gpu, A](ctx, items, result)
-
-            var transformed = Indexed(_Reindexed(view.copy(), order^))
-            var operation = _Invoke()
-            return operation.invoke(self.post, _Use(finish), transformed)
-
-        return self.source._visit[n](change, *inputs)
-
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out[*Xs]:
-        """Complete the transformed view with `view.run(x)` on the input context."""
-        comptime rank = Self.Rank[Xs[0]]
-        comptime Out = Self.Out[*Xs]
-
-        def render[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V, dims: _Dims[rank]) raises -> Out:
-            return rebind_var[Out](_materialize[gpu, _Storage[V.Element]](ctx, view, row_major(dims)))
-
-        return self._visit[rank](render, *inputs)
-
-    def sum(deinit self, axis: Int) -> _AlongStatistic[Self, "sum"] where not Self.flat:
-        """Reduce the final tensor with `view.sum(axis=0).run(x)`. NuMax needs one dense projection."""
-        return _AlongStatistic[Self, "sum"](self^, axis, 0)
-
-    def fold_rows[C: Fold, //, make: def() thin -> C, parallel: AnyType = NoneType](
-        deinit self, *, axis: Int = 1,
-    ) -> _AlongFold[Self, C, make, parallel] where not Self.flat:
-        """Read transformed rows directly with `view.fold_rows[total]().run(x)`."""
-        _FoldRows[C, make, parallel]._check()
-        return _AlongFold[Self, C, make, parallel](self^, axis)
-
-    def combine_all[M: ParallelMonoid](deinit self, axis: Int) -> _AlongOrder[
-        Self, M, False, False, False
-    ] where not Self.flat:
-        """Combine transformed slices in order with `view.combine_all[Add](axis=0)`."""
-        return _AlongOrder[Self, M, False, False, False](self^, axis)
-
-    def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
-        deinit self, *, axis: Int = 1,
-    ) -> _AlongOrder[Self, M, reverse, exclusive, True] where not Self.flat:
-        """Use `view.prefix[Add]()` to keep emissions at the transformed coordinates."""
-        return _AlongOrder[Self, M, reverse, exclusive, True](self^, axis)
-
-
-comptime _Shape[N: _Node, flat: Bool = False, multi: Bool = False, matrix_only: Bool = False] = _Reshape[
-    _Original[N], flat, multi, matrix_only
-]
-
-
-def _shape_plan[N: _Node](var node: N) -> _Shape[N]:
-    return _Shape[N](_Original(node^), List[_Change](), _Input[0]())
+        return _visit[rank](self.job, reduce, *inputs)

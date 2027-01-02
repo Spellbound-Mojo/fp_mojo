@@ -16,7 +16,8 @@ from numax.core import TensorLike, nonzero, argsort
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var, downcast
 from ._binding import _Tile, _tile, _Inputs, _run
-from ._matrix import _matrix, _RowOrder
+from ._matrix import _shape_of, _Dims, _RowOrder
+from ._binding import _visit
 from ._scan import _check_scan, _scan_ranges, _Outputs, _seeds
 from ._ordered import _fold_error
 from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
@@ -240,10 +241,14 @@ struct _Packed[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
         """Pack matching values in slice order, as in `query.compact(axis=0).run(x)`."""
         from numax.stats.statistics import cumsum
         type_of(self.query)._check_scalar()
-        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-        _check_size(shape.rows)
+        comptime rank = Xs[0].rank
+        comptime assert not Self.N._flat, "finish axis operations before flattening"
 
-        def pack[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm} -> Self.Out:
+        def pack[gpu: Bool, V: _IndexedView & Copyable](
+            ctx: _Context, view: V, dims: _Dims[rank],
+        ) raises {imm} -> Self.Out:
+            var shape = _shape_of[rank](self.axis, dims)
+            _check_size(shape.rows)
             _check_size(len(view))
             if not len(view):
                 var empty = Self.Out(empty_dyn[Self.d, 1](0, ctx=ctx), empty_dyn[.int32, 1](shape.rows, ctx=ctx))
@@ -258,7 +263,7 @@ struct _Packed[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
             var ends = _dense[gpu](ctx, _Reindexed(_tile(prefix), tails^))
             return Self.Out(rebind_var[Dynamic[Self.d, 1]](values^), rebind_var[Dynamic[.int32, 1]](ends^))
 
-        return _run[True](self.query._producer(), pack, *inputs)
+        return _visit[rank](self.query._producer(), pack, *inputs)
 
 
 @fieldwise_init
