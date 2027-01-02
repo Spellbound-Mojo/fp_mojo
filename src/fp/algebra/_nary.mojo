@@ -1,10 +1,10 @@
 """N-ary combination derived once from Applicative map and map2_lazy."""
 from std.builtin.variadics import TypeList
 from std.builtin.rebind import rebind_var, rebind
-from fp.algebra.protocols import Applicative, _map_as, _map2_lazy_as
+from fp.algebra.protocols import Applicative, _map_as
+from fp.algebra._derived import _map2_as
 from fp.algebra._contracts import MapContract, Map2Contract
-from fp.callables.protocols import Unary, UnaryContract, Binary
-from fp.callables._transforms import _ValueThunk
+from fp.callables.protocols import Unary, UnaryContract
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from fp.algebra._admission import _CarrierCompatible
 
@@ -41,8 +41,7 @@ struct _ProductRun[I: Applicative, V: Movable & Deinitable, *Ws: Movable & Deini
         else:
             comptime assert Self.Slots[index] == Optional[Self.Ws[index]]
             var next_value = rebind[Optional[Self.Ws[index]]](cells[index]).unsafe_take()
-            comptime assert _ErrorCompatible[X, Self.I.CombineError[Current, Self.Step[index+1], _ValueThunk[Self.Ws[index]]]]
-            var joined = _map2_lazy_as[X, Self.I](Self.Step[index+1](), value^, _ValueThunk(next_value^))
+            var joined = _map2_as[Self.I, X=X](Self.Step[index + 1](), value^, next_value^)
             return Self.step[index+1,Out,X](joined^,cells)
     @staticmethod
     def run[Out: Movable & Deinitable, X: Movable & Deinitable](var first: Self.V, var others: Tuple[*Self.Ws]) raises X -> Out:

@@ -5,10 +5,9 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal
 from std.utils.coord import Coord
 from max.algorithm import elementwise
-from test_pure_host import Local, inputs, n, reference
+from test_pure_host import Local, fields, inputs, n, reference
 
 
-comptime fields = 4
 comptime size = fields * n
 
 

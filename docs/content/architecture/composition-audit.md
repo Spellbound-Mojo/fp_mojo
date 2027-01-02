@@ -6,31 +6,18 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** The [latest composition work](#results-of-passes-506545)
-makes a coordinate change an ordinary producer. One selected view
-feeds both seeded and unseeded jobs. Packed ranges read [the same
-columns](#results-of-passes-476505) as independent inputs. Caller
-storage and fresh allocations share the computations that write them.
-Packed and uniform scans share the transition used by host jobs. The
-[range fold](#results-of-passes-448475) serves whole vectors, slices,
-groups and packed segments. A scalar alternative follows the same
-column writer as a product. The [earlier work](#results-of-passes-422447) shares the
-binding of nested selections, tensor axis order and resident lookup.
-[Indexed search](#positions-and-optional-results)
-uses a virtual range, an ordinary zip and an ordered reduction.
-Matrix maps and forks share their product writer. Guarded scans and
-statistics reuse existing consumers. Reusable predicates and static functions share a
-[Boolean job](#1-share-predicate-decisions-before-selecting-a-terminal).
-Eligible [row folds](#2-derive-reductions-from-eligible-folds) can use
-the existing ordered tree with explicit permission. The
-[design principles](principles.md#cpu-and-gpu-compatibility) apply to
-the components a job actually executes.
+**Current result.** Each [variadic product](#how-a-product-grows) starts
+with a singleton and extends it with the same binary operation as
+`map2`. The family supplies the evaluation rules. This gives a base case
+and a step for reasoning about longer products by induction.
 
 | Finding | What follows |
 |---|---|
 | [Borrowed Result folds](#result-branches) now share one dispatcher. [Completed searches](#the-stopping-contract) retain their answer. | Both previous findings are resolved. Keep the ownership and stopping tests. |
 | [Products](#products-and-observable-call-order) have many native signatures but few execution rules. | Count independent decisions before trying to remove overloads. |
-| [Array plans](#indexed-jobs) already reuse ordinary folds, maps and zips. | Start a new operation with a reference expression over those owners. |
+| [All 28 free algebra functions](#algebra-and-family-selection) delegate to family operations or compose them. | State which family supplies the evaluation rules for each derivation. |
+| [Matching and rewriting](#matching-and-rewriting) repeat the rule for ordering candidate clauses. | Share the compile-time decision while preserving how each path handles a declined guard. |
+| [Array plans](#indexed-jobs) already reuse ordinary folds, maps and zips. The [latest tensor work](#results-of-passes-506545) shares selected views, range scans and output writers. | Start a new operation with a reference expression over those owners. |
 | [Ordered folds](#ordered-folds) and independent reductions can have the same value law and different demand. | Preserve early stopping, permitted regrouping, moves and borrows separately. |
 
 This source audit traces selected operations to their owners. The
@@ -41,20 +28,25 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 545, the [core API](../reference/index.md) covers 13 namespaces.
+At `c111b83` (pass 545), the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 924 qualified methods. The **1,183 operation names** have
 4,639 signature entries at 4,605 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **1,865 entries across 121 operation names** whose
+The table groups the **2,434 entries across 182 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
 | Core declarations reviewed | Names | Signatures |
 |---|---:|---:|
+| `call_once`, `call_repeated` and the three `invoke_borrowed` forms | 5 | 9 |
+| [`pipe`, `flow`, `compose` and the five methods on `Composition`](#function-composition) | 8 | 225 |
 | `merge`, `split` | 2 | 242 |
+| [Free functions in `fp.algebra`](#algebra-and-family-selection) | 28 | 101 |
+| [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
+| [All inventoried operations in `fp.matching`](#matching-and-rewriting) | 9 | 105 |
 | `Pipeline.fold`, `fold_owned` and `ensure` | 3 | 385 |
 | `Pipeline.recover_if`, `or_else_if`, `map_both`, `redeem`, `redeem_with` | 5 | 664 |
 | `Result.fold`, `fold_owned` and the six conditional or two-handler transformations below | 8 | 160 |
@@ -62,7 +54,12 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The inventory includes trait requirements. It excludes the optional
+The remaining **1,001 names** have 2,205 entries, including 140 trait
+requirements. The three effects namespaces account for 473 of those
+names. A signature count alone overstates coverage of the library's
+behavior, especially for operations with many native callback forms.
+
+The inventory excludes the optional
 [NuMax extension](../reference/numax.md) and omits some operations
 reached through native syntax. For example, `left & right` invokes
 `Fold.__and__` and advancing an `Iter` invokes `Iter.__next__`. Inherited
@@ -75,7 +72,9 @@ To refresh the counts, compare `export_inventory()` in
 `operation` for names and by `(path, line)` for distinct locations.
 For each group above, inspect the first decision in the body and follow
 the selected [shared implementation](overview.md#shared-mechanisms).
-Count a factory separately from the operation it eventually runs.
+Count a factory separately from the operation it eventually runs. Use
+`split_public_name` in `scripts/module_layout.py` to distinguish a method
+from a free function in a nested namespace.
 
 ### A small basis for portable computation
 
@@ -136,9 +135,19 @@ mutate captured state.
 | `flip`, `tupled`, `untupled`, `partial` | Swap arguments, unpack a pair, construct a pair before calling, or bind a leading argument list. | `Partial._call` passes fresh copies of the bound arguments on every call. Pair rearrangement can transfer the original values. |
 | `kleisli` | `functions.kleisli._compose_steps` builds a `Composition`. The next stage applies an input transformation, maps the payload or binds an effectful continuation. | The selected family determines which continuations run and when. |
 
+The 225 signatures for immediate and stored pipelines divide as follows.
+
+| Entry points | Signatures | Where execution begins |
+|---|---:|---|
+| `pipe` | 34 | 29 forward to another overload. One returns the input, three call a single function directly and one checks the result types and runs `_pipe_at` for a nonempty pack. |
+| `flow`, `compose` | 136 | Each has 45 forms that build a `Composition` and 21 that adapt arguments and call the same constructor function again. The zero- and one-stage cases of `compose` delegate to `flow`, which returns an identity or the stage itself. |
+| `Composition.then`, `Composition.compose` | 46 | 44 adapt a stage. The other two call `_extend` to append or prepend in logical order. |
+| `Composition.call`, `call_mut`, `call_once` | 9 | For each receiver mode the unary case enters `_pipe_at` at stage zero. A thunk or binary head runs first and the rest start at stage one. |
+
 For stored composition, `_StoredShared` and `_StoredExclusive` preserve
-different access to the same tuple of stages. When a consuming stage needs
-to move out, `_owned_cells` leaves the remaining stages owned for cleanup.
+different access to the same tuple of stages. When no stage needs to move
+out, `call_once` delegates to `call_mut`. Otherwise `_owned_cells` leaves
+the remaining stages owned for cleanup.
 Any simplification has to release uncalled stages exactly once on failure.
 
 ### Products and observable call order
@@ -167,6 +176,119 @@ If `g` raises, only the second expression has already run `h`.
 `tests/laws/test_merge_laws.mojo` checks the value equation.
 `tests/ownership/test_merge_ownership.mojo` checks copies, calls and
 destruction, including failure of the left callback.
+
+## Algebra and family selection
+
+The [algebra API](../reference/algebra.md) already distinguishes what a
+family must supply from what FP can derive. The 28 free functions have
+101 signatures. The following derivations apply to the family selected
+at the call site. They do not assume that every family is a monad.
+
+| Free functions | Signatures | Operation that supplies the behavior |
+|---|---:|---|
+| `map`, `flat_map`, `traverse` | 21 | For each, one entry calls the family directly and six adapt a native callback through `_map_as`, `_flat_map_as` or `_traverse_as`. |
+| `pure`, `fail`, `map2_lazy`, `empty`, `combine` | 5 | The family's payload constructor, stored failure or lazy combination, or the selected algebra's identity or binary operation. |
+| `map2`, `ap`, `product`, `product_l`, `product_r` | 5 | `map2` supplies a ready right operand to `map2_lazy`. The other four choose `_Apply`, `_Pair` or a side of `_KeepOperand` as the combiner. |
+| `flatten`, `sequence`, `compact` | 3 | Supply `Identity` to `flat_map`, `traverse` or `filter_map`, respectively. |
+| `filter`, `filter_not`, `filter_map` | 11 | `_filter_with` selects the borrowed predicate or its negation for the family's `filter`. A consuming projection uses the separate `filter_map` capability. |
+| `if_effect`, `or_else_absent`, `get_or_else_effect` | 30 | Bind a continuation through `_flat_map_as`. The Boolean selects a thunk. An absent optional demands the fallback. On presence the two fallback operations differ in whether they keep the optional wrapper. |
+| `tail_rec_m` | 3 | `_fold_effect` over `_LoopTicks` carries a continuation or a completed answer. A final map extracts the answer. |
+| `par_traverse`, `par_sequence` | 8 | Traverse into the parallel counterpart of the chosen family. Sequencing supplies `Identity`. |
+| `par_traverse_n`, `par_sequence_n`, `par_traverse_void_n` | 15 | Check the limit before `_limited_as` enters the target's bounded loop. Collect answers or discard them according to the request. |
+
+### How a product grows
+
+On `Pipeline`, the seven `map2` signatures and the three binary product
+methods call `algebra._derived._map2_as`. The single `ap` and `flatten`
+methods delegate to the free functions. The single `sequence` method
+calls the source family's `traverse` with `Identity`.
+
+The other 116 signatures are [variadic combinations](../reference/combinators.md#combine-and-inspect-effects).
+`product_n` and `par_product_n` each call `algebra._nary._ProductRun.run`.
+`map_n` and `par_map_n` have 57 forms apiece. All call `_map_n_as`,
+which uses the same product and maps the final callback over its result.
+The parallel forms change the family used for these steps.
+
+1. Map `_Singleton` over the first carrier. With no further operands,
+   each successful payload is already a one-element tuple.
+2. For each remaining carrier, take its slot from `_owned_cells` once.
+   Combine it with the current prefix using `_AppendTuple`. The result
+   is a flat tuple inside the family.
+3. On a native error, unvisited slots still own their contents. A stored
+   failure follows the family's combination rule. A deferred family can
+   build a recipe here and run its callbacks later.
+
+**Invariant to check.** After combining the first `k` operands, the
+carrier represents exactly their ordered product under the chosen
+family. The untouched slots own operands `k + 1` onward. For lists,
+the last input varies fastest. For ordinary `Result`, the first stored
+error wins. For validation, errors combine in operand order. These
+observations distinguish the policies even when all successes agree.
+
+For example, `tests/runtime/test_parallel_validation.mojo` combines
+failures at positions one and three with a success in the middle.
+The result contains both errors in order and the final constructor
+receives no call. An implementation that stops at the first failure
+would violate this contract. The same test checks a singleton and a
+nine-operand product.
+
+**Shared binary step.** `_ProductRun.step` passes the next carrier and
+`_AppendTuple` to `_map2_as`. Only that helper wraps the right carrier
+in `_ValueThunk` and calls `_map2_lazy_as` for these operations. The thunk can
+transfer an already-built value once. For example, an absent left
+`Optional` skips the thunk and the combiner. The right carrier has
+already been constructed and still needs cleanup.
+
+The binary signatures still require the family's operation predicate
+through `OperationCompatible` or `FamilyCompatible`. Variadic signatures
+admit the operand pack separately. The shared helper checks the step's
+native error against the enclosing error type. A direct binary call
+still avoids the extra tuple pass over a Cartesian list.
+
+`tests/device/test_pure_host.mojo` compares each lane with independent
+arithmetic. The same expression runs in `test_pure_arrays.mojo` over
+131 inputs and three offsets. It distinguishes absence, success, the
+first error and the sum of two errors. These fixed-size products need
+only local storage. A Cartesian `List` product allocates a variable
+number of owned elements on the host. Running an asynchronous product
+also needs the host scheduler, cancellation and cleanup.
+
+## Matching and rewriting
+
+The [matching API](../reference/matching.md) separates the choice of a
+clause from how its arguments are obtained.
+
+| Entry points | Signatures | First decision |
+|---|---:|---|
+| `match` | 64 | 32 enter `_match` for one subject with or without context. It selects inline or recursive execution. The other 32 enter `_match_all` for multiple subjects. |
+| `rewrite` | 32 | 16 call `_rewrite` for a borrowed `Node`. The other 16 call `_rewrite_owned` for a consumed `OwnedNode`. |
+| `when`, `when_owned` | 4 | Three borrowed forms and one consuming form test a guard before calling a clause. On decline the consuming form returns the argument in `GuardedMove`. |
+| `Guarded` and `GuardedMove` methods | 5 | Both expose `accepted` and `take`. Only the consuming form has `take_declined`. |
+
+For one constructor, enumerate applicable clauses in source order
+through the first clause that cannot decline. This one sequence determines
+the number of candidates, the clause at a given index and whether a
+clause is reachable for that constructor. A guard can decline at run
+time, so a later candidate must remain available.
+
+`matching._engine` computes these facts in `_candidates`, `_candidate`
+and `_reachable`. Borrowed recursive matches already share that planning.
+Consuming rewrites repeat the scans in `matching._layered` under
+`_owned_candidates`, `_owned_candidate` and `_owned_reachable`. They
+require an exact owned constructor and recognize a different guard type.
+Keep the fallback outside the common sequence of user clauses. A
+borrowed rewrite can append a rebuild candidate and preserve sharing.
+An owned rewrite with no candidates can pass the node through untouched.
+If every owned guard declines, the last declined argument supplies the
+rebuild. Flat matches over several subjects check coverage of case
+combinations in `_inline`.
+
+The two rewrite tests give complementary observations.
+`tests/runtime/test_rewrite.mojo` checks that unchanged children stay
+shared. In `tests/runtime/test_inductive_extensions.mojo`, the first
+guard declines the inner sum and the second keeps its left child, 42.
+Four of five tokens are destroyed during simplification. The fifth
+stays with 42 until the result is dropped.
 
 ## Result branches
 
@@ -595,23 +717,41 @@ construction to an earlier time.
 
 ## Next unification targets
 
-- **Preserve product structure across a generic call.** Keep a
-  [mapped pair](../reference/numax.md#produce-two-tensors) usable before
-  specialization. Folds already carry a result form through nesting.
-  For an opaque tuple returned by a map, retain a native pair until
-  the caller can infer a deeper structure without another public wrapper.
-- **Compare owned and borrowed matching.** Trace flat matching and
-  selective recovery through one decision table. A rejected branch
-  must neither consume a retained subject nor construct an unused error.
-- **Separate the local step from its scheduler.** Check which pure
-  steps in recursive visits and deferred effects can reuse existing
-  call and fold operations. Preserve the worklist, memoization,
-  cancellation and cleanup rules of each host driver.
+Start with one decision that has two implementations. Keep a change
+only if it removes a repeated rule and preserves the public contract.
+
+1. **Derive [clause order](#matching-and-rewriting) once.** Generalize
+   the compile-time scan in `matching._engine` for the two applicability
+   and guard rules. Check counts, lookup and reachability against the
+   same ordered sequence. Exercise a declined guard, an unconditional
+   clause that shadows a later one, no applicable rule and all guards
+   declining. Leave each execution loop and its cleanup in place.
+2. **Trace the effects that use those products.** Start with
+   `effects.layers._InnerCombine`. Both base effects have already run
+   when it combines the inner payloads. Check whether it can reuse the
+   same ready-operand operation without moving the decision to run
+   either effect. Preserve cancellation and error order. The clients
+   `par_fluent.mojo` and `par_layers.mojo` in
+   `experiments/async-state-machines/tests` check virtual time as well
+   as answers.
+
+The [opaque mapped pair](#results-of-passes-506545) remains a separate
+type inference question. The existing writers already share their
+execution. Revisit it when a packaged client can retain the field types
+without another public wrapper.
 
 ## How to check a proposed rewrite
 
-For a pure local rule, compare the original expression with a scalar
-reference, a direct kernel where supported and the composed job.
+For a product, compare against independently chosen values, callback
+counts and destruction counts. Check a deferred recipe both when run
+and when abandoned. Include native errors, stored errors, move-only
+values and rejected programs. The `fluent_nary_` and `context_native_nary_`
+fixtures check admission. `tests/ownership/test_context_native_nary_ownership.mojo`
+checks cleanup. For matching, retain the `match_` diagnostics and the
+rejection of a borrowed guard in a consuming rewrite.
+
+For a device-compatible local rule, compare the original expression
+with a scalar reference, a direct kernel where supported and the composed job.
 Exercise scalar and SIMD host paths, then one Apple GPU for a routine
 pass. Follow the [machine selection guidance](../contributing/development.md#choosing-a-machine)
 for CUDA checks. Record compiler options, actual execution, expected
@@ -629,6 +769,18 @@ callee contracts for each covered specialization, target and set of build
 options. A test can be retired only when the checked claims cover its
 observations, including defined behavior, effects and cleanup. Keep
 compile-time admission checks and any observations outside that boundary.
+
+## Verification of the core refactors
+
+The product checks used Mojo 1.3.0 on Linux and Apple M2 Max. The
+Metal client rejected CPU fallback and passed from source and
+`fp.mojoc` at `-O0` and `-O3` with the Apple linker. Both imports
+cross-compiled on Linux for `sm_75` and `x86-64-v3` at `-O3`.
+These checks did not execute on NVIDIA hardware.
+
+The remaining sections record earlier plans and their outcomes. Costs,
+test totals and device results refer to the revisions named in each
+section.
 
 ## Implementation plan for passes 377–388
 

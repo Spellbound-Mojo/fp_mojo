@@ -4,7 +4,9 @@ from std.testing import assert_equal
 from fp.algebra import SIMDSumMonoid, map, map2
 from fp.arrays import Dense, Expression, indexed, run as evaluate
 from fp.callables import Unary, Binary
+from fp.data import Err, Ok, Result
 from fp.effects import Reader, State, Writer, ask, modify, run, writer
+from fp.functions import pipeline
 from test_expression_host import Fields
 
 
@@ -32,13 +34,30 @@ comptime R = Reader[Int32]
 comptime S = State[Int32]
 comptime W = Writer[SIMDSumMonoid[.int32, 1]]
 comptime Pair = Tuple[Int32, Int32]
+comptime Checked = Result[Int32, Int32]
+comptime fields = 8
+
+
+@fieldwise_init
+struct Weigh(Unary):
+    comptime Arg = Tuple[Int32, Int32, Int32]
+    comptime Out = Int32
+
+    def call(self, var args: Self.Arg) -> Int32:
+        return 100 * args[0] + 10 * args[1] + args[2]
+
+
+def checked(x: Int32, code: Int32) -> Checked:
+    if x < 0:
+        return Err(code)
+    return Ok(x)
 
 
 @fieldwise_init
 struct Local(Unary, Fields):
     """The only captured field is a scalar. Each lane creates its own values."""
     comptime Arg = Int32
-    comptime Out = Tuple[Pair, Pair]
+    comptime Out = Tuple[Pair, Pair, Pair, Pair]
     var delta: Int32
 
     def call(self, var x: Int32) -> Self.Out:
@@ -47,7 +66,24 @@ struct Local(Unary, Fields):
         var left = writer[W, Int32]((x * 2, x * 3))
         var right = writer[W, Int32]((value, state[1]))
         var logged = run[W](map2[W](Difference(), left^, right^))
-        return ((value, state[1]), logged^)
+
+        var middle = Optional(value) if value >= 0 else Optional[Int32]()
+        var mapped = pipeline(Optional(x)).map_n((middle, Optional(self.delta)), Weigh()).get()
+        var product = pipeline(Optional(x)).product_n((middle, Optional(self.delta))).get()
+        var present = (
+            mapped.unsafe_value() if mapped else Int32.min,
+            product.unsafe_value()[1] if product else Int32.min,
+        )
+
+        # Two simultaneous failures distinguish fail-fast and accumulating families.
+        var first = pipeline(checked(x, 1)).map_n((Checked(Ok(value)), checked(self.delta, 4)), Weigh()).get()
+        var all_errors = pipeline(checked(x, 1)).accumulate_errors[SIMDSumMonoid[.int32, 1]]().map_n(
+            (Checked(Ok(value)), checked(self.delta, 4)), Weigh()
+        ).get()
+        return ((value, state[1]), logged^, present, (
+            first._ok().value if first.is_ok() else -first._err().value,
+            all_errors._ok().value if all_errors.is_ok() else -all_errors._err().value,
+        ))
 
 
 comptime n = 131
@@ -62,12 +98,20 @@ def inputs() -> List[Int32]:
 
 def reference(xs: List[Int32], delta: Int32) raises -> List[Local.Out]:
     var zero = (Int32(0), Int32(0))
-    var cpu = List[Local.Out](length=n, fill=(zero, zero))
+    var cpu = List[Local.Out](length=n, fill=(zero, zero, zero, zero))
     evaluate(Expression(indexed(xs)).map(Local(delta)), Dense(), cpu)
     for i in range(n):
         var x = xs[i]
-        var expected = ((x + delta, 2 * x + delta), (3 * x + delta, x - delta))
-        comptime for j in range(4):
+        var value = x + delta
+        var weight = 100 * x + 10 * value + delta
+        var errors = (1 if x < 0 else 0) + (4 if delta < 0 else 0)
+        var expected = (
+            (value, 2 * x + delta), (3 * x + delta, x - delta),
+            (weight, value) if value >= 0 else (Int32.min, Int32.min),
+            (Int32(-1) if x < 0 else Int32(-4) if delta < 0 else weight,
+             -Int32(errors) if errors else weight),
+        )
+        comptime for j in range(fields):
             assert_equal(cpu[i][j//2][j%2], expected[j//2][j%2])
     return cpu^
 

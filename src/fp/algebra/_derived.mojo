@@ -1,5 +1,5 @@
 """Operations derived from the primitive protocols; no new execution paths."""
-from fp.algebra._admission import _BindCompatible, _CombineCompatible
+from fp.algebra._admission import _BindCompatible
 from fp.callables.protocols import BinaryContract
 from fp.callables._identity import Identity
 from fp.callables._transforms import _ValueThunk as _Value, _Pair, _KeepOperand, _Apply
@@ -15,9 +15,8 @@ def _map2_as[V: Movable & Deinitable, W: Movable & Deinitable, F: BinaryContract
              //, I: Applicative, X: Movable & Deinitable](
     var f: F, var left: V, var right: W
 ) raises X -> I.Combined[V, F, _Value[W]]:
-    comptime assert _CombineCompatible[I, V, F, _Value[W]]
-    # Native carrier syntax knows the exact callback error. Keep the family's
-    # public symbolic error spelling intact and admit that identity here.
+    # Binary signatures check operation compatibility. Variadic products
+    # admit the operand pack separately and pass the joined error here.
     comptime assert _ErrorCompatible[X, I.CombineError[V, F, _Value[W]]]
     return _map2_lazy_as[X, I](f^, left^, _Value(right^))
 
