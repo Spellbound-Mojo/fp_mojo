@@ -36,7 +36,7 @@ functions and 924 qualified methods. The **1,183 operation names** have
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,544 entries across 263 operation names** whose
+The table groups the **2,582 entries across 301 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -52,6 +52,7 @@ One entry may specialize to several execution paths.
 | [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
 | [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
 | [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
+| [Declared Reader, State and Writer operations](#how-effects-carry-their-input) | 38 | 38 |
 | [All inventoried operations in `fp.matching`](#matching-and-rewriting) | 9 | 105 |
 | `Pipeline.fold`, `fold_owned` and `ensure` | 3 | 385 |
 | `Pipeline.recover_if`, `or_else_if`, `map_both`, `redeem`, `redeem_with` | 5 | 664 |
@@ -60,8 +61,8 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The remaining **920 names** have 2,095 entries, including 127 trait
-requirements. The three effects namespaces account for 473 of those
+The remaining **882 names** have 2,057 entries, including 127 trait
+requirements. The three effects namespaces account for 435 of those
 names. A signature count alone overstates coverage of the library's
 behavior, especially for operations with many native callback forms.
 
@@ -428,6 +429,40 @@ through a fresh lazy product would reverse that order.
 `test_context_map2_contract_ownership.mojo` checks the releases.
 The device client uses fixed-size inline alternatives and an integer
 sum. Variable-length diagnostic lists still need host allocation.
+
+## How effects carry their input
+
+The 12 methods on `ReaderT` and 12 on `StateT` build deferred actions.
+The 12 on `WriterT`, `writer` and `WriterValue.into_base` manipulate
+a base carrier. A writer can itself wrap a deferred computation.
+
+| Operation | Reader | State | Writer |
+|---|---|---|---|
+| `pure` | Inject a captured value when run. | Inject the value paired with the incoming state. | `_WithLog` supplies the empty log before base injection. |
+| `lift` | Return the base action unchanged. | Map pairing with the current state over the base action. | Map `_WithLog` over the base action. This can defer the log construction. |
+| `map` | Run with the environment and use base map. | Run and map the first field. | Map the second field. |
+| `flat_map` | Run the continuation with the same borrowed environment. | Give the continuation the state returned by the previous action. | Bind the base and prepend the earlier log. |
+| `map2_lazy` | Apply base lazy combination with the same environment on the right. | Bind the left and map the partially applied callback over the right action at the resulting state. | Combine base actions and append logs before combining values. |
+| `fail`, `or_else` | Run the selected base failure or recovery at the current environment. | A stored failure drops the state. A recovery restarts from the saved initial state. | Delegate to the base on the underlying pairs. |
+| `bimap` | Transport the two handlers to the base. | Transport the value handler on the first field and the error handler unchanged. | Transport the value handler on the second field and the error handler unchanged. |
+
+`ReaderT.ask`, `StateT.get` and `Ref.get` all project with the same
+borrowed `_Copy`. The deferred actions remain default-constructible.
+Reader projection borrows the input at the original run origin.
+State projection ends that borrow before moving the original state to
+`_StatePure`. The same injection pairs unit with the new state after
+`modify`. Abandoning an action copies nothing. Running it copies once.
+
+Reader `local` runs the child at a transformed environment. Reader and
+State `endpoint` use the caller's base action directly. Writer `tell`
+injects a log with unit, `listen` copies the observed log and `censor`
+maps the log field. `writer` checks and wraps an existing pair carrier.
+`unwrap` and `into_base` move it back out.
+
+On a GPU a lane can own the entire fixed-size computation. The device
+test uses a scalar environment, state and log. A shared `Ref` requires
+the host's lock, cancellation and wakeup protocol even though the local
+projection is identical.
 
 ## Matching and rewriting
 
@@ -908,11 +943,9 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Trace the concrete effect families from their public methods to the
-remaining primitive decisions. In particular, check where reader and
-state actions construct deferred calls, and where the writer combines
-logs. A shared callback must keep the original borrow origin, callback
-multiplicity, error type and release order.
+Follow the lifted capabilities and run projections to their base
+actions. Verify that extracting the state, value or log consumes the
+same action exactly once, including when the base fails.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their

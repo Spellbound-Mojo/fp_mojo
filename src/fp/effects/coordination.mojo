@@ -14,7 +14,7 @@ from fp.algebra.contracts import BindContract
 from fp.callables import UnaryContract, BorrowCallContract, BorrowCallable, OnceUnary, OnceThunk
 from fp.callables._receiver import _unary_once_as, _OnceBorrowAvailable
 from fp.callables._binding import _BorrowThunk, _BindFirst
-from fp.callables._transforms import _Pair
+from fp.callables._transforms import _Copy, _Pair
 from .capabilities import _Replace
 from fp.callables.invoke import _OnceUnaryAvailable
 from fp.callables.native import NativeUnary, _Unary, _NativeBorrow, _Borrowing, _RaisingBorrowing
@@ -116,15 +116,6 @@ struct _RefInspect[T: Movable & Deinitable, E: Movable & Deinitable, F: BorrowCa
         var result = _capture[Self.E](_BorrowThunk(self.function^, Pointer(to=rebind[Self.F.Payload](`guard`.cell[].slot.value()))))
         _ = `guard`^
         return _settle(Optional(result^), context)
-
-
-@fieldwise_init
-struct _Copy[T: Movable & Deinitable](BorrowCallable, Copyable):
-    comptime Payload = Self.T
-    comptime Result = Self.T
-    def invoke(self, ref value: Self.T) -> Self.T:
-        comptime C = downcast[Self.T, Copyable & Deinitable]
-        return rebind_var[Self.T](rebind[C](value).copy())
 
 
 comptime _KEEP_NONE = 0

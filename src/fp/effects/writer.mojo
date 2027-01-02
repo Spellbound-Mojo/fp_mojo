@@ -229,8 +229,8 @@ struct _WriterPure[M: Monad, W: Monoid, A: Movable & Deinitable](Unary, Copyable
     comptime Out = WriterT[Self.M, Self.W].Pure[Self.A]
     def call(self, var value: Self.Arg) -> Self.Out:
         comptime assert Self.W.Error == Never, "WriterT: pure requires a monoid whose empty does not raise"
-        var log = _empty_as[Never, Self.W]()
-        return Self.Out(_pure[Self.M](Tuple(log^, value^)))
+        var pair = _unary_once_as[Never](_WithLog[Self.W, Self.A](), value^)
+        return Self.Out(_pure[Self.M](pair^))
 
 
 struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):

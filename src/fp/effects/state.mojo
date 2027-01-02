@@ -12,6 +12,7 @@ from fp.algebra.errors import _Continue
 from fp.algebra.protocols import (Functor, _fold_as, _pure, ApplicativeError, ErrorMapping, _UnaryView, Monad, _Accumulate, _AccumulatePair, _LiveAccumulator, _BindFirst, _Lazy, _start_as)
 from fp.algebra.instances import IdentityFamily
 from fp.callables.protocols import (BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, OnceUnary, MutableUnary, Binary, MutableBinary)
+from fp.callables._transforms import _Copy
 from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _OnceBorrowAvailable, _borrow_once_as, _binary_repeated_as, _unary_once_as
 from fp.callables.products import _MapPair, _WithSecond as _WithState
@@ -70,7 +71,7 @@ struct _StateProject[M: Monad, S: Movable & Deinitable, F: BorrowCallContract & 
         # State owns its input, unlike Reader's borrowed run boundary. End the
         # projection borrow before moving the unchanged state into its carrier.
         var projected = _borrow_once_as[Self.Error](state, self.function^)
-        return _pure[Self.M]((projected^, state^))
+        return _StatePure[Self.M, Self.S, Self.Value](projected^).run(state^)
 
 
 @fieldwise_init
@@ -81,8 +82,9 @@ struct _StateGet[M: Monad, S: Copyable & Deinitable](StateAction, Copyable, Defa
     comptime Out = Self.M.Pure[Tuple[Self.S, Self.S]]
     def run(deinit self, var state: Self.State) -> Self.Out:
         comptime assert Self._RunCompatible, "run: incompatible State recipe"
-        var copy = state.copy()
-        return _pure[Self.M](Tuple(copy^, state^))
+        # Get stays defaultable. Project ends the borrow before moving state.
+        comptime Copy = _Copy[Self.S]
+        return _StateProject[Self.M, Self.S, Copy](Copy()).run(state^)
 
 
 @fieldwise_init
@@ -100,7 +102,7 @@ struct _StateModify[M: Monad, S: Movable & Deinitable, F: UnaryContract & Movabl
         comptime assert Self.F.Arg == Self.S and Self.F.Out == Self.S, "modify: the callback must map the state to a new state"
         var updated = rebind_var[Self.S](call_once(self.function^, rebind_var[Self.F.Arg](state^)))
         var nothing: NoneType = None
-        return _pure[Self.M](Tuple(nothing, updated^))
+        return _StatePure[Self.M, Self.S, NoneType](nothing).run(updated^)
 
 
 @fieldwise_init

@@ -15,6 +15,7 @@ from fp.algebra.protocols import Functor, _fold_as, _pure, ApplicativeError, Err
 from fp.algebra.instances import IdentityFamily
 from fp.callables.protocols import (UnaryContract, BinaryContract, ThunkContract, OnceUnary, MutableUnary,
                                     OnceThunk, MutableBinary, BorrowCallContract, BorrowCallable, BorrowOnceCallable)
+from fp.callables._transforms import _Copy
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _OnceBorrowAvailable, _MutableUnaryRef, _borrow_once_as, _binary_repeated_as, _unary_once_as, _thunk_once_as
 from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorCompatible
@@ -89,7 +90,7 @@ struct _ReaderProject[M: Monad, R: AnyType, F: BorrowCallContract & Movable & De
     def run[o: ImmOrigin](deinit self, ref[o] env: Self.Env) raises Self.Error[o] -> Self.Out[o]:
         comptime assert Self.F.Payload == Self.R
         var projected = _borrow_once_as[Self.Error[o]](env, self.function^)
-        return _pure[Self.M](projected^)
+        return _ReaderPure[Self.M, Self.R, Self.Value](projected^).run(env)
 
 
 @fieldwise_init
@@ -100,7 +101,9 @@ struct _ReaderAsk[M: Monad, R: Copyable & Deinitable](ReaderAction, Copyable, De
     comptime Out[o: ImmOrigin] = Self.M.Pure[Self.R]
     def run[o: ImmOrigin](deinit self, ref[o] env: Self.Env) -> Self.Out[o]:
         comptime assert Self._RunCompatible[o], "run: incompatible Reader recipe at this environment origin"
-        return _pure[Self.M](env.copy())
+        # Keep the defaultable Ask recipe and its borrowed run origin.
+        comptime Copy = _Copy[Self.R]
+        return _ReaderProject[Self.M, Self.R, Copy](Copy()).run(env)
 
 
 @fieldwise_init

@@ -9,7 +9,7 @@ from fp.algebra import (
 from fp.arrays import Dense, Expression, indexed, run as evaluate
 from fp.callables import Unary, Binary, Thunk
 from fp.data import Both, Ior, Left, Result, Right
-from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, lift, modify, run, writer
+from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, get, lift, modify, run, writer
 from fp.functions import pipeline
 from fp.iteration import traverse_void
 from test_expression_host import Fields
@@ -95,8 +95,9 @@ struct Local(Unary, Fields):
 
     def call(self, var x: Int32) -> Self.Out:
         var value = run[R](map[R](ask[R](), Shift(self.delta)), x)
-        var state = run[S](modify[S](Shift(value)), x)
-        var left = writer[W, Int32]((x * 2, x * 3))
+        var initial = run[S](get[S](), x)
+        var state = run[S](modify[S](Shift(value)), initial[1])
+        var left = writer[W, Int32]((initial[0] * 2, x * 3))
         var total = traverse[IdentityFamily, IdentityFamily](value, Shift(x))
         var right = writer[W, Int32]((value, total))
         var logged = run[W](map2[W](Difference(), left^, right^))

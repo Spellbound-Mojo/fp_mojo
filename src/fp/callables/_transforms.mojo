@@ -1,11 +1,20 @@
 """Element transformations shared by eager families and lazy adapters."""
-from std.builtin.rebind import downcast, rebind_var
+from std.builtin.rebind import downcast, rebind, rebind_var
 from ._static import _ScalarFields
 from .protocols import UnaryContract, Unary, MutableUnary, OnceUnary, BorrowCallable, BorrowCallContract, BorrowOnceCallable, ThunkContract, OnceThunk, Binary
 from .invoke import invoke_borrowed, call_once, call_repeated, RepeatableThunk
 from ._receiver import _borrow_once_as, _borrow_repeated_as, _RepeatableBorrow, _MutableBorrow
 from .native import _Borrowing, _call_lazy_borrow
 from .products import _call_pair_as
+
+
+@fieldwise_init
+struct _Copy[T: Movable & Deinitable](BorrowCallable, Copyable):
+    comptime Payload = Self.T
+    comptime Result = Self.T
+    def invoke(self, ref value: Self.T) -> Self.T:
+        comptime C = downcast[Self.T, Copyable & Deinitable]
+        return rebind_var[Self.T](rebind[C](value).copy())
 
 
 @fieldwise_init

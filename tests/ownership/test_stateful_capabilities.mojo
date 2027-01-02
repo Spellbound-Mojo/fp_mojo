@@ -1,5 +1,5 @@
 """Selected updates retain move-only ownership and exact borrowed origins."""
-from fp.effects import Stateful, LiftStateful, State, StateT, ReaderT, ResultT, get, put, modify, run
+from fp.effects import Stateful, LiftStateful, State, StateT, Reader, ReaderT, ResultT, ask, get, put, modify, run
 from fp.callables import OnceUnary
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -136,6 +136,17 @@ struct SCCopyState(Copyable):
 
 
 def sc_copy_timing() raises:
+    comptime Env = Reader[SCCopyState]
+    var reads = ArcPointer(0)
+    var environment = SCCopyState(5, reads)
+    var read = ask[Env]()
+    _ = ask[Env]()
+    assert_equal(reads[], 0)
+    var snapshot = run[Env](read^, environment)
+    assert_equal(reads[], 1)
+    environment.value = 7
+    assert_equal(snapshot.value, 5)
+
     comptime S = State[SCCopyState]
     comptime R = ReaderT[S, Int]
     comptime T = ResultT[R, String]
