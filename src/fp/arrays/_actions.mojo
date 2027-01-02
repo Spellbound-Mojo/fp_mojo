@@ -3,6 +3,7 @@
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
+from fp._internal.loops import _each_index
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _UnaryMap
@@ -271,8 +272,11 @@ struct _FoldEach[C: Fold, make: def() thin -> C](_Action, _RowSink):
     ) raises -> Self.Out:
         var result = Self.Out(capacity=self.rows)
         var width = len(job) // self.rows
-        for row in range(self.rows):
+
+        def fold_one(row: Int) {mut result, imm job, imm width}:
             result.append(_FoldRows[Self.C, Self.make]._at(job._binding._view, row, width))
+
+        _each_index(self.rows, fold_one)
         return result^
 
 

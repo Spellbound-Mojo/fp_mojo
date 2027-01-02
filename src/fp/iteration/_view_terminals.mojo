@@ -28,8 +28,14 @@ def _indexed_combine[M: Monoid, V: _IndexedView, w: SIMDLength = 1](
         # the original left fold, including the order within every pack.
         comptime assert M.Error == Never
         first = len(view) - len(view) % w
-        for i in range(0, first, w):
-            var values = _load[w, V, _ScalarDType[V.Element]](view, i)
+
+        @inline(.always)
+        def combine_pack(var carry: M.Value, pack: Int, source: V) raises M.Error -> M.Value:
+            comptime assert M.Error == Never
+            var values = _load[w, V, _ScalarDType[V.Element]](source, pack * w)
             comptime for lane in range(w):
-                acc = M.combine(acc^, rebind_var[M.Value](values[lane]))
+                carry = M.combine(carry^, rebind_var[M.Value](values[lane]))
+            return carry^
+
+        acc = _indexed[M.Value, V, M.Error, combine_pack, 1](0, first // w, view, acc^)
     return _indexed[M.Value, V, M.Error, _combine_at[M, V], 1](first, len(view), view, acc^)

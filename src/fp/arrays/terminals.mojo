@@ -5,7 +5,7 @@ from fp._internal.errors import _propagate_error
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.callables._scan import _Carry
-from fp._internal.loops import _indexed
+from fp._internal.loops import _each_index, _indexed
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration._cpu_lanes import _write_map
 from fp.iteration._lanes import _Keep
@@ -77,8 +77,11 @@ def _dense[V: _IndexedView, o: MutOrigin](
             _write_map[1](job._binding._view, _Keep[dtype](), out)
     else:
         _require_slots(len(job), len(output))
-        for i in range(len(job)):
+
+        def write(i: Int) {imm output, imm job}:
             output[i] = job._binding._view._read(i)
+
+        _each_index(len(job), write)
 
 
 def run[V: _IndexedView, P: ParallelMonoid](
@@ -157,15 +160,17 @@ def _scan_rows[
     source: V, rows: Int, width: Int, var initial: Seed,
     mut final: List[C], mut output: List[Y],
 ):
-    var out = Span(output)
+    comptime Destination = type_of(Span(output))
 
-    def emit(dst: type_of(out), i: Int, var value: Y):
+    def emit(dst: Destination, i: Int, var value: Y):
         dst[i] = value^
 
-    for row in range(rows):
+    def scan_one(row: Int) {imm initial, imm source, imm width, mut output, mut final}:
         var carry = initial(row)
-        _scan_row[reverse, X, Y, step, emit](source, row * width, width, carry, out)
+        _scan_row[reverse, X, Y, step, emit](source, row * width, width, carry, Span(output))
         final[row] = carry.take()
+
+    _each_index(rows, scan_one)
 
 
 def _prefix_step[P: ParallelMonoid, T: Movable & Deinitable, reverse: Bool, exclusive: Bool](

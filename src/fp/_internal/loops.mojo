@@ -20,3 +20,14 @@ def _indexed[A: Movable & Deinitable, C: AnyType, E: Movable & Deinitable,
                     # index < upper <= Int.max proves this increment is safe.
                     index += 1
     return value^
+
+
+@inline(.always)
+def _each_index[F: def(Int)](count: Int, visit: F):
+    """A counted traversal whose only result is written to captured storage."""
+    @inline(.always)
+    def emit(var unit: NoneType, index: Int, action: F) -> NoneType:
+        action(index)
+        return unit
+
+    _ = _indexed[NoneType, F, Never, emit, 1](0, count, visit, None)

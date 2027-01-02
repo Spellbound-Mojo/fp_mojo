@@ -758,6 +758,23 @@ scalar type.
 | `combine_all`, `reduce`, `prefix`, `fold_rows`, `scan` | 5 | Store a request with `_Rows`. The target supplies the concrete consumer when the job runs. |
 | `fork` | 2 | Choose the default sharing policy or record both branches and an explicit storage choice. |
 
+### Counting rows and lanes
+
+`_each_index` is `_indexed` with a unit accumulator. Dense writes
+of structured elements, row folds and row scans supply only the
+per-index action. Each scan creates its own carry before traversing
+the row. An empty row still produces its seed. A zero-length dense
+domain writes nothing.
+
+An ordered packed reduction uses `_indexed` twice. The first traversal
+reads whole packs and folds lanes from left to right. The tail starts
+at the first unprocessed element and carries the same accumulator.
+There is no partial pack read or second identity. Native vectorized
+writers still use the pack iterator because its load width varies at
+the tail. The loop mapping kernel checks an order-sensitive sequence
+of writes to thread-local state. Owning output lists and choosing a
+backend stay with the host.
+
 ### Positions and optional results
 
 `_WithIndex` binds the parent first. An indexed stride from zero to
