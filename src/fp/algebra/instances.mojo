@@ -837,7 +837,7 @@ struct ListFamily(Monad, Traversable, _CollectionFilter):
         """
         comptime assert RepeatableUnary[F], "List callbacks must be repeatable"
         comptime assert Self.MapCompatible[V, F], "algebra: List carrier required"
-        return IdentityFamily.collect(f^, rebind_var[List[F.Arg]](value^))
+        return Self.traverse[IdentityFamily](f^, rebind_var[List[F.Arg]](value^))
 
     @staticmethod
     def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:
@@ -852,9 +852,7 @@ struct ListFamily(Monad, Traversable, _CollectionFilter):
         Returns:
             The one-element list.
         """
-        var result = List[A]()
-        result.append(value^)
-        return result^
+        return _Append[A].combine(_Append[A].start(), value^)
 
     @staticmethod
     def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](
@@ -996,8 +994,8 @@ struct ListFamily(Monad, Traversable, _CollectionFilter):
         comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, K.Error]
         var combine = _AccumulatePair[K]()
         var iterator = _iterator(source^)
-        var branches = List[K.Acc]()
-        branches.append(_start_as[E, K]())
+        # The empty product has one branch, even for an empty source.
+        var branches: List[K.Acc] = Self.pure[K.Acc](_start_as[E, K]())
         while True:
             if not Self._any_live[K](branches):
                 return branches^

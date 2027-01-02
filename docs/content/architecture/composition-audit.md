@@ -36,7 +36,7 @@ functions and 924 qualified methods. The **1,183 operation names** have
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,489 entries across 208 operation names** whose
+The table groups the **2,495 entries across 214 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -47,6 +47,7 @@ One entry may specialize to several execution paths.
 | `merge`, `split` | 2 | 242 |
 | [Free functions in `fp.algebra`](#algebra-and-family-selection) | 28 | 101 |
 | [All declared operations on `IdentityFamily` and `ResultFamily`](#which-constructor-does-a-layer-use) | 14 | 14 |
+| [All declared operations on `ListFamily`](#why-the-empty-product-has-one-branch) | 6 | 6 |
 | [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
 | [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
 | [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
@@ -58,7 +59,7 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The remaining **975 names** have 2,150 entries, including 140 trait
+The remaining **969 names** have 2,144 entries, including 140 trait
 requirements. The three effects namespaces account for 473 of those
 names. A signature count alone overstates coverage of the library's
 behavior, especially for operations with many native callback forms.
@@ -365,6 +366,33 @@ visits the fixed-size array `[x, x + delta, delta]` through
 absence. For `[2, -2, -4]` the log is 2. That checks that traversal
 stops before visiting the last element, even though visiting it would
 give the same final absence.
+
+### Why the empty product has one branch
+
+A traversal into `ListFamily` starts with `pure(K.start())`. For a
+collecting traversal that means one empty list. With no inputs the
+result is `[[]]`. With one input that produces no alternatives the
+result is `[]`. The difference determines whether any later callback
+can run.
+
+| List operation | Derived behavior |
+|---|---|
+| `pure` | Start the standard list append policy and move one payload into it. |
+| `traverse[G]` | Pass the owned iterable or iterator to `G.collect` without restarting it. |
+| `map` | Check the list and repeatable callback, then traverse into `IdentityFamily`. |
+| `filter_map` | Run `_map_accumulate` with `_Keep[_Append]`. Only a present projection contributes an element. |
+| `flat_map` | `_gather` uses the same driver with list concatenation. `_ListProducer` preserves cleanup order on a native error. |
+| `map2_lazy` | Skip the thunk for an empty left list. Otherwise produce the right once and call `_expand` for each left value. |
+
+The traversal loop also uses `_expand` for each live branch. Stopped
+branches move through once. In `test_algebra_traversal.mojo`, mapping
+`x → [x, x + 10]` over `[1, 2]` gives `[[1, 11], [2, 12]]`. Traversing
+into lists gives the four choices `[[1, 2], [1, 12], [11, 2], [11, 12]]`.
+
+These owning list operations need dynamic allocation, growth and
+destruction as the number of results changes. Keep that storage on the
+host. A fixed-size source can still use the same traversal policies in
+a device lane, as in the [three-element example](#when-an-optional-accumulator-stops).
 
 ## Matching and rewriting
 
@@ -845,10 +873,11 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Check `ListFamily` next. Its map and traversal already collect into a
-target family. Trace the creation of a singleton in a branching traversal
-and check whether it can use the same operation as `pure`. A branch that
-has stopped must survive later steps without multiplying.
+Trace the optional payload inside `Ior`. Check whether its map can
+delegate to `OptionalFamily.map` while preserving the order in which
+diagnostics and payloads are released after an error. The fail-fast
+and accumulating products differ in whether they demand the right
+operand when the left contains only diagnostics.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their

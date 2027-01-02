@@ -1,4 +1,4 @@
-from fp.algebra import traverse, OptionalFamily, ResultFamily, ListFamily, IdentityFamily
+from fp.algebra import map, traverse, OptionalFamily, ResultFamily, ListFamily, IdentityFamily
 from fp.callables import as_unary
 from fp.data import Result, Ok, Err
 from std.iter import Iterator
@@ -37,6 +37,13 @@ def main() raises:
     var present=traverse[OptionalFamily, ListFamily](Counted(Pointer(to=pulls),0,2),as_unary(option))
     assert_equal(present.value(),ints(2,3))
     assert_equal(pulls,3)
+    var empty = traverse[ListFamily, ListFamily](List[Int](), as_unary(alternatives))
+    assert_equal(len(empty), 1)
+    assert_equal(len(empty[0]), 0)
+    var mapped = map[ListFamily](ints(1,2), as_unary(alternatives))
+    assert_equal(len(mapped), 2)
+    assert_equal(mapped[0], ints(1,11))
+    assert_equal(mapped[1], ints(2,12))
     var choices=traverse[ListFamily, ListFamily](ints(1,2),as_unary(alternatives))
     assert_equal(len(choices),4)
     assert_equal(choices[0],ints(1,2))
