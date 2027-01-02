@@ -1347,6 +1347,8 @@ comptime _TensorPack[X: TensorLike, *Ys: TensorLike] = TypeList._Concat[
 
 
 trait _TensorSequence(_Terminal):
+    def run_resident[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> _Kept[Self, *_TensorPack[X, *Ys]]: ...
+
     def run[
         X: TensorLike, *Ys: TensorLike,
         O: Movable & Deinitable = Self._Answer[_Targets[_Input[0], *_TensorPack[X, *Ys]]],
@@ -1372,7 +1374,10 @@ __extension _Completed(_TensorSequence):
         """Retain the downstream answer with `query.then(indexed().last()).run_resident(x)`."""
         var values = self.query.run(x, *others)
         comptime Out = _Kept[Self, *_TensorPack[X, *Ys]]
-        return rebind_var[Out](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident(values, *others))
+        comptime if conforms_to(Self.J, _KeepAnswer):
+            return rebind_var[Out](rebind[downcast[Self.J, _KeepAnswer]](self.job).run_resident(values, *others))
+        else:
+            return rebind_var[Out](rebind[downcast[Self.J, _TensorSequence]](self.job).run_resident(values, *others))
 
     def run[
         X: TensorLike, *Ys: TensorLike,

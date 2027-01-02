@@ -55,6 +55,15 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(miss.to_host(), [Int32(0)])
     var flag = indexed().filter(Above(Int32(6))).then(indexed().is_empty())
     assert_equal(flag.run_resident(x).to_host(), [Int32(1)])
+    var inner = indexed().filter(Above(Int32(2))).then(indexed().last())
+    var nested = indexed().filter(Above(Int32(0))).then(inner^)
+    var (exists, final) = nested.run_resident(x)
+    assert_equal(exists.to_host(), [Int32(1)])
+    assert_equal(final.to_host(), [Int32(3)])
+    var diff = indexed().zip_with[shift](indexed[1]()).combine_all[Add]()
+    var adjusted = indexed().filter(Above(Int32(0))).then(diff^)
+    var y = Static[.int32, 2]([1, 2], ctx)
+    assert_equal(adjusted.run_resident(x, y).to_host(), [Int32(2)])
     var level = Int(optimization_level) if ctx.api() == "metal" else 3
     if level >= 1:
         var count = indexed().filter(Above(Int32(0))).count()
