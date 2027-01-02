@@ -16,7 +16,7 @@ and a step for reasoning about longer products by induction.
 | [Borrowed Result folds](#result-branches) now share one dispatcher. [Completed searches](#the-stopping-contract) retain their answer. | Both previous findings are resolved. Keep the ownership and stopping tests. |
 | [Products](#products-and-observable-call-order) have many native signatures but few execution rules. | Count independent decisions before trying to remove overloads. |
 | [All 28 free algebra functions](#algebra-and-family-selection) delegate to family operations or compose them. | State which family supplies the evaluation rules for each derivation. |
-| [Matching and rewriting](#matching-and-rewriting) repeat the rule for ordering candidate clauses. | Share the compile-time decision while preserving how each path handles a declined guard. |
+| [Matching and rewriting](#matching-and-rewriting) derive coverage and reachability from the same clause order. | Preserve how each path handles a declined guard and what it does after the last decline. |
 | [Array plans](#indexed-jobs) already reuse ordinary folds, maps and zips. The [latest tensor work](#results-of-passes-506545) shares selected views, range scans and output writers. | Start a new operation with a reference expression over those owners. |
 | [Ordered folds](#ordered-folds) and independent reductions can have the same value law and different demand. | Preserve early stopping, permitted regrouping, moves and borrows separately. |
 
@@ -271,17 +271,29 @@ the number of candidates, the clause at a given index and whether a
 clause is reachable for that constructor. A guard can decline at run
 time, so a later candidate must remain available.
 
-`matching._engine` computes these facts in `_candidates`, `_candidate`
-and `_reachable`. Borrowed recursive matches already share that planning.
-Consuming rewrites repeat the scans in `matching._layered` under
-`_owned_candidates`, `_owned_candidate` and `_owned_reachable`. They
-require an exact owned constructor and recognize a different guard type.
-Keep the fallback outside the common sequence of user clauses. A
-borrowed rewrite can append a rebuild candidate and preserve sharing.
-An owned rewrite with no candidates can pass the node through untouched.
+`matching._engine._order` computes that sequence at compile time.
+`_Constructor` tests a recursive constructor. A consuming rewrite
+requires the exact owned constructor and recognizes `GuardedMove`.
+`_Tags` uses the inline matcher's ordinary coverage test on a combination
+of up to three subject tags.
+
+For a fixed input case, let `stop` be the index of its first applicable
+unconditional clause, or the number of clauses if there is none.
+
+- A clause at index `j` is reachable for that case exactly when it
+  applies and `j <= stop`. A clause must be reachable for some case.
+- A case is covered if `stop` is a real clause. An exhaustive match
+  requires this for every case.
+- The inline matcher may skip the tag check for clause `j` if it
+  applies to every case with `stop >= j`. Guards still run in order.
+
+Only the borrowed rewrite adds a rebuild candidate to the user clauses
+when a case lacks unconditional coverage. It can preserve shared nodes.
+An owned rewrite with no candidates passes the node through untouched.
 If every owned guard declines, the last declined argument supplies the
-rebuild. Flat matches over several subjects check coverage of case
-combinations in `_inline`.
+rebuild. Both tree traversals stay on the host because they manage
+dynamically sized stacks and heap-owned nodes. Flat matches on local
+values require neither and can run in a GPU thread.
 
 The two rewrite tests give complementary observations.
 `tests/runtime/test_rewrite.mojo` checks that unchanged children stay
@@ -720,13 +732,7 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-1. **Derive [clause order](#matching-and-rewriting) once.** Generalize
-   the compile-time scan in `matching._engine` for the two applicability
-   and guard rules. Check counts, lookup and reachability against the
-   same ordered sequence. Exercise a declined guard, an unconditional
-   clause that shadows a later one, no applicable rule and all guards
-   declining. Leave each execution loop and its cleanup in place.
-2. **Trace the effects that use those products.** Start with
+1. **Trace the effects that use [products](#how-a-product-grows).** Start with
    `effects.layers._InnerCombine`. Both base effects have already run
    when it combines the inner payloads. Check whether it can reuse the
    same ready-operand operation without moving the decision to run
@@ -772,11 +778,18 @@ compile-time admission checks and any observations outside that boundary.
 
 ## Verification of the core refactors
 
-The product checks used Mojo 1.3.0 on Linux and Apple M2 Max. The
-Metal client rejected CPU fallback and passed from source and
+The product and matching checks used Mojo 1.3.0 on Linux and Apple M2 Max.
+The Metal clients `test_pure_arrays.mojo` and `test_flat_matching.mojo`
+rejected CPU fallback and passed from source and
 `fp.mojoc` at `-O0` and `-O3` with the Apple linker. Both imports
 cross-compiled on Linux for `sm_75` and `x86-64-v3` at `-O3`.
 These checks did not execute on NVIDIA hardware.
+
+The flat matching client compares guards with native union matching
+and checks which payloads were read. The recursive checks include
+sixteen clauses, shared children, two declining guards and a raising
+guard. `inductive_rewrite_owned_unreachable.mojo` checks that inserting
+a different constructor between two rules cannot hide shadowing.
 
 The remaining sections record earlier plans and their outcomes. Costs,
 test totals and device results refer to the revisions named in each

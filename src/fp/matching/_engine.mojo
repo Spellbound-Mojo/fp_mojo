@@ -18,7 +18,7 @@ from fp.adt.protocols import Data, LayeredInductive, Value
 from fp.adt.reclaim import _FIELD, _ONE, _MANY, _MAYBE, _FIXED, _array_len, _is_array_of, _shape_of
 from fp.adt._memo import _LazyMemo, _NoMemo
 from fp.adt.data import Node, _shape, _admit_data
-from fp.matching.clauses import Next, _Continuation, _Declinable
+from fp.matching.clauses import Next, _Continuation, _Declinable, _MoveDeclinable
 from fp._internal.errors import _ErrorCompatible, _forward, _forward_owned
 
 
@@ -292,35 +292,73 @@ def _unchanged[F: Data, Stored: AnyType](new: Stored, old: Stored) -> Bool:
 # A frame's state is a step number: `t * (fields + 1) + f` evaluates field `f`
 # for candidate `t`, and `t * (fields + 1) + fields` calls the candidate.
 #
-# Every planning helper is parameterized over `S: LayeredInductive` so `Node[F]`
-# and generalized Tier 2 `LayeredInductive` matching share one canonical plan.
+# Flat matches also use the clause order for coverage and reachability.
+# Only recursive subjects need the field and suspension plan below.
+
+trait _ClauseTest:
+    """Which clauses apply at one constructor or combination of tags."""
+    comptime Clauses: _ClauseSet
+    comptime consuming: Bool = False
+    comptime applies[j: Int]: Bool
+
+
+@fieldwise_init
+struct _ClauseOrder[n: Int](Copyable):
+    """Compile-time indices and the first unconditional match, or n."""
+    var indices: Array[Int, Self.n]
+    var count: Int
+    var stop: Int
+
+
+def _order[D: _ClauseTest]() -> _ClauseOrder[D.Clauses.count]:
+    comptime C = D.Clauses
+    var order = _ClauseOrder[C.count](Array[Int, C.count](fill=-1), 0, C.count)
+    comptime for j in range(C.count):
+        comptime if D.applies[j]:
+            order.indices[order.count] = j
+            order.count += 1
+            comptime if not _guarded[C, j, D.consuming]():
+                order.stop = j
+                break
+    return order^
+
+
+comptime _Reaches[D: _ClauseTest, j: Int] = D.applies[j] and _order[D]().stop >= j
+comptime _Covered[D: _ClauseTest] = _order[D]().stop < D.Clauses.count
+
+
+def _accepts_constructor[A: AnyType, Stored: AnyType, consuming: Bool]() -> Bool:
+    # A borrowed clause can request evaluated children. A consuming clause
+    # must take the stored constructor exactly so a decline can return it.
+    comptime if consuming:
+        return A == Stored
+    else:
+        return _same_constructor[A, Stored]()
+
+
+struct _Constructor[S: LayeredInductive, C: _ClauseSet, i: Int, owned: Bool = False](_ClauseTest):
+    comptime Clauses = Self.C
+    comptime consuming = Self.owned
+    comptime applies[j: Int] = (
+        (not Self.owned and Self.C.Sig[j].First == Self.S)
+        or _accepts_constructor[Self.C.Sig[j].First, Self.S.Cases.Case[Self.i], Self.owned]()
+    )
+
 
 def _candidate[S: LayeredInductive, C: _ClauseSet, rewrite: Bool, i: Int, t: Int]() -> Int:
-    """The clause of candidate `t` for constructor `i`, `C.count` for the rebuild fallback, or -1."""
-    var seen = 0
-    comptime for j in range(C.count):
-        comptime if _applies[S, C, i, j]():
-            if seen == t:
-                return j
-            seen += 1
-            comptime if not _guarded[C, j]():
-                return -1
-    comptime if rewrite:
-        if seen == t:
-            return C.count
+    """Only borrowed rewrites schedule a rebuild as an extra candidate."""
+    comptime order = _order[_Constructor[S, C, i]]()
+    comptime if t < order.count:
+        comptime j = order.indices[t]
+        return j
+    elif t == order.count and t < _candidates[S, C, rewrite, i]():
+        return C.count
     return -1
 
 
 def _candidates[S: LayeredInductive, C: _ClauseSet, rewrite: Bool, i: Int]() -> Int:
-    var count = 0
-    comptime for j in range(C.count):
-        comptime if _applies[S, C, i, j]():
-            count += 1
-            comptime if not _guarded[C, j]():
-                return count
-    comptime if rewrite:
-        return count + 1
-    return count
+    comptime D = _Constructor[S, C, i]
+    return _order[D]().count + Int(rewrite and not _Covered[D])
 
 
 def _folds[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Bool:
@@ -520,13 +558,11 @@ def _name[T: AnyType]() -> String:
     return String(reflect[T].name())
 
 
-def _applies[S: LayeredInductive, C: _ClauseSet, i: Int, j: Int]() -> Bool:
-    """Whether clause `j` is a candidate for constructor `i`."""
-    return C.Sig[j].First == S or _same_constructor[C.Sig[j].First, S.Cases.Case[i]]()
-
-
-def _guarded[C: _ClauseSet, j: Int]() -> Bool:
-    return conforms_to(C.Sig[j].Out, _Declinable)
+def _guarded[C: _ClauseSet, j: Int, consuming: Bool = False]() -> Bool:
+    comptime if consuming:
+        return conforms_to(C.Sig[j].Out, _MoveDeclinable)
+    else:
+        return conforms_to(C.Sig[j].Out, _Declinable)
 
 
 def _any_continuation[C: _ClauseSet]() -> Bool:
@@ -537,29 +573,16 @@ def _any_continuation[C: _ClauseSet]() -> Bool:
     return False
 
 
-def _covered[S: LayeredInductive, C: _ClauseSet, i: Int]() -> Bool:
-    comptime for j in range(C.count):
-        comptime if _applies[S, C, i, j]() and not _guarded[C, j]():
+def _reachable[S: LayeredInductive, C: _ClauseSet, j: Int, consuming: Bool = False]() -> Bool:
+    comptime for i in range(S.Cases.count):
+        comptime if _Reaches[_Constructor[S, C, i, consuming], j]:
             return True
     return False
 
 
-def _reachable[S: LayeredInductive, C: _ClauseSet, j: Int]() -> Bool:
-    """Whether some constructor reaches clause `j` before an earlier clause that cannot decline."""
+def _first_constructor[S: LayeredInductive, A: AnyType, consuming: Bool = False]() -> Int:
     comptime for i in range(S.Cases.count):
-        comptime if _applies[S, C, i, j]():
-            var blocked = False
-            comptime for k in range(j):
-                comptime if _applies[S, C, i, k]() and not _guarded[C, k]():
-                    blocked = True
-            if not blocked:
-                return True
-    return False
-
-
-def _first_constructor[S: LayeredInductive, A: AnyType]() -> Int:
-    comptime for i in range(S.Cases.count):
-        comptime if _same_constructor[A, S.Cases.Case[i]]():
+        comptime if _accepts_constructor[A, S.Cases.Case[i], consuming]():
             return i
     return -1
 
@@ -617,7 +640,7 @@ def _admit_plan[S: LayeredInductive, C: _ClauseSet, R: Value, E: Value, X: AnyTy
             )
     else:
         comptime for i in range(S.Cases.count):
-            comptime assert _covered[S, C, i](), (
+            comptime assert _Covered[_Constructor[S, C, i]], (
                 "fp.match: constructor " + reflect[S.Cases.Case[i]].base_name() + " has no clause that cannot decline"
             )
     return True

@@ -31,11 +31,15 @@ from fp.matching._engine import (
     _can_suspend,
     _candidate,
     _candidates,
+    _Constructor,
+    _order,
+    _first_constructor,
     _guarded,
     _invoke,
     _name,
     _new_at,
     _raw_single_plan,
+    _reachable,
     _step_after,
     _takes,
 )
@@ -303,62 +307,18 @@ def _run_layered[S: LayeredInductive, C: _ClauseSet, R: Value, E: Value, X: AnyT
 
 # ----------------------------------------------------------------- consuming fp.rewrite for OwnedNode[F]
 
-def _owned_guarded[C: _ClauseSet, j: Int]() -> Bool:
-    return conforms_to(C.Sig[j].Out, _MoveDeclinable)
-
-
 comptime _OwnedOut[O: Value]: Value = downcast[O, _MoveDeclinable].Payload if conforms_to(O, _MoveDeclinable) else O
-
-
-def _owned_applies[F: Data, C: _ClauseSet, i: Int, j: Int]() -> Bool:
-    return C.Sig[j].First == F.Layer[OwnedNode[F]].Case[i]
-
-
-def _owned_candidates[F: Data, C: _ClauseSet, i: Int]() -> Int:
-    var count = 0
-    comptime for j in range(C.count):
-        comptime if _owned_applies[F, C, i, j]():
-            count += 1
-            comptime if not _owned_guarded[C, j]():
-                return count
-    return count
-
-
-def _owned_candidate[F: Data, C: _ClauseSet, i: Int, t: Int]() -> Int:
-    var seen = 0
-    comptime for j in range(C.count):
-        comptime if _owned_applies[F, C, i, j]():
-            if seen == t:
-                return j
-            seen += 1
-            comptime if not _owned_guarded[C, j]():
-                return -1
-    return -1
-
-
-def _owned_reachable[F: Data, C: _ClauseSet, j: Int]() -> Bool:
-    comptime S = F.Layer[OwnedNode[F]]
-    comptime for i in range(S.count):
-        comptime if _owned_applies[F, C, i, j]():
-            var blocked = False
-            comptime for k in range(j):
-                comptime if _owned_applies[F, C, i, k]() and not _owned_guarded[C, k]():
-                    blocked = True
-            if not blocked:
-                return True
-    return False
 
 
 def _admit_owned_rewrite[F: Data, C: _ClauseSet, E: Value]() -> Bool:
     """Compile-time admission rules for consuming `fp.rewrite` over `OwnedNode[F]`."""
     comptime assert _admit_data[F]()
-    comptime S = F.Layer[OwnedNode[F]]
     comptime for j in range(C.count):
         comptime A = C.Sig[j].First
         comptime assert not (A == OwnedNode[F]), (
             "fp.rewrite: clause " + String(j) + " takes the whole value; a rewrite clause takes a constructor"
         )
-        comptime found = _owned_ctor_index[F, A]()
+        comptime found = _first_constructor[OwnedNode[F], A, True]()
         comptime assert found >= 0, (
             "fp.rewrite: clause " + String(j) + " takes " + _name[A]() + ", which is not a constructor of "
             + _name[F]() + " with OwnedNode children"
@@ -379,18 +339,10 @@ def _admit_owned_rewrite[F: Data, C: _ClauseSet, E: Value]() -> Bool:
         comptime assert _ErrorCompatible[E, C.Sig[j].Err], (
             "fp.rewrite: clause " + String(j) + " raises a different error type from an earlier clause; every clause raises one error type or none"
         )
-        comptime assert _owned_reachable[F, C, j](), (
+        comptime assert _reachable[OwnedNode[F], C, j, True](), (
             "fp.rewrite: clause " + String(j) + " is never selected: an earlier clause for the same constructor cannot decline"
         )
     return True
-
-
-def _owned_ctor_index[F: Data, A: AnyType]() -> Int:
-    comptime S = F.Layer[OwnedNode[F]]
-    comptime for i in range(S.count):
-        comptime if S.Case[i] == A:
-            return i
-    return -1
 
 
 @always_inline
@@ -429,14 +381,14 @@ def _apply_owned_rules[F: Data, C: _ClauseSet, E: Value, i: Int](
     var node: OwnedNode[F], clauses: C
 ) raises E -> OwnedNode[F]:
     """Apply constructor `i`'s consuming rewrite rules to `node`; zero-alloc passthrough if none match."""
-    comptime count = _owned_candidates[F, C, i]()
-    comptime if count == 0:
+    comptime order = _order[_Constructor[OwnedNode[F], C, i, True]]()
+    comptime if order.count == 0:
         return node^
     else:
         comptime Stored = F.Layer[OwnedNode[F]].Case[i]
         var arg = node^.take_case[i]()
-        comptime for t in range(count):
-            comptime j = _owned_candidate[F, C, i, t]()
+        comptime for t in range(order.count):
+            comptime j = order.indices[t]
             comptime O = C.Sig[j].Out
             var out = _call_owned[C, j, E](clauses, rebind_var[downcast[C.Sig[j].First, Value]](arg^))
             comptime if conforms_to(O, _MoveDeclinable):

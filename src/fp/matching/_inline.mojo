@@ -19,7 +19,7 @@ from std.os import abort
 from fp.adt.protocols import SumView, Value
 from fp.adt.data import _NodeType, _ChoiceType, _index
 from fp.matching.clauses import _Continuation, _Declinable
-from fp.matching._engine import _ClauseSet, _Absent, _Inner, _call, _name, _guarded
+from fp.matching._engine import _ClauseSet, _Absent, _Inner, _call, _name, _ClauseTest, _order, _Reaches, _Covered
 from fp._internal.errors import _ErrorCompatible
 
 
@@ -230,19 +230,16 @@ def _covers[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int](
     return _hits[S0, T.First](i0) and _hits[S1, T.Second](i1) and _hits[S2, T.Third](i2)
 
 
-def _settled[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, before: Int, i0: Int, i1: Int, i2: Int]() -> Bool:
-    """Whether a clause before `before` that cannot decline covers the combination."""
-    comptime for j in range(before):
-        comptime if not _guarded[C, j]() and _covers[C, S0, S1, S2, j](i0, i1, i2):
-            return True
-    return False
+struct _Tags[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, i0: Int, i1: Int, i2: Int](_ClauseTest):
+    comptime Clauses = Self.C
+    comptime applies[j: Int] = _covers[Self.C, Self.S0, Self.S1, Self.S2, j](Self.i0, Self.i1, Self.i2)
 
 
 def _reachable[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int]() -> Bool:
     comptime for i0 in range(_cases[S0]()):
         comptime for i1 in range(_cases[S1]()):
             comptime for i2 in range(_cases[S2]()):
-                comptime if _covers[C, S0, S1, S2, j](i0, i1, i2) and not _settled[C, S0, S1, S2, j, i0, i1, i2]():
+                comptime if _Reaches[_Tags[C, S0, S1, S2, i0, i1, i2], j]:
                     return True
     return False
 
@@ -312,7 +309,7 @@ def _admit_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S
         comptime for i0 in range(_cases[S0]()):
             comptime for i1 in range(_cases[S1]()):
                 comptime for i2 in range(_cases[S2]()):
-                    comptime assert _settled[C, S0, S1, S2, C.count, i0, i1, i2](), _uncovered[S0, S1, S2, i0, i1, i2]()
+                    comptime assert _Covered[_Tags[C, S0, S1, S2, i0, i1, i2]], _uncovered[S0, S1, S2, i0, i1, i2]()
     return True
 
 
@@ -321,9 +318,9 @@ def _guaranteed[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int]() 
     comptime for i0 in range(_cases[S0]()):
         comptime for i1 in range(_cases[S1]()):
             comptime for i2 in range(_cases[S2]()):
-                comptime if not _settled[C, S0, S1, S2, j, i0, i1, i2]():
-                    comptime if not _covers[C, S0, S1, S2, j](i0, i1, i2):
-                        return False
+                comptime D = _Tags[C, S0, S1, S2, i0, i1, i2]
+                comptime if _order[D]().stop >= j and not D.applies[j]:
+                    return False
     return True
 
 
