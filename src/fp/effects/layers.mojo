@@ -13,14 +13,14 @@ from fp.algebra._branches import _OptionalGuard, _ResultGuard
 from fp.algebra._result_accumulation import _ResultAccumulator, _FirstError
 from fp.algebra._admission import _CarrierBind, _CarrierCombine
 from std.builtin.rebind import rebind_var, rebind, downcast
-from fp.algebra.protocols import (_pure, Monad, Applicative, ApplicativeError, ErrorMapping, Parallel, _LimitedLoop, _CALLBACK_ADMISSION, _RecoveryShape, _MappedFamily, _Lifting, _Accumulate, _Append, _Present, _BindFirst, _Lazy, _UnaryView)
+from fp.algebra.protocols import (_pure, Monad, Applicative, ApplicativeError, ErrorMapping, Parallel, _LimitedLoop, _CALLBACK_ADMISSION, _RecoveryShape, _MappedFamily, _Lifting, _Accumulate, _Append, _BindFirst, _Lazy, _UnaryView)
 from fp.algebra._contracts import MapContract, BindContract, CombineContract, Map2Contract
 from fp.algebra.error_mapping import MapBothContract
-from fp.algebra.instances import IdentityFamily, OptionalFamily, ResultFamily, _OkOf
-from fp.callables.protocols import Unary, UnaryContract, BinaryContract, ThunkContract, OnceUnary, OnceBinary, MutableUnary
+from fp.algebra.instances import IdentityFamily, OptionalFamily, ResultFamily
+from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, OnceUnary, OnceBinary, MutableUnary
 from fp.algebra._derived import _map2_as
 from fp.callables.invoke import _OnceBinaryAvailable, _OnceThunkAvailable, RepeatableUnary
-from fp.data._result import Result, Ok, Err
+from fp.data._result import Result
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from .protocols import Local, Listen, _CarrierOp, _Hoisting, _CapabilityLifting, _CarrierLifting
 from ._adapt import _map_as
@@ -129,7 +129,6 @@ trait _NestedLayer(Monad, _Hoisting, _CarrierLifting):
 
     # Keep the concrete injection in deferred carriers. The inner family
     # determines the payload representation for pure, map and lift alike.
-    comptime _Injection[A: Movable & Deinitable]: Unary & Defaultable
     comptime _Wrapped[A: Movable & Deinitable]: Movable & Deinitable = Self._Inner.Pure[A]
     comptime Element[V: Movable & Deinitable]: Movable & Deinitable = Self._Inner.Element[Self.Base.Element[V]]
     comptime _Accepts[V: Movable & Deinitable] = Self.Base.CarrierCompatible[V] and Self._Inner.CarrierCompatible[Self.Base.Element[V]]
@@ -139,7 +138,7 @@ trait _NestedLayer(Monad, _Hoisting, _CarrierLifting):
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable = Self._MapOp[V, F].Out
     comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable = Self._MapOp[V, F].Error
     comptime Pure[A: Movable & Deinitable]: Movable & Deinitable = Self.Base.Pure[Self._Inner.Pure[A]]
-    comptime _LiftOp[V: Movable & Deinitable] = MapContract[Self.Base, V, Self._Injection[Self.Base.Element[V]]]
+    comptime _LiftOp[V: Movable & Deinitable] = MapContract[Self.Base, V, Self._Inner._PureAction[Self.Base.Element[V]]]
     comptime Lifted[V: Movable & Deinitable]: Movable & Deinitable = Self._LiftOp[V].Out
     comptime LiftError[V: Movable & Deinitable]: Movable & Deinitable = Self._LiftOp[V].Error
 
@@ -191,7 +190,7 @@ trait _NestedLayer(Monad, _Hoisting, _CarrierLifting):
 
     @staticmethod
     def lift[V: Movable & Deinitable](var value: V) raises Self._LiftOp[V].Error -> Self._LiftOp[V].Out:
-        return Self.Base.map(Self._Injection[Self.Base.Element[V]](), value^)
+        return Self.Base.map(Self._Inner._PureAction[Self.Base.Element[V]](), value^)
 
     # Both layers use the base carrier directly. A scope changes how that
     # carrier runs and retains its native result type and error.
@@ -362,7 +361,6 @@ struct _OptionalT[M: Monad](_NestedLayer, Parallel where conforms_to(M, Parallel
         return Self._Errors.or_else(handler^, source^)
 
     comptime Base = Self.M
-    comptime _Injection[A: Movable & Deinitable] = _Present[A]
     comptime _Inner = OptionalFamily
     comptime _Acc[K: _Accumulate] = _OptionalAcc[K]
     comptime Par = _LayerPar[Self, downcast[Self.M, Parallel].Par]
@@ -448,7 +446,6 @@ struct _ResultT[M: Monad, E: Movable & Deinitable](_NestedLayer, ApplicativeErro
         return Self.M.flat_map(_ResultGuard[Self.M, Self.E, H, False](handler^), source^)
 
     comptime Base = Self.M
-    comptime _Injection[A: Movable & Deinitable] = _OkOf[A, Self.E]
     comptime _Inner = ResultFamily[Self.E]
     comptime _Acc[K: _Accumulate] = _ResultAcc[K, Self.E]
     comptime Par = _LayerPar[Self, downcast[Self.M, Parallel].Par]

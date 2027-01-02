@@ -36,7 +36,7 @@ functions and 924 qualified methods. The **1,183 operation names** have
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **2,475 entries across 194 operation names** whose
+The table groups the **2,489 entries across 208 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -46,6 +46,7 @@ One entry may specialize to several execution paths.
 | [`pipe`, `flow`, `compose` and the five methods on `Composition`](#function-composition) | 8 | 225 |
 | `merge`, `split` | 2 | 242 |
 | [Free functions in `fp.algebra`](#algebra-and-family-selection) | 28 | 101 |
+| [All declared operations on `IdentityFamily` and `ResultFamily`](#which-constructor-does-a-layer-use) | 14 | 14 |
 | [All declared operations on `OptionalFamily`](#consuming-an-optional) | 7 | 7 |
 | [`Pipeline.get_or`, `get_or_else`, `to_result` and the two defaults on `Result`](#consuming-an-optional) | 5 | 34 |
 | [Seven binary or identity-based operations and four variadic products on `Pipeline`](#how-a-product-grows) | 11 | 129 |
@@ -57,7 +58,7 @@ One entry may specialize to several execution paths.
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
 | [Methods declared on `arrays.Plan`](#indexed-jobs) | 39 | 58 |
 
-The remaining **989 names** have 2,164 entries, including 140 trait
+The remaining **975 names** have 2,150 entries, including 140 trait
 requirements. The three effects namespaces account for 473 of those
 names. A signature count alone overstates coverage of the library's
 behavior, especially for operations with many native callback forms.
@@ -281,6 +282,27 @@ for the T4. A concurrent `Async` base needs a host scheduler, timers
 and cancellation. The virtual-clock clients `par_fluent.mojo` and
 `par_layers.mojo` in `experiments/async-state-machines/tests` check
 concurrency, stored error order and cleanup on the host.
+
+### Which constructor does a layer use?
+
+`OptionalFamily` and `ResultFamily[E]` each choose a single
+`_PureAction[A]`. Both `pure` and the identity-base `lift` invoke it.
+Traversal maps it over the produced carrier. A transformer lifting a
+base action maps that same constructor inside the base. For instance,
+lifting a reader into `OptionalT` must still produce a reader mapped by
+`_Present[A]`. An extra wrapper would change the type of the deferred
+action. `test_algebra_transformer_lift.mojo` checks that type for
+`Reader` and the corresponding `_OkOf[A, E]` type for `State`.
+
+| Family | Operations | First decision or primitive |
+|---|---|---|
+| Identity | `pure`, `map` | Return the payload through `Identity` or invoke the callback once. |
+| Identity | `flat_map`, `traverse` | Check the input and use `map`. The callback result already has the required shape. |
+| Identity | `map2_lazy` | Force the right input once before the binary call. Both calls retain their native errors. |
+| Result | `pure`, `lift`, `fail` | Use the data constructors `_keep_ok` through `_OkOf`, or `_keep_err` for failure. |
+| Result | `map`, `flat_map`, `or_else`, `bimap` | Call the corresponding consuming method on `Result`. The two-sided operation calls `map_both`. |
+| Result | `traverse` | `_ResultGuard` preserves an error or runs the producer and maps `_OkOf` over its result. |
+| Result | `map2_lazy` | `_result_map2` with the first-error policy skips the right input on a left error. Validation selects an accumulating policy. |
 
 ### Consuming an Optional
 
@@ -799,10 +821,10 @@ construction to an earlier time.
 Start with one decision that has two implementations. Keep a change
 only if it removes a repeated rule and preserves the public contract.
 
-Check where `IdentityFamily` repeats the same unary call across
-mapping, binding and traversal, and where a layer constructs a present
-or successful value directly. Keep the concrete callbacks that deferred
-carriers expose in their types.
+Check the accumulator used by native `Optional` and `OptionalT`.
+Can a live step combine the accumulator and item through the existing
+binary product? An inactive inner accumulator must remain unchanged,
+even if the next item is absent.
 
 The [opaque mapped pair](#results-of-passes-506545) remains a separate
 type inference question. The existing writers already share their

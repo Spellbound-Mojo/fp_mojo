@@ -1,11 +1,14 @@
 """Check fixed-size local computations on independently readable array elements."""
 
 from std.testing import assert_equal
-from fp.algebra import IdentityFamily, SIMDSumMonoid, get_or_else_effect, map, map2
+from fp.algebra import (
+    IdentityFamily, ResultFamily, SIMDSumMonoid, flat_map, get_or_else_effect,
+    map, map2, pure, traverse,
+)
 from fp.arrays import Dense, Expression, indexed, run as evaluate
 from fp.callables import Unary, Binary, Thunk
-from fp.data import Err, Ok, Result
-from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, modify, run, writer
+from fp.data import Result
+from fp.effects import OptionalT, Reader, ResultT, State, Writer, ask, lift, modify, run, writer
 from fp.functions import pipeline
 from test_expression_host import Fields
 
@@ -49,8 +52,8 @@ struct Weigh(Unary):
 
 def checked(x: Int32, code: Int32) -> Checked:
     if x < 0:
-        return Err(code)
-    return Ok(x)
+        return ResultFamily[Int32].fail[Int32](code)
+    return lift[ResultT[IdentityFamily, Int32]](x)
 
 
 @fieldwise_init
@@ -71,25 +74,27 @@ struct Local(Unary, Fields):
         var value = run[R](map[R](ask[R](), Shift(self.delta)), x)
         var state = run[S](modify[S](Shift(value)), x)
         var left = writer[W, Int32]((x * 2, x * 3))
-        var right = writer[W, Int32]((value, state[1]))
+        var total = traverse[IdentityFamily, IdentityFamily](value, Shift(x))
+        var right = writer[W, Int32]((value, total))
         var logged = run[W](map2[W](Difference(), left^, right^))
 
-        var middle = Optional(value) if value >= 0 else Optional[Int32]()
+        var shifted = flat_map[IdentityFamily](pure[IdentityFamily](x), Shift(self.delta))
+        var middle = lift[OptionalT[IdentityFamily]](shifted) if shifted >= 0 else Optional[Int32]()
         var mapped = pipeline(Optional(x)).map_n((middle, Optional(self.delta)), Weigh()).get_or_else(Missing())
         var product = pipeline(Optional(x)).product_n((middle, Optional(self.delta))).to_result(Missing()).get()
         var present = (mapped, product._ok().value[1] if product.is_ok() else product._err().value)
 
         # Two simultaneous failures distinguish fail-fast and accumulating families.
-        var first = pipeline(checked(x, 1)).map_n((Checked(Ok(value)), checked(self.delta, 4)), Weigh()).get()
+        var first = pipeline(checked(x, 1)).map_n((pure[ResultFamily[Int32]](value), checked(self.delta, 4)), Weigh()).get()
         var all_errors = pipeline(checked(x, 1)).accumulate_errors[SIMDSumMonoid[.int32, 1]]().map_n(
-            (Checked(Ok(value)), checked(self.delta, 4)), Weigh()
+            (pure[ResultFamily[Int32]](value), checked(self.delta, 4)), Weigh()
         ).get()
 
         # Log 1 belongs to the left effect, log 2 only to a selected right.
         var maybe = run[W](map2[OptionalT[W]](
             Difference(),
             writer[W, Optional[Int32]]((Int32(1), middle)),
-            writer[W, Optional[Int32]]((Int32(2), Optional(self.delta))),
+            lift[OptionalT[W]](writer[W, Int32]((Int32(2), self.delta))),
         ))
         var outcome = run[W](map2[ResultT[W, Int32]](
             Difference(),

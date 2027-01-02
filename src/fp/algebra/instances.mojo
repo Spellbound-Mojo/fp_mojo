@@ -12,7 +12,7 @@ from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract,
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable, call_once, call_repeated
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _binary_repeated_as, _thunk_once_as
 from fp.data.control import ControlFlow, Break, Continue
-from fp.data._result import Result, Ok, Err, _ResultType, _transform_result_owned
+from fp.data._result import Result, _keep_ok, _keep_err, _ResultType, _transform_result_owned
 from fp.iteration._advance import _OwnedElement, _next_optional, _output_list
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._receiver import _unary_repeated_as
@@ -117,7 +117,7 @@ struct IdentityFamily(Monad, Traversable):
         Returns:
             The unwrapped payload value itself.
         """
-        return value^
+        return Identity[A]().call(value^)
 
     @staticmethod
     def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](
@@ -167,7 +167,7 @@ struct IdentityFamily(Monad, Traversable):
             The callback's error, unchanged.
         """
         comptime assert V == F.Arg, "flat_map: callback argument must be the Identity value"
-        return call_once(f^, rebind_var[F.Arg](value^))
+        return Self.map(f^, value^)
 
     @staticmethod
     def traverse[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var source: V
@@ -190,7 +190,7 @@ struct IdentityFamily(Monad, Traversable):
             The callback's error, and any error `G` adds.
         """
         comptime assert V == F.Arg, "traverse: callback argument must be the Identity value"
-        return call_once(f^, rebind_var[F.Arg](source^))
+        return Self.map(f^, source^)
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
@@ -218,12 +218,13 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.CarrierCompatible[F.Out] & _LinearProducerCompatible[V, F, Never]
     comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Optional[F.Out]
+    comptime _PureAction[A: Movable & Deinitable] = _Present[A]
     comptime Pure[A: Movable & Deinitable] = Optional[A]
     comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Optional[F.Out]
     comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[F.Error, R.Error]
-    comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _TraverseBranch[G, F, _Present[G.Element[F.Out]]].Compatible
-    comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _OptionalGuard[G, _TraverseBranch[G, F, _Present[G.Element[F.Out]]]].Out
-    comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[F.Error, G.MapError[F.Out, _Present[G.Element[F.Out]]]]
+    comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _TraverseBranch[G, F, Self._PureAction[G.Element[F.Out]]].Compatible
+    comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _OptionalGuard[G, _TraverseBranch[G, F, Self._PureAction[G.Element[F.Out]]]].Out
+    comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[F.Error, G.MapError[F.Out, Self._PureAction[G.Element[F.Out]]]]
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Optional[K.Acc]
     comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[F.Error, K.Error]
     comptime Lifted[V: Movable & Deinitable] = Optional[V]
@@ -287,7 +288,7 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
         Returns:
             The present value.
         """
-        return Optional(value^)
+        return _pure[Self](value^)
 
     @staticmethod
     def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](
@@ -374,8 +375,8 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
         """
         comptime assert Self.TraverseCompatible[V, F], "traverse: Optional source required"
         comptime B = G.Element[F.Out]
-        comptime Step = _TraverseBranch[G, F, _Present[B]]
-        return _OptionalGuard[G, Step](Step(f^, _Present[B]())).call_once(rebind_var[Optional[F.Arg]](source^))
+        comptime Step = _TraverseBranch[G, F, Self._PureAction[B]]
+        return _OptionalGuard[G, Step](Step(f^, Self._PureAction[B]())).call_once(rebind_var[Optional[F.Arg]](source^))
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
@@ -405,7 +406,7 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
         Returns:
             The present value.
         """
-        return Optional(value^)
+        return _pure[Self](value^)
 
 
 @fieldwise_init
@@ -413,7 +414,7 @@ struct _OkOf[B: Movable & Deinitable, E: Movable & Deinitable](Unary, Copyable, 
     comptime Arg = Self.B
     comptime Out = Result[Self.B, Self.E]
     def call(self, var arg: Self.Arg) -> Self.Out:
-        return Result[Self.B, Self.E](Ok(arg^))
+        return _keep_ok[Self.B, Self.E](arg^)
 
 
 struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMapping, Traversable, _Lifting):
@@ -462,6 +463,7 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
     comptime Element[V: Movable & Deinitable] = downcast[V, _ResultType].Value
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Result[F.Out, Self.E]
     comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
+    comptime _PureAction[A: Movable & Deinitable] = _OkOf[A, Self.E]
     comptime Pure[A: Movable & Deinitable] = Result[A, Self.E]
     comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Result[F.Out, Self.E]
     comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[F.Error, R.Error]
@@ -470,9 +472,9 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         if conforms_to(F.Out, _ResultType) else False
     )
     """Require the callback to return a Result with the same stored error and origins."""
-    comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _TraverseBranch[G, F, _OkOf[G.Element[F.Out], Self.E]].Compatible
-    comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _ResultGuard[G, Self.E, _TraverseBranch[G, F, _OkOf[G.Element[F.Out], Self.E]]].Out
-    comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[F.Error, G.MapError[F.Out, _OkOf[G.Element[F.Out], Self.E]]]
+    comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _TraverseBranch[G, F, Self._PureAction[G.Element[F.Out]]].Compatible
+    comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _ResultGuard[G, Self.E, _TraverseBranch[G, F, Self._PureAction[G.Element[F.Out]]]].Out
+    comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[F.Error, G.MapError[F.Out, Self._PureAction[G.Element[F.Out]]]]
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Result[K.Acc, Self.E]
     comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[F.Error, K.Error]
     comptime Lifted[V: Movable & Deinitable] = Result[V, Self.E]
@@ -518,7 +520,7 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         Returns:
             A native Err carrying the supplied error.
         """
-        return Result[A, Self.E](Err(error^))
+        return _keep_err[A, Self.E](error^)
 
     @staticmethod
     def or_else[V: Movable & Deinitable, H: UnaryContract & Movable & Deinitable](var handler: H, var source: V
@@ -578,7 +580,7 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         Returns:
             `Ok(value)`.
         """
-        return Result[A, Self.E](Ok(value^))
+        return _pure[Self](value^)
 
     @staticmethod
     def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](
@@ -650,8 +652,8 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         """
         comptime assert V == Result[F.Arg, Self.E], "traverse: Result source required"
         comptime B = G.Element[F.Out]
-        comptime Step = _TraverseBranch[G, F, _OkOf[B, Self.E]]
-        return _ResultGuard[G, Self.E, Step](Step(f^, _OkOf[B, Self.E]())).call_once(rebind_var[Result[F.Arg, Self.E]](source^))
+        comptime Step = _TraverseBranch[G, F, Self._PureAction[B]]
+        return _ResultGuard[G, Self.E, Step](Step(f^, Self._PureAction[B]())).call_once(rebind_var[Result[F.Arg, Self.E]](source^))
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
